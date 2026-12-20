@@ -60,6 +60,7 @@ import java.util.function.LongSupplier;
 import java.util.stream.IntStream;
 import net.minecraft.client.Minecraft;
 import net.raphimc.viabedrock.api.model.NativeContainerData;
+import net.raphimc.viabedrock.api.model.NativeEnchantNames;
 import net.raphimc.viabedrock.api.model.NativeContainerStatus;
 import net.raphimc.viabedrock.protocol.model.FurnaceOptions;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -511,6 +512,13 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                 }) : null;
     }
 
+    boolean updateEnchantNames(final ClientPacketListener owner, final NativeEnchantNames update) {
+        if (owner != this.owner || !this.current() || !this.enchanting() || update.menuId() != this.menu.containerId
+                || update.sequence() != this.sequence) return false;
+        ((NativeContainerPresentation) this.presentation).enchantNames(update.names());
+        return true;
+    }
+
     boolean updateData(final ClientPacketListener owner, final NativeContainerData update) {
         if (owner == this.owner && this.current() && update.menuId() == this.menu.containerId
                 && update.sequence() == this.sequence && this.presentation instanceof NativeContainerPresentation container
@@ -549,7 +557,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         this.height = height;
         if (this.renderer != null) this.renderer.close();
         this.renderer = new NativeUiRenderer(font, this.images);
-        this.refresh();
+        this.refresh(font);
         this.prepared = new Prepared(font, width, height);
     }
 
@@ -643,6 +651,10 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     }
 
     private void refresh() {
+        this.refresh(this.font);
+    }
+
+    private void refresh(final Font font) {
         if (!this.current())
             throw new IllegalStateException("Native inventory no longer owns the current menu");
         if (this.logical != null && !this.logical.received())
@@ -689,10 +701,11 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         }
         if (this.enchanting() && this.menu instanceof EnchantmentMenu enchanting) {
             // Each option row follows the Java slots as an entry that carries its rune text.
-            for (final String rune : this.workstations.enchantRunes(this.font, enchanting))
+            final var serverNames = ((NativeContainerPresentation) this.presentation).enchantNames();
+            final var names = serverNames != null ? serverNames : this.workstations.enchantRunes(font, enchanting);
+            for (final String rune : names)
                 slots.add(new ContainerUi.Slot(slots.size(), Map.of("#runes", new JsonPrimitive(rune))));
-            ((NativeContainerPresentation) this.presentation).data(List.of(enchanting.costs[0], enchanting.costs[1], enchanting.costs[2],
-                    enchanting.getGoldCount(), this.minecraft.player.experienceLevel, this.minecraft.player.hasInfiniteMaterials() ? 1 : 0));
+            ((NativeContainerPresentation) this.presentation).data(this.enchantmentData(enchanting));
         }
         if (this.loom() && this.menu instanceof LoomMenu loom) {
             // Patterns follow the Java slots as display-only entries of the native "patterns" collection.
@@ -1380,6 +1393,11 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                 : this.presentationDraws.update(this.root, x, y, animations, this.nativeInput, now);
     }
 
+    private List<Integer> enchantmentData(final EnchantmentMenu enchanting) {
+        return List.of(enchanting.costs[0], enchanting.costs[1], enchanting.costs[2],
+                    enchanting.getGoldCount(), this.minecraft.player.experienceLevel, this.minecraft.player.hasInfiniteMaterials() ? 1 : 0);
+    }
+
     private boolean stale() {
         boolean changed = this.presentation.revision() != this.previousPresentationRevision || this.previous.size() != this.sceneSlots.size()
             || !ItemStack.matches(this.previousCarried, this.menu.getCarried());
@@ -1388,6 +1406,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         // Menu data, such as the beacon's pyramid level, changes without a slot update.
         if (!changed && this.beacon() && this.menu instanceof BeaconMenu beacon && this.presentation instanceof NativeContainerPresentation container)
             changed = !container.data().equals(this.beaconData(beacon));
+        if (!changed && this.enchanting() && this.menu instanceof EnchantmentMenu enchanting && this.presentation instanceof NativeContainerPresentation container)
+            changed = !container.data().equals(this.enchantmentData(enchanting));
         return changed || !Objects.equals(this.showTags, showTags(this.owner)) || this.images.revision() != this.imageRevision;
     }
 

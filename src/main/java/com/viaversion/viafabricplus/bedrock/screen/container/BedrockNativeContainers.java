@@ -97,6 +97,8 @@ public final class BedrockNativeContainers {
                 NativeContainerStatusPayload.class, FeelFeature.NATIVE_INVENTORY_SCREENS::enabled);
         OptionalPayload.register(NativeContainerWorkstationsPayload.TYPE, NativeContainerWorkstationsPayload.CODEC,
                 NativeContainerWorkstationsPayload.class, FeelFeature.NATIVE_INVENTORY_SCREENS::enabled);
+        OptionalPayload.register(NativeEnchantNamesPayload.TYPE, NativeEnchantNamesPayload.CODEC,
+                NativeEnchantNamesPayload.class, FeelFeature.NATIVE_INVENTORY_SCREENS::enabled);
         OptionalPayload.register(NativeContainerDataPayload.TYPE, NativeContainerDataPayload.CODEC,
                 NativeContainerDataPayload.class, FeelFeature.NATIVE_INVENTORY_SCREENS::enabled);
         OptionalPayload.register(NativeContainerItemsPayload.TYPE, NativeContainerItemsPayload.CODEC,
@@ -108,6 +110,9 @@ public final class BedrockNativeContainers {
                     contents.apply(listener, client.player.containerMenu, payload.message(), payload.stacks());
             }));
             ClientPlayNetworking.registerReceiver(NativeContainerWorkstationsPayload.TYPE, (payload, context) -> accept(listener, payload.message(), 4));
+            ClientPlayNetworking.registerReceiver(NativeEnchantNamesPayload.TYPE, (payload, context) -> client.execute(() -> {
+                if (client.gui.screen() instanceof BedrockNativeContainerScreen screen) screen.updateEnchantNames(listener, payload.data());
+            }));
             ClientPlayNetworking.registerReceiver(NativeContainerDataPayload.TYPE, (payload, context) -> client.execute(() -> {
                 if (client.gui.screen() instanceof BedrockNativeContainerScreen screen) screen.updateData(listener, payload.data());
             }));

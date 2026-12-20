@@ -65,7 +65,7 @@ final class NativeWorkstationRenderer {
 
     private BookModel bookModel;
 
-    /** Java's enchanting runes, drawn in the native rune font. Native shows the server's option names instead. */
+    /** Use the Java seed when the translator does not supply Bedrock enchantment names. */
     List<String> enchantRunes(final Font font, final EnchantmentMenu enchanting) {
         EnchantmentNames.getInstance().initSeed(enchanting.getEnchantmentSeed());
         final List<String> runes = new ArrayList<>();

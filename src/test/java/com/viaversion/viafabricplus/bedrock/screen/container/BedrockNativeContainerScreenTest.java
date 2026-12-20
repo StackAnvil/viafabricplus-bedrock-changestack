@@ -25,6 +25,7 @@ import com.viaversion.viafabricplus.bedrock.MinecraftFixture;
 import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import net.minecraft.client.InputType;
 import net.raphimc.viabedrock.api.model.NativeContainerData;
+import net.raphimc.viabedrock.api.model.NativeEnchantNames;
 import net.raphimc.viabedrock.api.model.NativeContainerStatus;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import com.viaversion.viafabricplus.bedrock.UiProgramFixtures;
@@ -57,11 +58,13 @@ import net.raphimc.viabedrock.protocol.rewriter.ItemDataRewriter;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Options;
 import net.minecraft.client.gui.screens.inventory.BrewingStandScreen;
+import net.minecraft.client.gui.screens.inventory.EnchantmentScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.inventory.BrewingStandMenu;
+import net.minecraft.world.inventory.EnchantmentMenu;
 import net.minecraft.world.inventory.GrindstoneMenu;
 import net.minecraft.world.item.component.CustomData;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -426,6 +429,45 @@ final class BedrockNativeContainerScreenTest {
             assertNotNull(resolved, kind.name());
             final var scene = NativeUiScene.parse(resolved.toString(), BedrockNativeContainerScreen.RENDERERS);
             NativeUiScene.validateVisibleControls(scene.root(), BedrockNativeContainerScreen.RENDERERS);
+        }
+    }
+
+    @Test
+    void serverRunesOnlyRefreshTheMatchingEnchantmentScreen() throws Exception {
+        Assumptions.assumeTrue(ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        final var player = mock(LocalPlayer.class);
+        final var inventory = new Inventory(player, new EntityEquipment());
+        final var level = mock(ClientLevel.class);
+        when(player.level()).thenReturn(level);
+        when(level.recipeAccess()).thenReturn(mock(RecipeAccess.class));
+        final var menu = new EnchantmentMenu(7, inventory);
+        assertTrue(BedrockNativeContainers.matches(menu, ContainerUi.Kind.ENCHANTING));
+        final var listener = mock(ClientPacketListener.class);
+        final var ui = new ResourcePackStorage(List.of()).getContainerUi();
+        final var game = mock(Minecraft.class);
+        when(game.getLastInputType()).thenReturn(InputType.MOUSE);
+        game.player = player;
+        player.containerMenu = menu;
+        final var scene = BedrockNativeContainerScreen.class.getDeclaredField("scene");
+        scene.setAccessible(true);
+        try (var singleton = MinecraftFixture.use(game); var containers = mockStatic(BedrockNativeContainers.class)) {
+            final var ordinary = new EnchantmentScreen(menu, inventory, Component.empty());
+            final var screen = new BedrockNativeContainerScreen(listener, ordinary, inventory, Component.empty(), ui,
+                    ContainerUi.Kind.ENCHANTING, false, 3, ContainerUi.Kind.ENCHANTING.initialData());
+            containers.when(() -> BedrockNativeContainers.current(listener, menu)).thenReturn(true);
+            menu.costs[0] = 4;
+            assertTrue(screen.updateEnchantNames(listener, new NativeEnchantNames(7, 3, List.of("old", "", ""))));
+            screen.prepare(mock(Font.class, RETURNS_DEEP_STUBS), 427, 240);
+            final var before = scene.get(screen);
+            final var names = new NativeEnchantNames(7, 3, List.of("oak sun", "", ""));
+            assertFalse(screen.updateEnchantNames(listener, new NativeEnchantNames(7, 2, names.names())));
+            assertFalse(screen.updateEnchantNames(mock(ClientPacketListener.class), names));
+            assertTrue(screen.updateEnchantNames(listener, names));
+            screen.containerTick();
+            assertNotSame(before, scene.get(screen));
+            screen.discard();
         }
     }
 

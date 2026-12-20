@@ -37,6 +37,7 @@ final class NativeContainerPresentation implements NativeInventoryPresentation {
     private final ContainerUi.Kind kind;
     private final int containerSlots;
     private List<Integer> data;
+    private List<String> enchantNames;
     private long revision;
     private final Map<String, Boolean> toggles = new HashMap<>();
     private TextField textField;
@@ -68,6 +69,15 @@ final class NativeContainerPresentation implements NativeInventoryPresentation {
     int containerSlots() { return this.containerSlots; }
 
     List<Integer> data() { return this.data; }
+
+    List<String> enchantNames() { return this.enchantNames; }
+
+    void enchantNames(final List<String> names) {
+        if (!names.equals(this.enchantNames)) {
+            this.enchantNames = List.copyOf(names);
+            this.revision++;
+        }
+    }
 
     void data(final List<Integer> values) {
         this.kind.validateData(values);
