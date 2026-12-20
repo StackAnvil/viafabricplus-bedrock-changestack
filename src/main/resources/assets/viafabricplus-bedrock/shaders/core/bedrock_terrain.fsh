@@ -46,7 +46,12 @@ void main() {
     #ifndef OIT_ALPHA_ONLY
     light = bedrock_terrain_light(Sampler2, lightCoord);
     #endif
-    vec4 color = (UseRgss == 1 ? sampleRGSS(Sampler0, texCoord0, 1.0f / TextureSize) : sampleNearest(Sampler0, texCoord0, 1.0f / TextureSize)) * vertexColor * light;
+    vec4 tint = vertexColor;
+    #ifdef ALPHA_CUTOUT
+    // Vanilla section colors have no reliable alpha byte. Only the texture masks cutout faces.
+    tint.a = 1.0;
+    #endif
+    vec4 color = (UseRgss == 1 ? sampleRGSS(Sampler0, texCoord0, 1.0f / TextureSize) : sampleNearest(Sampler0, texCoord0, 1.0f / TextureSize)) * tint * light;
     #ifndef OIT_ALPHA_ONLY
     color = mix(FogColor * vec4(1, 1, 1, color.a), color, chunkVisibility);
     #endif
