@@ -185,7 +185,9 @@ public final class NativeStructurePreview {
         if (frame.blocks.isEmpty() && frame.actors.isEmpty()) return;
         // The diagonal encloses every corner at any rotation.
         final float scale = size / (float) region.bounds.getMaxPosition().distanceTo(region.bounds.getMinPosition());
-        final var rotation = new Quaternionf().rotationZ((float) Math.PI).rotateX((float) Math.toRadians(25)).rotateY((float) Math.toRadians(-35));
+        // PIP reverses Z. Flip Y and Z together before applying Bedrock's pitch and yaw.
+        final var rotation = new Quaternionf().rotationX((float) Math.PI)
+                .rotateX((float) Math.toRadians(10)).rotateY((float) Math.toRadians(95));
         graphics.entity(frame, scale, new Vector3f(), rotation, null, left, top, left + size, top + size);
     }
 }
