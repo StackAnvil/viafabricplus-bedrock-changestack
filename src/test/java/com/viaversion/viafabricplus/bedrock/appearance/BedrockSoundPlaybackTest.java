@@ -23,13 +23,50 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.mojang.blaze3d.audio.SoundBuffer;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockChannelAccess;
+import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import net.minecraft.client.sounds.ChannelAccess;
+import net.minecraft.sounds.SoundSource;
+import net.raphimc.viabedrock.api.model.SoundPlaybackMessage;
+import net.raphimc.viabedrock.protocol.model.PlaySound;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.*;
 
 final class BedrockSoundPlaybackTest {
+
+    @Test
+    void musicStopCoversPackMusicBeforeAndAfterDecodeWithoutStoppingEffects() {
+        final var state = new BedrockSoundPlayback.State();
+        final var decoding = request(state, "pack.loading");
+        final var waitingForChannel = request(state, "pack.ready");
+        final var effect = request(state, "pack.effect");
+        final var music = resolved("music");
+        assertTrue(state.resolved(waitingForChannel, music));
+
+        state.stop(new SoundPlaybackMessage.Stop("", false, true));
+
+        assertFalse(state.resolved(decoding, music));
+        assertFalse(BedrockSoundPlayback.current(state, 0, 0, waitingForChannel));
+        assertTrue(state.resolved(effect, resolved("block")));
+        assertTrue(state.resolved(request(state, "pack.next"), music));
+    }
+
+    private static BedrockSoundPlayback.ServerRequest request(final BedrockSoundPlayback.State state, final String name) {
+        final var sound = new PlaySound(name, new BlockPosition(0, 0, 0), 1, 1, 0, true, null, null, null, null);
+        final var request = new BedrockSoundPlayback.ServerRequest(new SoundPlaybackMessage.Play(sound, "", SoundSource.MASTER.ordinal()));
+        state.register(request);
+        return request;
+    }
+
+    private static BedrockBuiltinAssets.Contents.ResolvedSound resolved(final String category) {
+        final var event = new BedrockSoundEvent(category, "", 1, 16, false, List.of());
+        return new BedrockBuiltinAssets.Contents.ResolvedSound(event, null, null);
+    }
 
     @Test
     void stoppedStaticVoicesDeleteTheirBufferOnlyAfterTheSoundThreadReleasesTheSource() {

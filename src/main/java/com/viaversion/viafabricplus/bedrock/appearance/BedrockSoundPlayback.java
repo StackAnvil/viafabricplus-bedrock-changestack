@@ -113,15 +113,7 @@ public final class BedrockSoundPlayback {
         }
         final State state = STATES.computeIfAbsent(engine, _ -> new State());
         if (state.abandoned) return;
-        if (request != null) {
-            request.musicGeneration = state.musicStops.get();
-            state.requests.add(request);
-            final Long id = request.play.sound().serverHandle();
-            if (id != null) {
-                final ServerRequest replaced = state.handles.put(id, request);
-                if (replaced != null) cancel(state, replaced);
-            }
-        }
+        if (request != null) state.register(request);
         if (state.pending.incrementAndGet() > 32) { state.pending.decrementAndGet(); cancel(state, request); return; }
         final long generation = state.generation.get();
         final long animationGeneration = state.animationGeneration.get();
@@ -129,8 +121,8 @@ public final class BedrockSoundPlayback {
             try {
                 if (!current(state, generation, animationGeneration, request)) return;
                 final var sound = resolver.resolve();
-                if (sound == null || request != null && request.musicGeneration != state.musicStops.get()
-                        && sound.event().category().equals("music")) { cancel(state, request); return; }
+                if (sound == null) { cancel(state, request); return; }
+                if (request != null && !state.resolved(request, sound)) return;
                 final int size = sound.audio().pcm().length;
                 // Reserve before queuing onto the client: decoded requests count toward the cap too.
                 if (state.bytes.addAndGet(size) > MAX_ACTIVE_PCM_BYTES) { state.bytes.addAndGet(-size); cancel(state, request); return; }
@@ -196,14 +188,7 @@ public final class BedrockSoundPlayback {
         } else if (message instanceof SoundPlaybackMessage.Music music) {
             BedrockCustomMusic.accept(music);
         } else if (message instanceof SoundPlaybackMessage.Stop stop) {
-            STATES.values().forEach(state -> {
-                if (stop.music()) state.musicStops.incrementAndGet();
-                state.requests.forEach(request -> {
-                    if (stop.all() || request.play.sound().name().equals(stop.name())
-                            || stop.music() && (request.play.category() == SoundSource.MUSIC.ordinal()
-                            || request.sound != null && request.sound.event().category().equals("music"))) cancel(state, request);
-                });
-            });
+            STATES.values().forEach(state -> state.stop(stop));
         }
     }
 
@@ -250,7 +235,7 @@ public final class BedrockSoundPlayback {
         BedrockServerResources.clear();
     }
 
-    private static boolean current(final State state, final long generation, final long animationGeneration, final ServerRequest request) {
+    static boolean current(final State state, final long generation, final long animationGeneration, final ServerRequest request) {
         return state.generation.get() == generation && (request == null
                 ? state.animationGeneration.get() == animationGeneration : !request.cancelled);
     }
@@ -297,7 +282,7 @@ public final class BedrockSoundPlayback {
         }
     }
 
-    private static final class ServerRequest {
+    static final class ServerRequest {
         private final SoundPlaybackMessage.Play play;
         private final BedrockSoundEnvelope envelope;
         private final ArrayDeque<SoundUpdate.Event> commands = new ArrayDeque<>();
@@ -310,7 +295,7 @@ public final class BedrockSoundPlayback {
         private Voice voice;
         private BedrockPcmStream stream;
 
-        private ServerRequest(final SoundPlaybackMessage.Play play) {
+        ServerRequest(final SoundPlaybackMessage.Play play) {
             this.play = play;
             this.envelope = new BedrockSoundEnvelope(play.sound().volume());
         }
@@ -366,7 +351,6 @@ public final class BedrockSoundPlayback {
             if (request != null) {
                 synchronized (request) {
                     request.voice = voice;
-                    request.sound = sound;
                     request.handle = handle;
                     if (request.cancelled) channel.stop();
                     else while (!request.commands.isEmpty()) apply(state, request, channel, request.commands.removeFirst());
@@ -474,7 +458,7 @@ public final class BedrockSoundPlayback {
         });
     }
 
-    private static final class State {
+    static final class State {
         private final AtomicLong generation = new AtomicLong(), animationGeneration = new AtomicLong(), musicStops = new AtomicLong(), bytes = new AtomicLong();
         private final Set<ServerRequest> requests = ConcurrentHashMap.newKeySet();
         private final Map<Long, ServerRequest> handles = new ConcurrentHashMap<>();
@@ -482,6 +466,35 @@ public final class BedrockSoundPlayback {
         private final Map<ChannelAccess.ChannelHandle, Voice> voices = new ConcurrentHashMap<>();
         private volatile boolean paused, abandoned;
         private volatile Set<SoundSource> pauseExceptions = Set.of();
+
+        void register(final ServerRequest request) {
+            request.musicGeneration = this.musicStops.get();
+            this.requests.add(request);
+            final Long id = request.play.sound().serverHandle();
+            if (id != null) {
+                final ServerRequest replaced = this.handles.put(id, request);
+                if (replaced != null) cancel(this, replaced);
+            }
+        }
+
+        boolean resolved(final ServerRequest request, final BedrockBuiltinAssets.Contents.ResolvedSound sound) {
+            // Publish the pack category before checking the counter. A later stop can then
+            // find this request even while it waits for an audio channel.
+            request.sound = sound;
+            if (request.musicGeneration != this.musicStops.get() && sound.event().category().equals("music")) {
+                cancel(this, request);
+            }
+            return !request.cancelled;
+        }
+
+        void stop(final SoundPlaybackMessage.Stop stop) {
+            if (stop.music()) this.musicStops.incrementAndGet();
+            this.requests.forEach(request -> {
+                if (stop.all() || request.play.sound().name().equals(stop.name())
+                        || stop.music() && (request.play.category() == SoundSource.MUSIC.ordinal()
+                        || request.sound != null && request.sound.event().category().equals("music"))) cancel(this, request);
+            });
+        }
     }
 
     private record Voice(SoundBuffer buffer, int bytes, SoundSource category, float volume, int source, ServerRequest request) {}
