@@ -312,6 +312,7 @@
     "features.block.MixinSignBlockEntity",
     "features.block.MixinSignText",
     "features.inventory.MixinBedrockCommandBlockScreen",
+    "features.inventory.MixinBedrockJigsawScreen",
     "features.inventory.MixinBedrockStructureBlockScreen",
     "features.inventory.MixinBedrockCommandMinecartScreen",
     "features.block.MixinBedrockMovingPistonBlock",
