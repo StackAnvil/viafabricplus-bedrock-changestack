@@ -82,6 +82,25 @@ class PlayerInventoryAdmissionTest {
     }
 
     @Test
+    void aLatePreparedInventoryCannotReplaceANewerRequest() throws Exception {
+        try (var f = new Fixture(); var nativeInventory = mockStatic(BedrockNativePlayerInventory.class)) {
+            final List<Runnable> completions = new ArrayList<>();
+            nativeInventory.when(() -> BedrockNativePlayerInventory.prepareOpening(eq(f.owner), anyLong(), any()))
+                    .thenAnswer(call -> completions.add(call.getArgument(2)));
+            assertFalse(BedrockPlayerInventory.admit(f.screen));
+            BedrockPlayerInventory.ready(f.owner, f.sent.getFirst().request().opening());
+            verify(f.gui, never()).setScreen(any());
+            assertTrue(BedrockPlayerInventory.admit(mock(Screen.class)));
+            assertFalse(BedrockPlayerInventory.admit(f.screen));
+            BedrockPlayerInventory.ready(f.owner, f.sent.getLast().request().opening());
+            completions.getFirst().run();
+            verify(f.gui, never()).setScreen(any());
+            completions.getLast().run();
+            verify(f.gui).setScreen(f.screen);
+        }
+    }
+
+    @Test
     void initializationRedirectKeepsTheAcknowledgedOpeningInsteadOfClosingAndRequestingAgain() throws Exception {
         try (var f = new Fixture()) {
             final var redirected = mock(AbstractContainerScreen.class);

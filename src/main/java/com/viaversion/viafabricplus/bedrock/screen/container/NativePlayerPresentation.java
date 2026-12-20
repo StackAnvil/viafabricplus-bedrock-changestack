@@ -23,6 +23,7 @@ package com.viaversion.viafabricplus.bedrock.screen.container;
 
 import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockUiContext;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiViewport;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
@@ -33,6 +34,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 import net.minecraft.world.item.ItemStack;
@@ -137,6 +140,7 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
         if (!sameProgram) {
             final var context = BedrockUiContext.program(message.context());
             if (context == null) throw new IllegalArgumentException("Player inventory belongs to another UI program");
+            this.preparing = null;
             this.program = message.ui(context);
         }
         // A republished but identical snapshot keeps the revision, so the screen does not rebuild its scene.
@@ -301,11 +305,9 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
 
     @Override public long revision() { return this.revision + this.help.revision(); }
 
-    @Override
-    public Frame resolve(final int menuId, final String title, final List<ContainerUi.Slot> slots,
-                         final Map<String, JsonElement> cursor, final Boolean showTags, final BundleTooltipUi.View tooltip) {
-        if (menuId != this.message.menuId() || this.retired) throw new IllegalArgumentException("Retired player menu");
-        if (this.helping()) return new Frame(this.help.resolve(), 46, Map.of(), Map.of());
+    private PlayerInventoryUi.MenuView view(final int menuId, final List<ContainerUi.Slot> slots,
+                                             final Map<String, JsonElement> cursor, final Boolean showTags,
+                                             final Map<Integer, ItemStack> ghosts) {
         final var source = this.state;
         final var cells = source.cells().stream().map(cell -> {
             final Map<String, JsonElement> values = new HashMap<>(NativeInventoryItemPresentation.values(this.previews.get(cell.id()), false, showTags));
@@ -315,7 +317,6 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
         }).toList();
         final var state = new PlayerInventoryUi.State(source.workbench(), source.creative(), source.inventoryLayout(), source.craftingLayout(), source.leftTab(), source.rightTab(),
                 source.filtering(), this.query(), source.tabLabel(), source.craftingLabel(), source.categoryCounts(), cells, "", PlayerInventoryUi.DRAWN_SELECTION, source.armorHidden());
-        final Map<Integer, ItemStack> ghosts = new HashMap<>();
         final var displayedSlots = slots.stream().map(slot -> {
             final var ghost = this.craftingPreview.get(slot.javaSlot());
             if (ghost == null || slot.presentation().get("#inventory_stack_count").getAsInt() != 0) return slot;
@@ -325,25 +326,105 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
             ghosts.put(slot.javaSlot(), ghost);
             return new ContainerUi.Slot(slot.javaSlot(), values);
         }).toList();
-        final var view = new PlayerInventoryUi.MenuView(menuId, state, displayedSlots, cursor);
+        return new PlayerInventoryUi.MenuView(menuId, state, displayedSlots, cursor);
+    }
+
+    private record Prepared(Opening opening, PlayerInventoryUi program, NativeOpeningLayout layout, Map<String, UiBindings.Window> windows) {
+        Prepared {
+            layout.prepareInput();
+            scope(opening.scene().getAsJsonObject("root"), layout.recipeActions, layout.recipeIds);
+        }
+    }
+    private CompletableFuture<Prepared> preparing;
+
+    // Snapshot item properties on the client thread. Only the detached program and JSON trees go to the worker.
+    CompletableFuture<?> prepareOpening(final List<ContainerUi.Slot> slots, final Map<String, JsonElement> cursor,
+                                        final Boolean showTags, final NativeUiViewport viewport, final Executor executor) {
+        return this.prepareOpening(slots, cursor, showTags, viewport, executor, null);
+    }
+
+    CompletableFuture<?> prepareOpening(final List<ContainerUi.Slot> slots, final Map<String, JsonElement> cursor,
+                                        final Boolean showTags, final NativeUiViewport viewport, final Executor executor,
+                                        final NativePlayerPresentation preview) {
+        if (this.preparing != null) return this.preparing;
+        final var view = this.view(this.message.menuId(), slots, cursor, showTags, new HashMap<>());
+        final var windows = this.windows;
+        final var tooltip = BundleTooltipUi.View.inactive();
+        final var seed = this.seed();
+        if (preview != null && preview.preparing != null && preview.seed().equals(seed)) {
+            // Consume a detached layout once. Live slots, query, recipes and windows must all still agree.
+            final var future = preview.preparing;
+            preview.preparing = null;
+            final var ready = future.isCompletedExceptionally() ? null : future.getNow(null);
+            if (ready != null && ready.opening().matches(view, windows, tooltip) && ready.layout().fits(viewport)) {
+                return this.preparing = future;
+            }
+        }
+        final var program = this.message.ui(BedrockUiContext.program(this.message.context()));
+        return this.preparing = CompletableFuture.supplyAsync(() -> {
+            final var cached = cachedOpening(seed, view, windows, tooltip);
+            final var scene = cached != null ? cached.scene().deepCopy() : program.resolve(view, windows, tooltip);
+            final var opening = new Opening(view, windows, tooltip, scene);
+            final var root = NativeUiScene.parse(scene, BedrockNativeContainerScreen.RENDERERS).root();
+            final var layout = new NativeOpeningLayout(root, viewport);
+            // The first pass may contain only one recipe. Expand the grid here, while its retained binding
+            // session is still on the worker. The installed screen verifies the range at its actual viewport.
+            final var visible = layout.expandedWindows();
+            if (visible != null && !windows.equals(visible)) {
+                if (cached != null) program.resolve(view, windows, tooltip);
+                final var expanded = program.resolve(view, visible, tooltip);
+                final var expandedRoot = NativeUiScene.parse(expanded, BedrockNativeContainerScreen.RENDERERS).root();
+                return new Prepared(new Opening(view, windows, tooltip, expanded), program,
+                        new NativeOpeningLayout(expandedRoot, viewport), visible);
+            }
+            if (cached == null) remember(seed, view, windows, tooltip, scene);
+            return new Prepared(opening, cached == null ? program : null, layout, windows);
+        }, executor);
+    }
+
+    private static Opening cachedOpening(final Seed seed, final PlayerInventoryUi.MenuView view,
+                                         final Map<String, UiBindings.Window> windows, final BundleTooltipUi.View tooltip) {
+        final Opening cached;
+        synchronized (OPENINGS) {
+            cached = OPENINGS.get(seed);
+        }
+        return cached != null && cached.matches(view, windows, tooltip) ? cached : null;
+    }
+
+    private static void remember(final Seed seed, final PlayerInventoryUi.MenuView view, final Map<String, UiBindings.Window> windows,
+                                 final BundleTooltipUi.View tooltip, final JsonObject scene) {
+        final var copy = new Opening(view, windows, tooltip, scene.deepCopy());
+        synchronized (OPENINGS) {
+            OPENINGS.put(seed, copy);
+        }
+    }
+
+    @Override
+    public Frame resolve(final int menuId, final String title, final List<ContainerUi.Slot> slots,
+                         final Map<String, JsonElement> cursor, final Boolean showTags, final BundleTooltipUi.View tooltip) {
+        if (menuId != this.message.menuId() || this.retired) throw new IllegalArgumentException("Retired player menu");
+        if (this.helping()) return new Frame(this.help.resolve(), 46, Map.of(), Map.of());
+        final Map<Integer, ItemStack> ghosts = new HashMap<>();
+        final var view = this.view(menuId, slots, cursor, showTags, ghosts);
         final JsonObject scene;
+        NativeOpeningLayout prepared = null;
         if (this.resolved != this.program) {
-            this.resolved = this.program;
-            final Seed seed = this.seed();
-            final Opening opening;
-            synchronized (OPENINGS) {
-                opening = OPENINGS.get(seed);
-            }
-            if (opening != null && opening.matches(view, this.windows, tooltip)) {
-                scene = opening.scene().deepCopy();
-                this.reused = opening;
+            final var ready = this.preparing == null || this.preparing.isCompletedExceptionally() ? null : this.preparing.getNow(null);
+            this.preparing = null;
+            if (ready != null && ready.opening().matches(view, this.windows, tooltip)) {
+                if (ready.program() != null) this.program = ready.program();
+                this.reused = ready.program() == null ? ready.opening() : null;
+                prepared = ready.layout();
+                this.windows = ready.windows();
+                scene = ready.opening().scene();
             } else {
-                scene = this.program.resolve(view, this.windows, tooltip);
-                synchronized (OPENINGS) {
-                    OPENINGS.put(seed, new Opening(view, this.windows, tooltip, scene.deepCopy()));
-                }
-                this.reused = null;
+                this.reused = cachedOpening(this.seed(), view, this.windows, tooltip);
+                if (this.reused == null) {
+                    scene = this.program.resolve(view, this.windows, tooltip);
+                    remember(this.seed(), view, this.windows, tooltip, scene);
+                } else scene = this.reused.scene().deepCopy();
             }
+            this.resolved = this.program;
         } else {
             // Once-bound values keep what an opening's first resolve read, so a reused opening runs that resolve
             // before its first change.
@@ -353,24 +434,25 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
             }
             scene = this.program.resolve(view, this.windows, tooltip);
         }
-        final Map<Integer, Set<String>> actions = new HashMap<>();
+        final Map<Integer, Set<String>> actions = prepared == null ? new HashMap<>() : prepared.recipeActions;
+        final Set<Integer> ids = prepared == null ? new HashSet<>() : prepared.recipeIds;
+        if (prepared == null) scope(scene.getAsJsonObject("root"), actions, ids);
         final Map<Integer, ItemStack> visible = new HashMap<>();
-        this.scope(scene.getAsJsonObject("root"), actions, visible);
-        return new Frame(scene, 46, visible, actions, ghosts);
-    }
-
-    private void scope(final JsonObject node, final Map<Integer, Set<String>> actions, final Map<Integer, ItemStack> visible) {
-        if (node.has("recipe_id")) {
-            final int id = node.get("recipe_id").getAsInt();
+        for (final int id : ids) {
             final var item = this.previews.get(id);
             if (item == null) throw new IllegalArgumentException("Unknown player cell");
             visible.put(id, item);
         }
+        return new Frame(scene, 46, visible, actions, ghosts, prepared);
+    }
+
+    private static void scope(final JsonObject node, final Map<Integer, Set<String>> actions, final Set<Integer> ids) {
+        if (node.has("recipe_id")) ids.add(node.get("recipe_id").getAsInt());
         if (node.has("recipe_actions")) {
             final int id = node.get("recipe_id").getAsInt();
             final Set<String> values = actions.computeIfAbsent(id, ignored -> new HashSet<>());
             for (final var action : node.getAsJsonArray("recipe_actions")) values.add(action.getAsJsonObject().get("to_button_id").getAsString());
         }
-        if (node.has("children")) for (final var child : node.getAsJsonArray("children")) this.scope(child.getAsJsonObject(), actions, visible);
+        if (node.has("children")) for (final var child : node.getAsJsonArray("children")) scope(child.getAsJsonObject(), actions, ids);
     }
 }

@@ -45,10 +45,10 @@ sealed interface NativeInventoryPresentation permits NativeContainerPresentation
     long revision();
 
     record Frame(JsonObject scene, int containerSlots, Map<Integer, ItemStack> recipes, Map<Integer, Set<String>> recipeActions,
-                 Map<Integer, ItemStack> craftingPreview) {
+                 Map<Integer, ItemStack> craftingPreview, NativeOpeningLayout prepared) {
         public Frame(final JsonObject scene, final int containerSlots, final Map<Integer, ItemStack> recipes,
                      final Map<Integer, Set<String>> recipeActions) {
-            this(scene, containerSlots, recipes, recipeActions, Map.of());
+            this(scene, containerSlots, recipes, recipeActions, Map.of(), null);
         }
 
         public Frame {

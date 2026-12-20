@@ -32,6 +32,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.raphimc.viabedrock.api.BedrockProtocolVersion;
@@ -115,14 +116,29 @@ final class BedrockPlayerInventory {
         final var client = Minecraft.getInstance();
         if (client.getConnection() != owner || client.player == null || client.gui.screen() != null
                 || SCREENS.opening(owner, client.player.inventoryMenu) != opening) return;
+        if (SCREENS.pending(owner) && BedrockNativePlayerInventory.prepareOpening(owner, opening, () -> install(owner, opening))) return;
+        install(owner, opening);
+    }
+
+    private static void install(final ClientPacketListener owner, final long opening) {
+        final var client = Minecraft.getInstance();
+        if (client.getConnection() != owner || client.player == null || client.gui.screen() != null
+                || SCREENS.opening(owner, client.player.inventoryMenu) != opening) return;
         final var screen = SCREENS.ready(owner, opening);
         if (screen == null) return;
-        // InventoryScreen can redirect to Creative during init before setScreen returns.
         admitting = true;
-        try { client.gui.setScreen(screen); }
-        finally { admitting = false; }
-        // ViaBedrock sends ready after the native presentation, so it replaces the screen before a Java frame draws.
-        BedrockNativePlayerInventory.present(client);
+        try {
+            // Avoid initializing the Java recipe book just to replace it in the same frame.
+            // Creative still needs InventoryScreen.init to redirect to the creative menu.
+            if (screen instanceof InventoryScreen && !client.player.hasInfiniteMaterials()) {
+                BedrockNativePlayerInventory.present(client, screen);
+                if (client.gui.screen() != null) return;
+            }
+            client.gui.setScreen(screen);
+            BedrockNativePlayerInventory.present(client);
+        } finally {
+            admitting = false;
+        }
     }
 
     private static void send(final PlayerInventoryScreenRequest request) {

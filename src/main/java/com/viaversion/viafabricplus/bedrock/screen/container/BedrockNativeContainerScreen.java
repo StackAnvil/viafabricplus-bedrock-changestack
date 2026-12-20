@@ -177,7 +177,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     private final Map<NativeUiScene.Node, NativeUiCollectionWindow> windows = new IdentityHashMap<>();
     private NativeContainerGeometry geometry;
     private List<NativeUiPresentation.Draw> draws = List.of();
-    private final NativeContainerDraws presentationDraws = new NativeContainerDraws();
+    private NativeContainerDraws presentationDraws = new NativeContainerDraws();
     private long previousPresentationRevision = -1;
     private Map<Integer, ItemStack> recipePreviews = Map.of();
     private Map<Integer, ItemStack> craftingPreview = Map.of();
@@ -196,7 +196,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     private NativeInventoryItemPresentation.BundleTooltip renderedBundle;
     private final Set<Integer> capturedButtons = new HashSet<>();
     private final Set<Integer> nativeButtons = new HashSet<>();
-    private final NativeContainerInput inventoryInput = new NativeContainerInput(this::revealFocus);
+    private NativeContainerInput inventoryInput = new NativeContainerInput(this::revealFocus);
     private NativeContainerInput nativeInput = this.inventoryInput;
     private boolean helpView;
     private NativeUiAnimationLifecycle inventoryLifecycle;
@@ -384,7 +384,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     private List<ItemStack> previous = List.of();
     private ItemStack previousCarried = ItemStack.EMPTY;
     private boolean fallingBack;
-    private final NativeContainerScroll scroll = new NativeContainerScroll();
+    private NativeContainerScroll scroll = new NativeContainerScroll();
     private final NativeInventoryFlights flights = new NativeInventoryFlights();
     private final Map<Integer, Preview> previews = new HashMap<>();
     private final Map<Integer, NativeInventoryFlights.Anchor> anchors = new HashMap<>();
@@ -513,6 +513,28 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         return false;
     }
 
+    private boolean warming;
+
+    void warm(final Font font) {
+        this.warming = true;
+        final var viewport = this.nativeViewport();
+        this.prepare(font, viewport.width(), viewport.height());
+        this.updateSlotWidgets();
+        // Exercise the same entrance geometry and local textures as the first visible frame. Never
+        // start a remote image request just to warm the inventory.
+        this.layout(250_000_000L, -1, -1);
+        final var textures = Minecraft.getInstance().getTextureManager();
+        final Set<String> loaded = new HashSet<>();
+        for (final var draw : this.draws) {
+            final var node = draw.box().node();
+            if (!node.type().equals("image") || !node.string("texture_file_system", "path").equals("path")) continue;
+            final String texture = node.string("texture", "");
+            if (texture.isEmpty() || !loaded.add(texture)) continue;
+            final var image = this.images.image(node);
+            if (image != null) textures.getTexture(image.id());
+        }
+    }
+
     void prepare(final Font font, final int width, final int height) {
         this.prepared = null;
         this.width = width;
@@ -618,7 +640,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         if (this.logical != null && !this.logical.received())
             throw new IllegalStateException("Logical native inventory contents are unavailable");
         this.renderer.reset();
-        this.showTags = this.showTags();
+        this.showTags = showTags(this.owner);
         if (this.authoredController()) this.tooltipData(NativeInventorySourceState.CURSOR);
         else NativeInventoryItemPresentation.requireTooltip(this.menu.getCarried());
         if (this.presentation instanceof NativeContainerPresentation container && container.kind() == ContainerUi.Kind.SMITHING_TABLE)
@@ -732,8 +754,12 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             this.windowScene = this.scene;
             this.windows.clear();
         }
-        return player.windows(NativeUiCollectionWindow.visible(this.root, focused,
-                node -> this.windows.computeIfAbsent(node, NativeUiCollectionWindow::from)));
+        final var visible = NativeUiCollectionWindow.visible(this.root, focused,
+                node -> this.windows.computeIfAbsent(node, NativeUiCollectionWindow::from));
+        // A seed from a longer catalog is clamped by the resolver. Compare the cells actually present
+        // before rebuilding the whole scene for a range that already fits.
+        final boolean changed = player.windows(visible);
+        return changed && this.windows.values().stream().anyMatch(window -> !window.range().equals(visible.get(window.key())));
     }
 
     private void refreshScene(final List<ContainerUi.Slot> slots, final long instant) {
@@ -765,7 +791,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         final boolean help = this.helping();
         final boolean enteringHelp = help && !this.helpView;
         if (help) NativeInventoryHelpText.resolve(resolved, this::nativeHelpKey);
-        this.scene = NativeUiScene.parse(resolved, RENDERERS).root();
+        this.scene = frame.prepared() != null ? frame.prepared().scene : NativeUiScene.parse(resolved, RENDERERS).root();
         final Map<Source, Integer> sourceSlots = new HashMap<>();
         this.tooltipSlots(this.scene, sourceSlots);
         this.tooltipSlots = Map.copyOf(sourceSlots);
@@ -786,7 +812,25 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         }
         if (this.scene.flag("close_on_player_hurt", false) && this.scene.number("native_hurt_policy", 0) != 1)
             throw new IllegalArgumentException("Native player-hurt screen policy is unavailable");
-        if (this.lifecycle == null) {
+        final var opening = frame.prepared();
+        if (opening != null && this.lifecycle == null && !help) {
+            this.animationStarted = instant;
+            this.lifecycle = opening.lifecycle;
+            opening.input.bindFocus(this::revealFocus);
+            this.nativeInput = this.inventoryInput = opening.input;
+            this.scroll = opening.scroll;
+            if (opening.attach(this.renderer, this.width, this.height)) {
+                this.renderer.prepare(this.scene);
+                this.selectedCursorRoots.addAll(opening.selected);
+                this.cursor(this.scene, false, false);
+                this.cursorPlacement = opening.cursorPlacement;
+                this.presentationDraws = opening.draws;
+                this.solver = opening.solver;
+                this.root = opening.root;
+                this.finishLayout(0, -1, -1);
+                return;
+            }
+        } else if (this.lifecycle == null) {
             this.animationStarted = instant;
             this.lifecycle = new NativeUiAnimationLifecycle(this.scene);
             this.lifecycle.animations().event(this.scene, "screen.entrance_push", 0);
@@ -877,25 +921,27 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         this.renderer.prepare(this.scene);
         this.cursorPlacement = false;
         this.selectedCursorRoots.clear();
-        this.selectedCursorNodes(this.scene);
+        NativeOpeningLayout.selectedCursorNodes(this.scene, this.selectedCursorRoots);
         // Boxes mirror the scene's nodes, so cursor-following controls are known before placement.
         this.vanillaCursor.clear();
         this.cursor(this.scene, false, false);
         final var cursor = new NativeUiCursorPlacement((float) this.pointerX, (float) this.pointerY, true);
-        this.solver = new NativeUiLayout(this.renderer, animations);
-        this.solvedScene = this.scene;
-        this.solvedWidth = this.width;
-        this.solvedHeight = this.height;
+        final var metrics = this.warming ? new NativeOpeningLayout.Metrics(this.renderer) : null;
+        this.solver = new NativeUiLayout(metrics == null ? this.renderer : metrics, animations);
         this.root = this.solver.layout(this.scene, this.width, this.height, this.scroll.offsets(this.scene), node -> {
-            if (this.selectedCursorRoots.contains(node)) {
-                this.cursorPlacement = true;
-                return cursor;
-            }
-            if (!node.string("renderer", "").equals("bundle_tooltip_renderer") || node.children().stream()
-                    .noneMatch(child -> child.flag("visible", true) && !child.flag("ignored", false))) return null;
+            if (!NativeOpeningLayout.follows(node, this.selectedCursorRoots)) return null;
             this.cursorPlacement = true;
             return cursor;
         });
+        if (metrics != null) metrics.publish();
+        this.finishLayout(now, pointerX, pointerY);
+    }
+
+    private void finishLayout(final long now, final double pointerX, final double pointerY) {
+        final var animations = this.lifecycle.animations();
+        this.solvedScene = this.scene;
+        this.solvedWidth = this.width;
+        this.solvedHeight = this.height;
         this.nativeInput.takeVisualChanges();
         animations.takeMoved();
         animations.takeResized();
@@ -1274,8 +1320,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         }
     }
 
-    private Boolean showTags() {
-        if (!(this.owner.getConnection() instanceof IConnection connection)) return null;
+    static Boolean showTags(final ClientPacketListener owner) {
+        if (!(owner.getConnection() instanceof IConnection connection)) return null;
         final var user = connection.viaFabricPlus$getUserConnection();
         final var storage = user == null ? null : user.get(GameRulesStorage.class);
         final Object rule = storage == null ? null : storage.getGameRule("showTags");
@@ -1334,7 +1380,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         // Menu data, such as the beacon's pyramid level, changes without a slot update.
         if (!changed && this.beacon() && this.menu instanceof BeaconMenu beacon && this.presentation instanceof NativeContainerPresentation container)
             changed = !container.data().equals(this.beaconData(beacon));
-        return changed || !Objects.equals(this.showTags, this.showTags()) || this.images.revision() != this.imageRevision;
+        return changed || !Objects.equals(this.showTags, showTags(this.owner)) || this.images.revision() != this.imageRevision;
     }
 
     private void refreshSafely() {
@@ -1697,13 +1743,6 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                         () -> graphics.item(frame.stack(), 0, 0));
             } finally { graphics.pose().popMatrix(); }
         }
-    }
-
-    private boolean selectedCursorNodes(final NativeUiScene.Node node) {
-        boolean selected = node.has("inventory_selected_slot");
-        for (final var child : node.children()) selected |= this.selectedCursorNodes(child);
-        if (selected && node.flag("follows_cursor", false)) this.selectedCursorRoots.add(node);
-        return selected;
     }
 
     private void cursor(final NativeUiScene.Node node, final boolean inherited, final boolean selectedParent) {

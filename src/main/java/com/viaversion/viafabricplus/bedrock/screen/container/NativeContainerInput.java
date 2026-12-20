@@ -47,7 +47,7 @@ import java.util.function.Consumer;
 final class NativeContainerInput {
     private final NativeUiInputRouter<List<Identity>> router = new NativeUiInputRouter<>();
     private final NativeUiFocus.History history = new NativeUiFocus.History();
-    private final Consumer<NativeUiScene.Node> revealFocus;
+    private Consumer<NativeUiScene.Node> revealFocus;
     private Map<List<Identity>, Entry> entries = Map.of();
     private Map<List<Identity>, NativeUiScene.Node> nodes = Map.of();
     private Map<NativeUiScene.Node, Entry> indexed = Map.of();
@@ -63,7 +63,14 @@ final class NativeContainerInput {
     private boolean initialized;
     private long toggleRevision;
 
+    // A worker can collect controls and geometry before there is a screen to reveal a focused slot.
+    NativeContainerInput() {}
+
     NativeContainerInput(final Consumer<NativeUiScene.Node> revealFocus) {
+        this.bindFocus(revealFocus);
+    }
+
+    void bindFocus(final Consumer<NativeUiScene.Node> revealFocus) {
         this.revealFocus = Objects.requireNonNull(revealFocus);
     }
 

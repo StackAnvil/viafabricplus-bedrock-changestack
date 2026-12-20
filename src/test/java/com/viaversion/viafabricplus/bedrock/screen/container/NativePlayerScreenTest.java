@@ -34,6 +34,7 @@ import com.viaversion.viafabricplus.bedrock.creative.BedrockCreativeCatalog;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPresentation;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiRenderer;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiViewport;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiAnimationLifecycle;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiAnimations;
@@ -95,6 +96,7 @@ import net.raphimc.viabedrock.api.model.NativeBundleTooltipData;
 import net.raphimc.viabedrock.api.model.NativeBundleTooltipItems;
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryResult;
 import net.raphimc.viabedrock.api.model.NativeItemStorageData;
+import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.PlayerInventoryUi;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.protocol.model.InventoryOptions;
@@ -184,6 +186,28 @@ class NativePlayerScreenTest {
                 network.verifyNoInteractions();
             } finally { screen.discard(); }
         }
+    }
+
+    @Test
+    void preparedLabelsRejectChangedFontMetricsAndKeepRepeatedSlotNamesSeparate() {
+        final var oneDigit = new JsonObject();
+        oneDigit.addProperty("text", "4");
+        final var twoDigits = new JsonObject();
+        twoDigits.addProperty("text", "12");
+        final var first = new NativeUiScene.Node("count", "label", oneDigit, List.of(), -1);
+        final var second = new NativeUiScene.Node("count", "label", twoDigits, List.of(), -1);
+        final NativeUiLayout.Metrics font = node -> new NativeUiLayout.Size(node.string("text", "").length() * 6, 10);
+        final var warm = new NativeOpeningLayout.Metrics(font);
+        warm.intrinsic(first);
+        warm.intrinsic(second);
+        warm.publish();
+        final var measured = new NativeOpeningLayout.Metrics(null);
+        assertEquals(new NativeUiLayout.Size(6, 10), measured.intrinsic(first));
+        assertEquals(new NativeUiLayout.Size(12, 10), measured.intrinsic(second));
+        assertTrue(measured.attach(font));
+        final var changed = new NativeOpeningLayout.Metrics(null);
+        changed.intrinsic(first);
+        assertFalse(changed.attach(node -> new NativeUiLayout.Size(7, 10)));
     }
 
     @Test
@@ -1112,12 +1136,23 @@ class NativePlayerScreenTest {
             final var previews = IntStream.range(0, recipes).boxed().collect(Collectors.toMap(id -> id, id -> new ItemStack(Items.IRON_INGOT)));
             final List<Integer> resolves = new ArrayList<>();
             // The player alternates between two recipe layouts, as between the inventory and a crafting table.
-            final List<Integer> layouts = List.of(2, 3, 2, 3);
+            final List<Integer> layouts = List.of(2, 3, 2, 3, 2);
             for (long opening = 1; opening <= layouts.size(); opening++) {
+                // The last catalog shrinks to one recipe. Its clamped first window already contains every cell.
+                final boolean single = opening == layouts.size();
+                final var shown = single ? cells.subList(0, 1) : cells;
+                final var catalog = single ? Map.of(0, items.get(0)) : items;
+                final var visiblePreviews = single ? Map.of(0, previews.get(0)) : previews;
                 final var state = new PlayerInventoryUi.State(false, false, layouts.get((int) opening - 1), 2, 5, 2, false, "", "All",
-                        "Crafting", List.of(recipes, 0, 0, 0), cells, "", -1);
-                final var source = new NativePlayerInventoryMessage(program, 0, opening, 8, 1, GsonUtil.getGson().toJson(state), items);
-                final var presentation = spy(new NativePlayerPresentation(source, previews, Map.of(), clock));
+                        "Crafting", List.of(shown.size(), 0, 0, 0), shown, "", -1);
+                final var source = new NativePlayerInventoryMessage(program, 0, opening, 8, 1, GsonUtil.getGson().toJson(state), catalog);
+                final var presentation = spy(new NativePlayerPresentation(source, visiblePreviews, Map.of(), clock));
+                if (opening == 1) {
+                    final var slots = menu.slots.stream().map(slot -> new ContainerUi.Slot(slot.index,
+                            NativeInventoryItemPresentation.values(slot.getItem(), false, null))).toList();
+                    presentation.prepareOpening(slots, NativeInventoryItemPresentation.values(menu.getCarried(), true, null),
+                            null, new NativeUiViewport(640, 360, 2, 1), Runnable::run).join();
+                }
                 final var screen = new BedrockNativeContainerScreen(owner, ordinary, inventory, Component.empty(), presentation,
                         false, 1, clock, () -> true);
                 set(Screen.class, screen, "minecraft", game);
@@ -1132,14 +1167,14 @@ class NativePlayerScreenTest {
                     }
                     // The translator republishes the unchanged snapshot under a newer revision.
                     assertTrue(presentation.update(new NativePlayerInventoryMessage(program, 0, opening, 8, 2,
-                            GsonUtil.getGson().toJson(state), items), previews, Map.of()));
+                            GsonUtil.getGson().toJson(state), catalog), visiblePreviews, Map.of()));
                     tick.invoke(screen);
                     resolves.add(mockingDetails(presentation).getInvocations().stream()
                             .filter(call -> call.getMethod().getName().equals("resolve")).toList().size());
                 } finally { screen.discard(); }
             }
-            // Only the first opening of each layout after a client start lays out once without recipe windows.
-            assertEquals(List.of(2, 2, 1, 1), resolves);
+            // The prepared grid already covers the first viewport. The other layout still needs a second pass.
+            assertEquals(List.of(1, 2, 1, 1, 1), resolves);
             assertTrue(mockingDetails(logger).getInvocations().isEmpty());
         }
     }

@@ -36,6 +36,7 @@ import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiRenderer;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPresentation;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiViewport;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -265,13 +266,38 @@ class NativePlayerPresentationTest {
         final int context = UiProgramFixtures.publish(new JsonUiProgram(List.of(Map.of("ui/inventory_screen.json",
                 document.getBytes(StandardCharsets.UTF_8)))));
         try {
-            final var opened = new NativePlayerPresentation(message(context, 1), Map.of(), Map.of(), () -> 0)
-                    .resolve(0, "", counted(2), Map.of(), false).scene();
+            final var viewport = new NativeUiViewport(640, 360, 2, 1);
+            final var preview = new NativePlayerPresentation(message(context, 1), Map.of(), Map.of(), () -> 0);
+            preview.prepareOpening(counted(2), Map.of(), false, viewport, Runnable::run).join();
+            final var initial = new NativePlayerPresentation(message(context, 1), Map.of(), Map.of(), () -> 0);
+            initial.prepareOpening(counted(2), Map.of(), false, viewport,
+                    task -> fail("An unchanged join preview should already be ready"), preview).join();
+            final var opened = initial.resolve(0, "", counted(2), Map.of(), false);
+            opened.prepared().scene.set("visible", false);
+
             final var reopened = new NativePlayerPresentation(message(context, 2), Map.of(), Map.of(), () -> 0);
-            assertEquals(opened, reopened.resolve(0, "", counted(2), Map.of(), false).scene());
+            reopened.prepareOpening(counted(2), Map.of(), false, viewport, Runnable::run, preview).join();
+            final var next = reopened.resolve(0, "", counted(2), Map.of(), false);
+            assertTrue(next.prepared().scene.flag("visible", true));
+            assertEquals(opened.scene(), next.scene());
             final var changed = reopened.resolve(0, "", counted(5), Map.of(), false).scene();
             assertEquals("2", label(changed, "once"));
             assertEquals("5", label(changed, "always"));
+
+            // A pickup after joining must also replace once-bound text before accepting the real opening.
+            final var stale = new NativePlayerPresentation(message(context, 1), Map.of(), Map.of(), () -> 0);
+            stale.prepareOpening(counted(2), Map.of(), false, viewport, Runnable::run).join();
+            final var pickup = new NativePlayerPresentation(message(context, 4), Map.of(), Map.of(), () -> 0);
+            pickup.prepareOpening(counted(6), Map.of(), false, viewport, Runnable::run, stale).join();
+            assertEquals("6", label(pickup.resolve(0, "", counted(6), Map.of(), false).scene(), "once"));
+
+            // A slot changed between the server's admission and the first visible frame.
+            final var pending = new NativePlayerPresentation(message(context, 3), Map.of(), Map.of(), () -> 0);
+            pending.prepareOpening(counted(2), Map.of(), false, new NativeUiViewport(640, 360, 2, 1), Runnable::run).join();
+            final var updated = pending.resolve(0, "", counted(7), Map.of(), false);
+            assertNull(updated.prepared());
+            assertEquals("7", label(updated.scene(), "once"));
+            assertEquals("7", label(updated.scene(), "always"));
         } finally {
             UiProgramFixtures.defaultContext();
         }
