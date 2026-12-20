@@ -23,6 +23,7 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
 import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import com.viaversion.viafabricplus.bedrock.hud.BedrockStatusLines;
+import com.viaversion.viafabricplus.bedrock.hud.BedrockScreenEffects;
 import com.viaversion.viafabricplus.bedrock.screen.death.BedrockDeathScreenView;
 import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockHudOverlays;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiHudPolicy;
@@ -50,6 +51,7 @@ public abstract class MixinNativeHudOverlays {
             BedrockHudOverlays.draw(Kind.POPUP, graphics, graphics.deltaTracker());
             BedrockHudOverlays.draw(Kind.JUKEBOX, graphics, graphics.deltaTracker());
             BedrockHudOverlays.draw(Kind.TIP, graphics, graphics.deltaTracker());
+            BedrockScreenEffects.HUD.draw(graphics);
             // The native chat items carry (not #on_new_death_screen).
             if (!BedrockDeathScreenView.coversHud()) BedrockHudOverlays.draw(Kind.CHAT, graphics, graphics.deltaTracker());
         }
@@ -68,5 +70,8 @@ public abstract class MixinNativeHudOverlays {
         if (BedrockHudOverlays.draw(Kind.ACTIONBAR, graphics, graphics.deltaTracker())) ci.cancel();
     }
     @Inject(method = "tick()V", at = @At("TAIL"))
-    private void tickNativeOverlays(final CallbackInfo ci) { BedrockHudOverlays.tick(); }
+    private void tickNativeOverlays(final CallbackInfo ci) {
+        BedrockHudOverlays.tick();
+        BedrockScreenEffects.HUD.tick();
+    }
 }

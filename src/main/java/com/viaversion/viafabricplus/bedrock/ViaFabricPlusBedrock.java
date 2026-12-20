@@ -89,6 +89,8 @@ import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.input.InputPermissionsPayload;
 import com.viaversion.viafabricplus.bedrock.input.ItemUseStopPayload;
 import com.viaversion.viafabricplus.bedrock.hud.HudVisibilityPayload;
+import com.viaversion.viafabricplus.bedrock.hud.BedrockScreenEffects;
+import com.viaversion.viafabricplus.bedrock.hud.ScreenEffectPayload;
 import com.viaversion.viafabricplus.bedrock.camera.CameraFadePayload;
 import com.viaversion.viafabricplus.bedrock.render.fog.BedrockFog;
 import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraFade;
@@ -311,6 +313,10 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         PayloadTypeRegistry.clientboundPlay().register(CartographyPayload.TYPE, CartographyPayload.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(CartographyPayload.TYPE,
             (payload, context) -> BedrockCartographyContext.accept(payload.state()));
+        PayloadTypeRegistry.clientboundPlay().register(ScreenEffectPayload.TYPE, ScreenEffectPayload.CODEC);
+        ClientPlayNetworking.registerGlobalReceiver(ScreenEffectPayload.TYPE, (payload, context) -> {
+            if (BedrockInputPermissions.isBedrockConnection()) BedrockScreenEffects.HUD.enqueue(payload.effectId());
+        });
         PayloadTypeRegistry.clientboundPlay().register(HudVisibilityPayload.TYPE, HudVisibilityPayload.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(HudVisibilityPayload.TYPE,
             (payload, context) -> BedrockHudVisibility.accept(payload.state()));

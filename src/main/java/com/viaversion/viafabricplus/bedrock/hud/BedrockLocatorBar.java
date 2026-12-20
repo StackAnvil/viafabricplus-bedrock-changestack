@@ -43,7 +43,7 @@ import net.raphimc.viabedrock.api.model.LocatorBarWaypoint;
 /** Retains native groups and uses the current camera and interpolated actor positions. */
 public final class BedrockLocatorBar {
     private static final LocatorBarSession SESSION = new LocatorBarSession();
-    private static final LocatorBarImages IMAGES = new LocatorBarImages();
+    static final LocatorBarImages IMAGES = new LocatorBarImages();
     private static final LocatorBarMotion MOTION = new LocatorBarMotion();
     private static final LocatorBarExperience EXPERIENCE = new LocatorBarExperience();
     private static final LocatorBarGeometry GEOMETRY = new LocatorBarGeometry();
