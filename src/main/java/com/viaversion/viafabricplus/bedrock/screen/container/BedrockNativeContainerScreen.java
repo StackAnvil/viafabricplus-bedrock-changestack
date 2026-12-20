@@ -1563,7 +1563,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
 
     SlotWidget widget(final Slot slot) {
         return slot == null ? null : this.nativeWidgets.computeIfAbsent(slot, key ->
-            new SlotWidget(key, this.minecraft, key.x - 1, key.y - 1, this.width, SlotWidget.defaultTooltip(this.minecraft)));
+            new SlotWidget(key, this.minecraft, this.imageWidth, 0, 0, SlotWidget.defaultTooltip(this.minecraft)));
     }
 
     @Override

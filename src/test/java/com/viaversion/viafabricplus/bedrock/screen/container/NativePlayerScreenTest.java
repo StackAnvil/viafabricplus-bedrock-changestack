@@ -242,6 +242,28 @@ class NativePlayerScreenTest {
     }
 
     @Test
+    void realSlotDrawsAtTheMenuCoordinatesUsedByTheAuthoredTransform() throws Exception {
+        final var game = mock(Minecraft.class);
+        when(game.getLastInputType()).thenReturn(InputType.MOUSE);
+        final var player = mock(LocalPlayer.class);
+        final var inventory = new Inventory(player, new EntityEquipment());
+        final var menu = new InventoryMenu(inventory, true, player);
+        final var ordinary = mock(AbstractContainerScreen.class);
+        when(ordinary.getMenu()).thenReturn(menu);
+        try (final var singleton = MinecraftFixture.use(game)) {
+            final var screen = new BedrockNativeContainerScreen(mock(ClientPacketListener.class), ordinary, inventory,
+                    Component.empty(), mock(NativePlayerPresentation.class), false, 1, () -> 0, () -> true);
+            ScreenFixtures.attach(screen, game);
+            screen.width = 854;
+            final var slot = menu.getSlot(36);
+            slot.set(new ItemStack(Items.IRON_INGOT, 2));
+            final var graphics = mock(GuiGraphicsExtractor.class);
+            screen.widget(slot).extractRenderState(graphics);
+            verify(graphics).item(same(slot.getItem()), eq(slot.x), eq(slot.y), anyInt());
+        }
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void countControlsReadGhostsBeforeTheItemDrawWhileRealItemsAndDraggingKeepPrecedence() throws Exception {
         final var game = mock(Minecraft.class);
