@@ -274,6 +274,7 @@
     "features.movement.MixinEntityFluidTrackerState",
     "features.movement.MixinClientInputPhysicsState",
     "features.movement.MixinBoatPhysicsState",
+    "features.movement.MixinControllingSeat",
     "features.movement.MixinHappyGhast",
     "features.movement.MixinHorsePhysicsState",
     "features.movement.MixinAgePhysicsState",
