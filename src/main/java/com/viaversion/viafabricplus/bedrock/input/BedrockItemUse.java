@@ -46,6 +46,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.raphimc.viabedrock.protocol.rewriter.ItemDataRewriter;
 import net.raphimc.viabedrock.api.model.PlayerBlockUse;
 import net.raphimc.viabedrock.api.model.ItemUsePrediction;
 
@@ -55,7 +56,7 @@ public final class BedrockItemUse {
     private static final float TICKS_PER_SECOND = 20F;
     private static boolean held;
     private static boolean placedBlock;
-    private static boolean successfulAttempt;
+    private static boolean pacedAttempt;
     private static boolean outsideHeightAttempt;
     private static boolean airAllowed;
     private static Boolean pendingAirPredicate;
@@ -85,7 +86,7 @@ public final class BedrockItemUse {
         }
         update(true);
         INPUT.beginAttempt(freshPress);
-        successfulAttempt = false;
+        pacedAttempt = false;
         outsideHeightAttempt = false;
     }
 
@@ -211,6 +212,11 @@ public final class BedrockItemUse {
 
     public static InteractionResult blockResult(final InteractionResult result, final InteractionHand hand) {
         final var player = Minecraft.getInstance().player;
+        if (held && hand == InteractionHand.MAIN_HAND && player != null && result == InteractionResult.PASS) {
+            // Paper cannot predict placement. Pace retries without reporting a successful prediction.
+            final var data = player.getMainHandItem().get(DataComponents.CUSTOM_DATA);
+            pacedAttempt |= data != null && data.copyTag().getBooleanOr(ItemDataRewriter.BEDROCK_BLOCK_PLACER_TAG, false);
+        }
         // Java stops at FAIL; native still invokes the block item's first ordinary air use.
         return held && hand == InteractionHand.MAIN_HAND && !INPUT.blockActive() && player != null
             && player.getMainHandItem().getItem() instanceof BlockItem && result instanceof InteractionResult.Fail
@@ -221,8 +227,8 @@ public final class BedrockItemUse {
         if (held && Minecraft.getInstance().player.getMainHandItem().isEmpty()) {
             INPUT.retainBlockUse();
         }
-        if (held && (successfulAttempt || INPUT.blockActive())) {
-            INPUT.attemptedBlock(System.nanoTime(), successfulAttempt || outsideHeightAttempt);
+        if (held && (pacedAttempt || INPUT.blockActive())) {
+            INPUT.attemptedBlock(System.nanoTime(), pacedAttempt || outsideHeightAttempt);
         }
     }
 
@@ -400,11 +406,11 @@ public final class BedrockItemUse {
      * next frame.
      */
     public static void pickedUpFluid() {
-        successfulAttempt = true;
+        pacedAttempt = true;
     }
 
     public static void predicted(final boolean success) {
-        successfulAttempt |= success;
+        pacedAttempt |= success;
         predictedResult = !success ? BlockUsePrediction.Result.FAILED
             : placedBlock ? BlockUsePrediction.Result.PLACED : BlockUsePrediction.Result.INTERACTED;
         if (held && predictedResult == BlockUsePrediction.Result.PLACED) {
