@@ -26,6 +26,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.viaversion.viafabricplus.bedrock.render.BedrockGuiActorContext;
+import com.viaversion.viafabricplus.bedrock.screen.container.NativeStructurePreview;
 import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.state.gui.pip.PictureInPictureRenderState;
@@ -41,6 +42,8 @@ public abstract class MixinPictureInPictureRenderer {
             "Lnet/minecraft/client/renderer/state/gui/BlitRenderState;<init>(Lnet/minecraft/client/gui/GuiPipeline;Lnet/minecraft/client/gui/render/TextureSetup;Lorg/joml/Matrix3x2fc;IIIIFFFFILnet/minecraft/client/gui/navigation/ScreenRectangle;Lnet/minecraft/client/gui/navigation/ScreenRectangle;)V"), index = 11)
     private int nativePortraitOpacity(final int color, @Local(argsOnly = true) final PictureInPictureRenderState state) {
         if (!(state instanceof GuiEntityRenderState entity)) return color;
+        if (entity.renderState() instanceof NativeStructurePreview.Frame frame)
+            return (color & 0xFFFFFF) | (Math.round((color >>> 24) * frame.alpha) << 24);
         final var context = BedrockGuiActorContext.frame(entity.renderState());
         return context == null ? color : context.compositeColor(color);
     }

@@ -91,6 +91,8 @@ public final class BedrockNativeContainers {
                 NativeContainerCurrentPayload.class, FeelFeature.NATIVE_INVENTORY_SCREENS::enabled);
         OptionalPayload.register(NativeContainerFamiliesPayload.TYPE, NativeContainerFamiliesPayload.CODEC,
                 NativeContainerFamiliesPayload.class, FeelFeature.NATIVE_INVENTORY_SCREENS::enabled);
+        OptionalPayload.register(NativeVirtualContainerPayload.TYPE, NativeVirtualContainerPayload.CODEC,
+                NativeVirtualContainerPayload.class, FeelFeature.NATIVE_INVENTORY_SCREENS::enabled);
         OptionalPayload.register(NativeContainerStatusPayload.TYPE, NativeContainerStatusPayload.CODEC,
                 NativeContainerStatusPayload.class, FeelFeature.NATIVE_INVENTORY_SCREENS::enabled);
         OptionalPayload.register(NativeContainerWorkstationsPayload.TYPE, NativeContainerWorkstationsPayload.CODEC,
@@ -129,6 +131,12 @@ public final class BedrockNativeContainers {
                 (listener, client) ->
                         ClientPlayNetworking.registerReceiver(
                                 NativeContainerFamiliesPayload.TYPE,
+                                (payload, context) ->
+                                        accept(listener, payload.message(), 3)));
+        FeelFeature.NATIVE_INVENTORY_SCREENS.onInit(
+                (listener, client) ->
+                        ClientPlayNetworking.registerReceiver(
+                                NativeVirtualContainerPayload.TYPE,
                                 (payload, context) ->
                                         accept(listener, payload.message(), 3)));
         FeelFeature.NATIVE_INVENTORY_SCREENS.onInit(
@@ -188,9 +196,9 @@ public final class BedrockNativeContainers {
                         if (format == 1 && nativeActions || format == 2 && !nativeActions)
                             throw new IllegalArgumentException("Native inventory action capability differs");
                         // Logical slots have no Java menu slot, so only native count-one actions can use them.
-                        if (message.kind().logical() && !nativeActions)
+                        if (message.kind() == ContainerUi.Kind.LOGICAL_CHEST && !nativeActions)
                             throw new IllegalArgumentException("Logical native inventory requires native actions");
-                        final var contents = message.kind().logical()
+                        final var contents = message.kind() == ContainerUi.Kind.LOGICAL_CHEST
                                 ? new NativeLogicalContents<>(owner, menu, menu.containerId, message.sequence(), message.containerSlots())
                                 : null;
                         logical = contents;
@@ -333,7 +341,7 @@ public final class BedrockNativeContainers {
             case ANVIL -> menu instanceof AnvilMenu;
             case BEACON -> menu instanceof BeaconMenu;
             case DISPENSER, DROPPER -> menu instanceof DispenserMenu;
-            case LOGICAL_CHEST -> false;
+            case LOGICAL_CHEST, VIRTUAL_CONTAINER -> false;
         };
     }
 

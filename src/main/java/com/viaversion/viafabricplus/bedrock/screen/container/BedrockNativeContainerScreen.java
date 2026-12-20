@@ -119,10 +119,9 @@ import net.raphimc.viabedrock.protocol.storage.GameRulesStorage;
  * negotiated native request backend.
  */
 public final class BedrockNativeContainerScreen extends AbstractContainerScreen<AbstractContainerMenu> implements NativeUiScreen {
-    private static final String STRUCTURE_PREVIEW = "3d_structure_renderer";
     static final Set<String> RENDERERS =
             Set.of(
-                    "inventory_item_renderer", STRUCTURE_PREVIEW,
+                    "inventory_item_renderer", NativeStructurePreview.RENDERER,
                     "hover_text_renderer",
                     "progress_bar_renderer",
                     "flying_item_renderer",
@@ -376,6 +375,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         this.refreshSafely();
     }
 
+    private final NativeStructurePreview structures = new NativeStructurePreview();
     private final NativeEquipmentPreview equipmentPreview = new NativeEquipmentPreview();
 
     /** The hand-laid cartography screen this native screen presents, if any. */
@@ -451,7 +451,14 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         if (logical != null && (!nativeActions || this.menu.slots.size() != this.logicalJavaSlots + 36))
             throw new IllegalArgumentException("Logical native inventory needs native actions and matching chest rows");
         this.logical = logical;
-        if (logical == null) this.sceneSlots = this.menu.slots;
+        if (presentation instanceof NativeContainerPresentation virtual && virtual.kind() == ContainerUi.Kind.VIRTUAL_CONTAINER) {
+            // Keep the real Java Slot objects for clicks, but omit the padding before the player inventory.
+            final int size = virtual.containerSlots();
+            final int rowsEnd = virtual.kind().javaContainerSlots(size);
+            final List<Slot> slots = new ArrayList<>(this.menu.slots.subList(0, size));
+            slots.addAll(this.menu.slots.subList(rowsEnd, rowsEnd + 36));
+            this.sceneSlots = List.copyOf(slots);
+        } else if (logical == null) this.sceneSlots = this.menu.slots;
         else {
             final List<Slot> slots = new ArrayList<>(logical.slots());
             slots.addAll(this.menu.slots.subList(this.logicalJavaSlots, this.logicalJavaSlots + 36));
@@ -1405,6 +1412,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
 
     /** The scene index of a slot, or -1 for a Java menu slot that only stands in for a logical one. */
     private int sceneIndex(final Slot slot) {
+        if (this.logical == null && this.sceneSlots != this.menu.slots) return this.sceneSlots.indexOf(slot);
         if (this.logical == null || slot instanceof NativeLogicalContents.LogicalSlot) return slot.index;
         return slot.index >= this.logicalJavaSlots && slot.index < this.logicalJavaSlots + 36
                 ? this.logical.size() + slot.index - this.logicalJavaSlots : -1;
@@ -1451,10 +1459,9 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             this.previews.clear();
             float layer = Float.NaN;
             int stratumDraws = 0;
+            this.structures.beginFrame();
             for (final var draw : this.draws) {
                 final var box = draw.box();
-                // Keep the pack's layout and slot actions when Java cannot draw a world preview.
-                if (box.node().type().equals("custom") && STRUCTURE_PREVIEW.equals(box.node().string("renderer", ""))) continue;
                 if (this.vanillaCursor.contains(box.node()) && !(this.cookingHold.selecting()
                         && box.node().string("renderer", "").equals("progress_bar_renderer"))) continue;
                 if (draw.alpha() <= 0 || box.visibleBounds().width() <= 0 || box.visibleBounds().height() <= 0) continue;
@@ -1476,7 +1483,9 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                         this.count(graphics, box, draw.alpha());
                     else if (countSource.equals("cursor")) {
                         /* Vanilla carried decorations remain authoritative. */
-                    } else if (custom.equals("inventory_item_renderer"))
+                    } else if (box.node().type().equals("custom") && custom.equals(NativeStructurePreview.RENDERER))
+                        this.structures.draw(this.minecraft, graphics, box, draw.alpha(), delta);
+                    else if (custom.equals("inventory_item_renderer"))
                         this.item(graphics, box, mouseX, mouseY, draw.alpha());
                     else if (custom.equals("progress_bar_renderer"))
                         this.progress(graphics, box, draw.alpha());
@@ -2020,9 +2029,9 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     private void visitDragSlot(final double x, final double y) {
         final var drag = this.dragInput;
         if (drag == null || !this.current()) return;
-        final int index = this.geometry.hovered(x, y);
-        if (index < 0 || index >= this.menu.slots.size() || drag.slots.size() >= drag.item.getCount()) return;
-        final var slot = this.menu.getSlot(index);
+        final Slot slot = this.nativeHoveredSlot(x, y);
+        if (slot == null || drag.slots.size() >= drag.item.getCount()) return;
+        final int index = slot.index;
         if (drag.slots.contains(index) || !slot.isActive() || !slot.mayPlace(drag.item)
                 || !this.menu.canDragTo(slot) || !AbstractContainerMenu.canItemQuickReplace(slot, drag.item, true)) return;
         // The drag starts with its first destination, so a press that admits no slot stays a click.
@@ -2055,9 +2064,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         if (drag == null) return;
         this.finishDragInput();
         if (!drag.slots.isEmpty() || !this.current()) return;
-        final int index = this.geometry.hovered(x, y);
-        if (index >= 0 && index < this.menu.slots.size() && this.menu.getSlot(index).isActive())
-            this.slotClicked(this.menu.getSlot(index), index, drag.button, ContainerInput.PICKUP);
+        final Slot slot = this.nativeHoveredSlot(x, y);
+        if (slot != null) this.slotClicked(slot, slot.index, drag.button, ContainerInput.PICKUP);
     }
 
     private static final class DragInput {
@@ -2661,8 +2669,9 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
 
     private boolean playerSlotAction(final int slot, final int target) {
         final var input = playerSlotInput(target);
-        if (input == null || slot < 0 || slot >= this.menu.slots.size()) return false;
-        this.slotClicked(this.menu.getSlot(slot), slot, input.button(), input.input());
+        if (input == null || slot < 0 || slot >= this.sceneSlots.size()) return false;
+        final Slot targetSlot = this.sceneSlots.get(slot);
+        this.slotClicked(targetSlot, targetSlot.index, input.button(), input.input());
         return true;
     }
 

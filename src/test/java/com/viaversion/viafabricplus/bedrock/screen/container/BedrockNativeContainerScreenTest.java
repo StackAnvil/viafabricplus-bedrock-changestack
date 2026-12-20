@@ -479,6 +479,52 @@ final class BedrockNativeContainerScreenTest {
     }
 
     @Test
+    void virtualPartialRowSkipsPaddingAndDispatchesTheActualPlayerSlot() throws Exception {
+        Assumptions.assumeTrue(ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        final var player = mock(LocalPlayer.class);
+        final var inventory = new Inventory(player, new EntityEquipment());
+        final var connection = mock(Connection.class);
+        when(connection.isConnected()).thenReturn(true);
+        final var listener = mock(ClientPacketListener.class);
+        when(listener.getConnection()).thenReturn(connection);
+        final var game = mock(Minecraft.class);
+        when(game.getLastInputType()).thenReturn(InputType.MOUSE);
+        game.player = player;
+        game.gameMode = mock(MultiPlayerGameMode.class);
+        when(game.getConnection()).thenReturn(listener);
+        final var session = ScreenFixtures.presentations();
+        final var menu = ChestMenu.twoRows(7, inventory);
+        player.containerMenu = menu;
+        session.clear();
+        session.begin(listener);
+        assertTrue(session.claim(listener, menu, 7, 7, 1));
+        try (final var singleton = MinecraftFixture.use(game)) {
+            final var clock = new AtomicLong();
+            final var presentation = new NativeContainerPresentation(new ResourcePackStorage(List.of()).getContainerUi(),
+                    ContainerUi.Kind.VIRTUAL_CONTAINER, 10, List.of());
+            final var screen = new BedrockNativeContainerScreen(listener, new ContainerScreen(menu, inventory, Component.empty()),
+                    inventory, Component.literal("Choose"), presentation, false, 1, clock::get);
+            ScreenFixtures.attach(screen, game);
+            screen.prepare(mock(Font.class, RETURNS_DEEP_STUBS), 427, 240);
+            // Finish the bundled entrance animation before hit testing at the resting coordinates.
+            clock.set(1_000_000_000);
+            final var refresh = BedrockNativeContainerScreen.class.getDeclaredMethod("refresh");
+            refresh.setAccessible(true);
+            refresh.invoke(screen);
+            assertSame(menu.getSlot(9), screen.nativeHoveredSlot(141, 94));
+            assertNull(screen.nativeHoveredSlot(159, 94));
+            final var firstPlayerSlot = screen.nativeHoveredSlot(141, 123);
+            assertSame(menu.getSlot(18), firstPlayerSlot);
+            assertTrue(screen.nativeIsHovering(firstPlayerSlot, 141, 123));
+            screen.slotClicked(firstPlayerSlot, firstPlayerSlot.index, 0, ContainerInput.PICKUP);
+            verify(game.gameMode).handleContainerInput(7, 18, 0, ContainerInput.PICKUP, player);
+            screen.discard();
+        } finally { session.clear(); }
+    }
+
+    @Test
     void additionalStorageFamiliesRetainMenuIdentityAndActualClickDispatch() throws Exception {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();

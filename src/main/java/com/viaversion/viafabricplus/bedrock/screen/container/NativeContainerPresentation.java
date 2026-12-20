@@ -65,6 +65,8 @@ final class NativeContainerPresentation implements NativeInventoryPresentation {
 
     ContainerUi.Kind kind() { return this.kind; }
 
+    int containerSlots() { return this.containerSlots; }
+
     List<Integer> data() { return this.data; }
 
     void data(final List<Integer> values) {

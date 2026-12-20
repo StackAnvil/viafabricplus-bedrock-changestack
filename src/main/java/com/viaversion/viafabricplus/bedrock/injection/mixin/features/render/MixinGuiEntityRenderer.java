@@ -28,6 +28,7 @@ import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.viaversion.viafabricplus.bedrock.render.BedrockGuiActorContext;
+import com.viaversion.viafabricplus.bedrock.screen.container.NativeStructurePreview;
 import com.viaversion.viafabricplus.bedrock.screen.container.NativeEquipmentPreview;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.render.pip.GuiEntityRenderer;
@@ -47,6 +48,10 @@ public abstract class MixinGuiEntityRenderer {
     private void playerModel(final EntityRenderDispatcher dispatcher, final EntityRenderState state,
                              final CameraRenderState camera, final double x, final double y, final double z,
                              final PoseStack pose, final SubmitNodeCollector collector, final Operation<Void> original) {
+        if (state instanceof NativeStructurePreview.Frame frame) {
+            frame.submit(dispatcher, camera, pose, collector);
+            return;
+        }
         final var context = BedrockGuiActorContext.frame(state);
         if (context == null) { original.call(dispatcher, state, camera, x, y, z, pose, collector); return; }
         pose.pushPose();

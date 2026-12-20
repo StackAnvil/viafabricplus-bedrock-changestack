@@ -1,0 +1,191 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2021-2026 the original authors
+ *                         - Florian Reuth <git@florianreuth.de>
+ *                         - RK_01/RaphiMC
+ * Copyright (C) 2023-2026 ViaVersion and contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+package com.viaversion.viafabricplus.bedrock.screen.container;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.block.BlockModelRenderState;
+import net.minecraft.client.renderer.block.BlockModelResolver;
+import net.minecraft.client.renderer.block.model.BlockDisplayContext;
+import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
+import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+
+/** Draws an authored structure from the client world without requesting chunks or changing the level. */
+public final class NativeStructurePreview {
+    static final String RENDERER = "3d_structure_renderer";
+    // Pack controls can cover the entire screen and request arbitrary world regions.
+    private static final int MAX_BLOCKS = 4096;
+    private static final int MAX_ENTITIES = 64;
+    private final Object[] pictures = {new Object(), new Object(), new Object(), new Object()};
+    private int used;
+
+    void beginFrame() {
+        this.used = 0;
+    }
+
+    record Region(AABB bounds, boolean blocks, boolean entities, boolean players) {
+        static Region read(final JsonElement properties) {
+            if (properties == null || !properties.isJsonObject()) return null;
+            final var bag = properties.getAsJsonObject();
+            final var from = corner(bag.get("#bottom_left_block"));
+            final var to = corner(bag.get("#top_right_block"));
+            if (from == null || to == null) return null;
+            final var bounds = new AABB(from).minmax(new AABB(to));
+            if (bounds.getXsize() * bounds.getYsize() * bounds.getZsize() > MAX_BLOCKS) return null;
+            return new Region(bounds, !flag(bag, "#remove_blocks"), flag(bag, "#include_entities"), flag(bag, "#include_players"));
+        }
+
+        private static boolean flag(final JsonObject bag, final String key) {
+            final var value = bag.get(key);
+            return value != null && value.isJsonPrimitive() && (value.getAsJsonPrimitive().isNumber()
+                    ? value.getAsDouble() != 0 : value.getAsBoolean());
+        }
+
+        private static BlockPos corner(final JsonElement value) {
+            if (value == null || !value.isJsonArray() || value.getAsJsonArray().size() != 3) return null;
+            final int[] xyz = new int[3];
+            for (int i = 0; i < 3; i++) {
+                final var part = value.getAsJsonArray().get(i);
+                if (!part.isJsonPrimitive() || !part.getAsJsonPrimitive().isNumber()) return null;
+                final double n = part.getAsDouble();
+                if (n != Math.rint(n) || Math.abs(n) > (i == 1 ? 2048 : 30_000_000)) return null;
+                xyz[i] = (int) n;
+            }
+            return new BlockPos(xyz[0], xyz[1], xyz[2]);
+        }
+    }
+
+    private record Block(BlockPos pos, BlockModelRenderState model) {}
+
+    /** One depth buffer for blocks and actors. Each visible control retains its own picture until the GUI blit. */
+    public static final class Frame extends EntityRenderState {
+        public final Object picture;
+        private final Vec3 center;
+        private final List<Block> blocks = new ArrayList<>();
+        private final List<EntityRenderState> actors = new ArrayList<>();
+        public final float alpha;
+
+        Frame(final Object picture, final Vec3 center, final float alpha) {
+            this.picture = picture;
+            this.center = center;
+            this.alpha = alpha;
+        }
+
+        public void submit(final EntityRenderDispatcher dispatcher, final CameraRenderState camera,
+                           final PoseStack pose, final SubmitNodeCollector collector) {
+            for (final var block : this.blocks) {
+                final var pos = block.pos;
+                pose.pushPose();
+                try {
+                    pose.translate(pos.getX() - this.center.x, pos.getY() - this.center.y, pos.getZ() - this.center.z);
+                    block.model.submit(pose, collector, LightCoordsUtil.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, NO_OUTLINE);
+                } finally {
+                    pose.popPose();
+                }
+            }
+            for (final var actor : this.actors) {
+                dispatcher.submit(actor, camera, actor.x - this.center.x, actor.y - this.center.y, actor.z - this.center.z, pose, collector);
+            }
+        }
+    }
+
+    static Frame extract(final Minecraft client, final Region region, final Object picture, final float alpha, final float delta) {
+        final var level = client.level;
+        final var bounds = region.bounds;
+        final var frame = new Frame(picture, bounds.getCenter(), alpha);
+        if (level == null) return frame;
+        if (region.blocks) {
+            final var resolver = new BlockModelResolver(client.getModelManager());
+            final var context = BlockDisplayContext.create();
+            final var models = new HashMap<BlockState, BlockModelRenderState>();
+            for (final var pos : BlockPos.betweenClosed(BlockPos.containing(bounds.minX, bounds.minY, bounds.minZ),
+                    BlockPos.containing(bounds.maxX - 1, bounds.maxY - 1, bounds.maxZ - 1))) {
+                if (!level.isInsideBuildHeight(pos) || !level.getChunkSource().hasChunk(
+                        SectionPos.blockToSectionCoord(pos.getX()), SectionPos.blockToSectionCoord(pos.getZ()))) continue;
+                final var state = level.getBlockState(pos);
+                if (state.isAir()) continue;
+                final var model = models.computeIfAbsent(state, key -> {
+                    final var result = new BlockModelRenderState();
+                    resolver.update(result, key, context);
+                    return result;
+                });
+                if (!model.isEmpty()) frame.blocks.add(new Block(pos.immutable(), model));
+            }
+        }
+        if (region.entities) {
+            for (final var entity : level.getEntities((Entity) null, bounds)) {
+                if ((entity instanceof Player && !region.players) || entity.isInvisible() || entity.isRemoved()) continue;
+                final var actor = client.getEntityRenderDispatcher().extractEntity(entity, delta);
+                actor.nameTag = null;
+                actor.scoreText = null;
+                actor.leashStates = null;
+                actor.shadowPieces.clear();
+                actor.lightCoords = LightCoordsUtil.FULL_BRIGHT;
+                frame.actors.add(actor);
+                if (frame.actors.size() >= MAX_ENTITIES) break;
+            }
+        }
+        return frame;
+    }
+
+    void draw(final Minecraft client, final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box,
+              final float alpha, final float delta) {
+        if (this.used == this.pictures.length) return;
+        final var region = Region.read(box.node().properties().get("property_bag"));
+        if (region == null) return;
+        // CubeCraft stages can be 3750 units wide. Fit the region in a square at the authored center,
+        // keeping the camera fixed when a scroll view clips part of the picture.
+        final var bounds = box.bounds();
+        final int size = Math.round(Math.min(Math.min(bounds.width(), bounds.height()), Math.min(graphics.guiWidth(), graphics.guiHeight())));
+        if (size <= 0) return;
+        final int left = Math.round(bounds.x() + (bounds.width() - size) / 2);
+        final int top = Math.round(bounds.y() + (bounds.height() - size) / 2);
+        final var visible = new NativeUiLayout.Rect(left, top, size, size).intersect(box.clip());
+        if (visible.width() <= 0 || visible.height() <= 0) return;
+        final var frame = extract(client, region, this.pictures[this.used++], alpha, delta);
+        if (frame.blocks.isEmpty() && frame.actors.isEmpty()) return;
+        // The diagonal encloses every corner at any rotation.
+        final float scale = size / (float) region.bounds.getMaxPosition().distanceTo(region.bounds.getMinPosition());
+        final var rotation = new Quaternionf().rotationZ((float) Math.PI).rotateX((float) Math.toRadians(25)).rotateY((float) Math.toRadians(-35));
+        graphics.entity(frame, scale, new Vector3f(), rotation, null, left, top, left + size, top + size);
+    }
+}

@@ -1,0 +1,139 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2021-2026 the original authors
+ *                         - Florian Reuth <git@florianreuth.de>
+ *                         - RK_01/RaphiMC
+ * Copyright (C) 2023-2026 ViaVersion and contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+package com.viaversion.viafabricplus.bedrock.screen.container;
+
+import com.google.gson.JsonParser;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import net.minecraft.SharedConstants;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.multiplayer.ClientChunkCache;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.block.BlockModelRenderState;
+import net.minecraft.client.renderer.block.BlockModelResolver;
+import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
+import org.joml.Vector3f;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+final class NativeStructurePreviewTest {
+    @BeforeAll
+    static void bootstrap() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+    }
+
+    @Test
+    void wideShopStageCentersActorsInTheAuthoredRegionAndExcludesPlayers() {
+        final var client = mock(Minecraft.class);
+        client.level = mock(ClientLevel.class);
+        final var dispatcher = mock(EntityRenderDispatcher.class);
+        when(client.getEntityRenderDispatcher()).thenReturn(dispatcher);
+        final var entity = mock(Entity.class);
+        final var player = mock(Player.class);
+        final var bounds = new AABB(-12, 252, 24, -8, 256, 28);
+        when(client.level.getEntities((Entity) null, bounds)).thenReturn(List.of(player, entity));
+        final var actor = new EntityRenderState();
+        actor.x = -9.5;
+        actor.y = 253;
+        actor.z = 26;
+        when(dispatcher.extractEntity(entity, .5F)).thenReturn(actor);
+        final var node = NativeUiScene.parse("""
+                {"format":1,"root":{"type":"custom","renderer":"3d_structure_renderer","property_bag":{
+                 "#bottom_left_block":[-12,252,24],"#top_right_block":[-9,255,27],
+                 "#include_entities":true,"#include_players":false,"#remove_blocks":true}}}
+                """, Set.of(NativeStructurePreview.RENDERER)).root();
+        final var box = new NativeUiLayout.Box(node, new NativeUiLayout.Rect(-1555, 60, 3750, 200),
+                new NativeUiLayout.Rect(0, 0, 640, 320), null, null, 0, List.of());
+        final var graphics = mock(GuiGraphicsExtractor.class);
+        when(graphics.guiWidth()).thenReturn(640);
+        when(graphics.guiHeight()).thenReturn(320);
+        new NativeStructurePreview().draw(client, graphics, box, .75F, .5F);
+        final var frame = ArgumentCaptor.forClass(NativeStructurePreview.Frame.class);
+        verify(graphics).entity(frame.capture(), anyFloat(), any(), any(), isNull(), eq(220), eq(60), eq(420), eq(260));
+        verify(client.level, never()).getBlockState(any(BlockPos.class));
+        verify(dispatcher, never()).extractEntity(eq(player), anyFloat());
+        final var pose = new PoseStack();
+        final var collector = mock(SubmitNodeCollector.class);
+        final var camera = new CameraRenderState();
+        frame.getValue().submit(dispatcher, camera, pose, collector);
+        verify(dispatcher).submit(actor, camera, .5, -1, 0, pose, collector);
+    }
+
+    @Test
+    void includesBothCornersButNeverReadsAnUnloadedNeighbor() {
+        final var client = mock(Minecraft.class);
+        client.level = mock(ClientLevel.class);
+        final var chunks = mock(ClientChunkCache.class);
+        when(client.level.getChunkSource()).thenReturn(chunks);
+        when(chunks.hasChunk(-1, 0)).thenReturn(true);
+        when(client.level.isInsideBuildHeight(any(BlockPos.class))).thenReturn(true);
+        when(client.level.getBlockState(any(BlockPos.class))).thenReturn(Blocks.STONE.defaultBlockState());
+        final var region = NativeStructurePreview.Region.read(JsonParser.parseString("""
+                {"#bottom_left_block":[0,252,4],"#top_right_block":[-2,252,4]}
+                """));
+        try (final var resolver = mockConstruction(BlockModelResolver.class);
+             final var models = mockConstruction(BlockModelRenderState.class)) {
+            final var frame = NativeStructurePreview.extract(client, region, new Object(), 1, 0);
+            final var pose = new PoseStack();
+            final var collector = mock(SubmitNodeCollector.class);
+            final var positions = new ArrayList<Vector3f>();
+            final var model = models.constructed().getFirst();
+            doAnswer(call -> {
+                positions.add(pose.last().pose().getTranslation(new Vector3f()));
+                return null;
+            }).when(model).submit(eq(pose), eq(collector), anyInt(), anyInt(), anyInt());
+            frame.submit(mock(EntityRenderDispatcher.class), new CameraRenderState(), pose, collector);
+            assertEquals(List.of(new Vector3f(-1.5F, -.5F, -.5F), new Vector3f(-.5F, -.5F, -.5F)), positions);
+            verify(client.level, times(2)).getBlockState(any(BlockPos.class));
+            verify(chunks).hasChunk(0, 0);
+        }
+    }
+
+    @Test
+    void skipsUnresolvedAndOversizedRegionsBeforeWorldAccess() {
+        assertNull(NativeStructurePreview.Region.read(JsonParser.parseString("""
+                {"#bottom_left_block":"$stage_from","#top_right_block":[1,2,3]}
+                """)));
+        assertNull(NativeStructurePreview.Region.read(JsonParser.parseString("""
+                {"#bottom_left_block":[-30000000,0,-30000000],"#top_right_block":[30000000,255,30000000]}
+                """)));
+    }
+}

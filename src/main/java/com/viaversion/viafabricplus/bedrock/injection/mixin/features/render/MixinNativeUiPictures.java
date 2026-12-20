@@ -24,6 +24,7 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.viaversion.viafabricplus.bedrock.render.BedrockGuiActorContext;
+import com.viaversion.viafabricplus.bedrock.screen.container.NativeStructurePreview;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Map;
@@ -42,11 +43,11 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Each native actor perspective retains its own texture until the GUI has drawn its blit. */
+/** Each native actor or structure retains its own texture until the GUI has drawn its blit. */
 @Mixin(GuiRenderer.class)
 public abstract class MixinNativeUiPictures {
-    @Unique private final Map<BedrockGuiActorContext, GuiEntityRenderer> nativePictures = new IdentityHashMap<>();
-    @Unique private final Set<BedrockGuiActorContext> usedNativePictures = Collections.newSetFromMap(new IdentityHashMap<>());
+    @Unique private final Map<Object, GuiEntityRenderer> nativePictures = new IdentityHashMap<>();
+    @Unique private final Set<Object> usedNativePictures = Collections.newSetFromMap(new IdentityHashMap<>());
 
     @Inject(method = "preparePictureInPicture", at = @At("HEAD"))
     private void beginNativePictures(final CallbackInfo ci) {
@@ -58,8 +59,11 @@ public abstract class MixinNativeUiPictures {
     private void prepareNativePicture(final PictureInPictureRenderer<?> renderer, final PictureInPictureRenderState state,
                                       final GuiRenderState gui, final FeatureRenderDispatcher features, final int scale,
                                       final Operation<Void> original) {
-        final var context = state instanceof GuiEntityRenderState entity && renderer instanceof GuiEntityRenderer
-                ? BedrockGuiActorContext.frame(entity.renderState()) : null;
+        Object context = null;
+        if (state instanceof GuiEntityRenderState entity && renderer instanceof GuiEntityRenderer) {
+            context = entity.renderState() instanceof NativeStructurePreview.Frame frame
+                    ? frame.picture : BedrockGuiActorContext.frame(entity.renderState());
+        }
         if (context == null) {
             original.call(renderer, state, gui, features, scale);
             return;
