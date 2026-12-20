@@ -119,9 +119,10 @@ import net.raphimc.viabedrock.protocol.storage.GameRulesStorage;
  * negotiated native request backend.
  */
 public final class BedrockNativeContainerScreen extends AbstractContainerScreen<AbstractContainerMenu> implements NativeUiScreen {
+    private static final String STRUCTURE_PREVIEW = "3d_structure_renderer";
     static final Set<String> RENDERERS =
             Set.of(
-                    "inventory_item_renderer",
+                    "inventory_item_renderer", STRUCTURE_PREVIEW,
                     "hover_text_renderer",
                     "progress_bar_renderer",
                     "flying_item_renderer",
@@ -1452,6 +1453,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             int stratumDraws = 0;
             for (final var draw : this.draws) {
                 final var box = draw.box();
+                // Keep the pack's layout and slot actions when Java cannot draw a world preview.
+                if (box.node().type().equals("custom") && STRUCTURE_PREVIEW.equals(box.node().string("renderer", ""))) continue;
                 if (this.vanillaCursor.contains(box.node()) && !(this.cookingHold.selecting()
                         && box.node().string("renderer", "").equals("progress_bar_renderer"))) continue;
                 if (draw.alpha() <= 0 || box.visibleBounds().width() <= 0 || box.visibleBounds().height() <= 0) continue;
@@ -1723,7 +1726,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             final var node = new NativeUiScene.Node(box.node().name(), box.node().type(), props, box.node().children(), box.node().action());
             progress = new NativeUiLayout.Box(node, box.bounds(), box.clip(), box.content(), box.scrollViewport(), box.layer(), box.children());
         }
-        for (final var quad : NativeInventoryProgress.quads(progress, alpha, (float) this.minecraft.getWindow().getGuiScale())) {
+        for (final var quad : NativeInventoryProgress.quads(progress, alpha, this.nativeViewport().scale())) {
             graphics.pose().pushMatrix();
             try {
                 graphics.pose().translate(quad.bounds().x(), quad.bounds().y());
@@ -2167,7 +2170,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     void advanceSourceInput(final double x, final double y) {
         if (this.sourceInput == null || !this.current() || this.closing()) return;
         if (this.inputMode() == 2 && !this.helping() && !this.helpView && !this.closing()) {
-            final float scale = (float) Math.max(1, this.minecraft.getWindow().getGuiScale());
+            final float scale = this.nativeViewport().scale();
             this.sourceInput.frame(this.clock.getAsLong(), x * scale, y * scale, scale,
                     this.pointerSources.containsKey(InputConstants.MOUSE_BUTTON_LEFT)
                             || this.pointerSources.containsKey(InputConstants.MOUSE_BUTTON_RIGHT));

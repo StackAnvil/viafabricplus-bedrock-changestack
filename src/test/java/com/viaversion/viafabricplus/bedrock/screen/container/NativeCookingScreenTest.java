@@ -2113,9 +2113,14 @@ class NativeCookingScreenTest {
             assertEquals(31, f.screen.nativeHoveredSlot(source.x(), source.y()).index);
             assertTrue(f.screen.mouseClicked(source, false));
             if (quantity) {
+                // A 16-unit drift at Bedrock scale 1 stays below the 30-pixel hold threshold.
+                when(f.window.getWidth()).thenReturn(1280);
+                when(f.window.getHeight()).thenReturn(640);
+                when(f.window.getGuiScale()).thenReturn(2);
+                when(ViaFabricPlusBedrock.impl().settings().nativeUiScale().value()).thenReturn(NativeUiScale.SMALLER);
                 f.screen.advanceSourceInput(source.x(), source.y());
                 f.clock.set(526_000_000L);
-                f.screen.advanceSourceInput(source.x(), source.y());
+                f.screen.advanceSourceInput(source.x(), source.y() + 16);
                 f.screen.mouseMoved(143, 219);
                 f.clock.set(600_000_000L);
                 f.screen.advanceSourceInput(143, 219);
@@ -2313,6 +2318,8 @@ class NativeCookingScreenTest {
                 when(this.window.getWidth()).thenReturn(640);
                 when(this.window.getHeight()).thenReturn(320);
                 when(this.window.getGuiScale()).thenReturn(1);
+                when(this.window.getGuiScaledWidth()).thenReturn(640);
+                when(this.window.getGuiScaledHeight()).thenReturn(320);
                 this.game.player = this.player;
                 this.game.gameMode = mock(MultiPlayerGameMode.class);
                 when(this.owner.decoratedHashOpsGenenerator()).thenReturn(mock(HashedPatchMap.HashGenerator.class));

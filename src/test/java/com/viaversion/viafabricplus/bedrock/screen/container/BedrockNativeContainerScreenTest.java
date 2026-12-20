@@ -1040,7 +1040,7 @@ final class BedrockNativeContainerScreenTest {
      * the count-one action keeps the full slot.
      */
     @Test
-    void logicalShopRendersHighSlotsFromItemStateAndSendsTheFullSlot() throws Exception {
+    void logicalShopKeepsHighSlotActionsUnderAStructurePreview() throws Exception {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
         final var player = mock(LocalPlayer.class);
@@ -1159,6 +1159,7 @@ final class BedrockNativeContainerScreenTest {
                  "chest.small_chest_screen":{"parent":"","value":{"type":"screen","$screen_content":"chest.shop",
                    "controls":[{"content@$screen_content":{}}]}},
                  "chest.shop":{"parent":"","value":{"type":"panel","size":[640,320],"controls":[
+                   {"stage":{"type":"custom","renderer":"3d_structure_renderer","size":[3750,320],"layer":8}},
                    {"tab":{"type":"toggle","radio_toggle_group":true,"toggle_group_forced_index":0}},
                    {"scroll_mouse":{"type":"input_panel","button_mappings":[
                      {"from_button_id":"button.menu_ok","to_button_id":"button.destroy_selection","mapping_type":"pressed"}]}},

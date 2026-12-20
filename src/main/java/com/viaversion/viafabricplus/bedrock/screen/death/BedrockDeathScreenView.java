@@ -62,8 +62,7 @@ import org.joml.Matrix3x2fc;
  * {@code body} type. The actions are a hero button, a 0.4rem spacer, a secondary button and a 1.2rem spacer. The
  * respawn progress sits 6.4rem above the bottom edge: the 2rem animation, a 0.4rem spacer and a {@code body} line.</p>
  *
- * <p>The route is laid out in the desktop GuiData viewport, not Java's GUI scale: a 1280x720 window is 640x360
- * native units at scale 2, where Java's automatic scale is 3. Pointer positions convert to the same units.</p>
+ * <p>Layout and pointer input share Java GUI units unless the player selects a Bedrock scale override.</p>
  *
  * <p>The Java screen keeps its widgets, stage timer, lifetimes and actions. This view only replaces drawing and
  * pointer input, so a Java fallback remains when the OreUI bundle is unavailable.</p>

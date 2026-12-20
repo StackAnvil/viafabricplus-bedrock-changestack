@@ -75,7 +75,7 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
     private Box openBox;
     private Hit pressed;
     private boolean closed;
-    // OreUI lays out in native UI units at the native UI scale, independent of Java's GUI scale.
+    // Use the same viewport for OreUI layout, drawing and pointer input.
     private NativeUiViewport viewport;
     private float uiWidth, uiHeight;
     private int javaMouseX, javaMouseY;
