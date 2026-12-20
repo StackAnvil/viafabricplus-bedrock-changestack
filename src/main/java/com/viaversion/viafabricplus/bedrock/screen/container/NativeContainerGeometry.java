@@ -164,7 +164,8 @@ final class NativeContainerGeometry {
         final var preference = this.cooking ? NativeCookingPreferenceControl.parse(node) : null;
         final boolean navigation = this.cooking && NativeCookingNavigation.mapped(node);
         final boolean searchClear = this.searchClear.contains(node);
-        if (enabled) validateActions(node, recipe, this.cooking, this.reinjected, this.player, searchClear, this.helpButton, this.commands);
+        final boolean localButton = !this.player && !this.cooking && localButton(node);
+        if (enabled && !localButton) validateActions(node, recipe, this.cooking, this.reinjected, this.player, searchClear, this.helpButton, this.commands);
         final boolean mappedSlot = node.has("inventory_actions") && node.has("inventory_slot");
         final Set<String> help = this.player || this.cooking || this.helpButton ? helpInputs(node) : Set.of();
         final Map<String, String> commandInputs = commandInputs(node, this.commands);
@@ -174,7 +175,7 @@ final class NativeContainerGeometry {
         if (navigation && (mappedSlot || recipe != null))
             throw new IllegalArgumentException("Native navigation cannot also own an inventory or recipe action");
         final Set<String> clearInputs = searchClear ? searchClearInputs(node) : Set.of();
-        if (!mappedSlot && !command && recipe == null && preference == null && !navigation && clearInputs.isEmpty())
+        if (!localButton && !mappedSlot && !command && recipe == null && preference == null && !navigation && clearInputs.isEmpty())
             return new NodeControl(false, navigation, -1, Set.of(), Set.of(), Map.of(), -1, "", Set.of(), null, null);
         final int slot = mappedSlot ? node.get("inventory_slot").getAsInt() : -1;
         if (mappedSlot && (slot < 0 || slot >= this.slotCount))
@@ -349,6 +350,25 @@ final class NativeContainerGeometry {
 
     private static boolean mappingString(final JsonObject mapping, final String key) {
         return mapping.has(key) && mapping.get(key).isJsonPrimitive() && mapping.get(key).getAsJsonPrimitive().isString();
+    }
+
+    // A pack can use common.button just for focus and hover. Its local event
+    // has no inventory meaning, but its bounds must still shield slots below.
+    static boolean localButton(final NativeUiScene.Node node) {
+        if (!node.type().equals("button") || !node.has("button_mappings")
+                || node.has("inventory_actions") || node.has("inventory_command") || !node.flag("consume_event", true)) return false;
+        for (final String property : List.of("default_control", "hover_control", "pressed_control")) {
+            final String state = node.string(property, "");
+            if (state.isEmpty() || node.children().stream().noneMatch(child -> child.name().equals(state))) return false;
+        }
+        final var input = NativeUiInput.parse(node.properties());
+        if (input.options().wildcard() || !input.hoverBindings().isEmpty() || input.mappings().size() != 2) return false;
+        final var press = input.mappings().get(0);
+        final var focus = input.mappings().get(1);
+        return press.source() == NativeUiInput.symbol("button.menu_select") && press.kind() == NativeUiInput.Kind.PRESSED
+                && focus.source() == NativeUiInput.symbol("button.menu_ok") && focus.kind() == NativeUiInput.Kind.FOCUSED
+                && press.target() == focus.target() && press.target() != 0
+                && press.scope() == NativeUiInput.Scope.DEFAULT && focus.scope() == NativeUiInput.Scope.DEFAULT;
     }
 
     private static void validateActions(final NativeUiScene.Node node, final RecipeControl recipe, final boolean cooking, final Set<Integer> reinjected, final boolean player, final boolean searchClear, final boolean help,

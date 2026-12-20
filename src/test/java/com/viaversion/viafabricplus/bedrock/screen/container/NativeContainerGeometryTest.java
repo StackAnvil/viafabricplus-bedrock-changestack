@@ -43,6 +43,28 @@ import org.junit.jupiter.api.Test;
 
 final class NativeContainerGeometryTest {
     @Test
+    void localFocusButtonShieldsOnlyItsOwnAreaWithoutBecomingAnInventoryAction() {
+        final var rect = new NativeUiLayout.Rect(0, 0, 9, 18);
+        final var slot = draw(0, true, 1, 0, 0, 18, new NativeUiLayout.Rect(0, 0, 18, 18), 1);
+        final var properties = JsonParser.parseString("""
+                {"inventory_slot":0,"default_control":"normal","hover_control":"over","pressed_control":"down","button_mappings":[
+                    {"from_button_id":"button.menu_select","to_button_id":"button.perk","mapping_type":"pressed"},
+                    {"from_button_id":"button.menu_ok","to_button_id":"button.perk","mapping_type":"focused"}]}
+                """).getAsJsonObject();
+        final var states = List.of("normal", "over", "down").stream()
+                .map(name -> new NativeUiScene.Node(name, "panel", new JsonObject(), List.of(), Integer.MIN_VALUE)).toList();
+        final var node = new NativeUiScene.Node("focus", "button", properties, states, Integer.MIN_VALUE);
+        final var box = new NativeUiLayout.Box(node, rect, rect, new NativeUiLayout.Size(9, 18), rect, 2, List.of());
+        final var draws = List.of(slot, new NativeUiPresentation.Draw(box, 1, 1, true));
+        final var geometry = new NativeContainerGeometry(draws, 1);
+        assertEquals(-1, geometry.hovered(4, 9));
+        assertEquals(0, geometry.hovered(13, 9));
+        assertFalse(geometry.closes(4, 9, "button.menu_select"));
+        properties.getAsJsonArray("button_mappings").get(0).getAsJsonObject().addProperty("mapping_type", "global");
+        assertThrows(IllegalArgumentException.class, () -> new NativeContainerGeometry(draws, 1));
+    }
+
+    @Test
     void embeddedSearchClearRequiresAnEditorOwnerAndBlocksCoveredSlots() {
         final var clearProperties = JsonParser.parseString("""
                 {"button_mappings":[{"from_button_id":"button.menu_select",

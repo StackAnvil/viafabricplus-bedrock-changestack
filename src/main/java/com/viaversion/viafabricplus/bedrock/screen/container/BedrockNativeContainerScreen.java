@@ -2622,6 +2622,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     }
 
     private boolean supportsKeyboardInput(final NativeUiScene.Node node, final NativeUiInput.Mapping mapping) {
+        if (this.presentation instanceof NativeContainerPresentation && NativeContainerGeometry.localButton(node)) return true;
         if (mapping.scope() == NativeUiInput.Scope.VIEW) return NativeContainerInput.supportsViewTarget(mapping.target());
         final int target = mapping.target();
         if (NativeContainerInput.exitTarget(target)) return true;
