@@ -356,6 +356,21 @@ class NativeCookingScreenTest {
     }
 
     @Test
+    void bundledFurnaceScreenExposesTheHotbarForQuickMoves() throws Exception {
+        try (final var f = new Fixture()) {
+            f.enablePreferences();
+            final var message = NativeCookingPresentationTest.message(CookingUi.Family.FURNACE, 2);
+            assertTrue(f.controller.accept(f.owner, f.menu, 5, message, _ -> new ItemStack(Items.IRON_INGOT)));
+            f.presentation.searchCapability(true);
+            f.networking.when(() -> ClientPlayNetworking.canSend(NativeCookingQueryPayload.TYPE)).thenReturn(true);
+            f.screen.prepare(mock(Font.class, RETURNS_DEEP_STUBS), 854, 480);
+            assertTrue(ScreenFixtures.draws(f.screen).stream().map(draw -> draw.box().node())
+                    .anyMatch(node -> node.has("inventory_actions") && node.has("inventory_slot")
+                            && node.get("inventory_slot").getAsInt() == 30));
+        }
+    }
+
+    @Test
     void cookingHelpRetainsTheOpeningAndCarriedItemsAcrossUpdatesBackAndEscape() throws Exception {
         try (final var f = new Fixture()) {
             final var next = message(2, true);

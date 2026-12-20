@@ -59,6 +59,16 @@ final class NativeCookingNavigation {
         return mappings.stream().anyMatch(mapping -> supports(mapping.target()));
     }
 
+    // The 1.26.70 furnace screen maps the nine hotbar keys globally. The menu handles these keys directly.
+    private static boolean hotbarKey(final NativeUiInput.Mapping mapping) {
+        if (mapping.kind() != NativeUiInput.Kind.GLOBAL || mapping.scope() != NativeUiInput.Scope.DEFAULT) return false;
+        for (int slot = 1; slot <= 9; slot++) {
+            if (mapping.source() == NativeUiInput.symbol("button.slot" + slot))
+                return mapping.target() == NativeUiInput.symbol("button.slot_" + slot);
+        }
+        return false;
+    }
+
     static boolean host(final NativeUiScene.Node node) {
         if (!node.scroll() && !Set.of("input_panel", "screen").contains(node.type())) return false;
         final var input = NativeUiInput.parse(node.properties());
@@ -68,7 +78,8 @@ final class NativeCookingNavigation {
                     && mapping.target() == NativeUiInput.symbol("button.scrollbar_touch")
                 : mapping.scope() == NativeUiInput.Scope.VIEW
                 ? NativeContainerInput.supportsViewTarget(mapping.target())
-                : supports(mapping.target()) || NativeCookingSourceInput.controlTarget(mapping.target()) || NativeCookingReset.target(mapping.target()) || NativeCookingHold.returnTarget(mapping.target()) || unregistered(mapping.target()) || NativeInventorySourceState.navigation(mapping.target()) || mapping.target() == NativeUiInput.symbol("button.help") || NativeContainerInput.cursorDropButton(mapping.target()) >= 0
+                : (node.type().equals("screen") && hotbarKey(mapping))
+                    || supports(mapping.target()) || NativeCookingSourceInput.controlTarget(mapping.target()) || NativeCookingReset.target(mapping.target()) || NativeCookingHold.returnTarget(mapping.target()) || unregistered(mapping.target()) || NativeInventorySourceState.navigation(mapping.target()) || mapping.target() == NativeUiInput.symbol("button.help") || NativeContainerInput.cursorDropButton(mapping.target()) >= 0
                     || NativeContainerInput.exitTarget(mapping.target()));
     }
 
