@@ -23,6 +23,7 @@ package com.viaversion.viafabricplus.bedrock.servers;
 
 import java.io.BufferedReader;
 import java.io.DataInputStream;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.net.InetAddress;
 import java.net.ServerSocket;
@@ -34,6 +35,16 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class BedrockServerStatusTest {
+
+    @Test
+    void invalidPlayerCountsCannotWrapOrTruncateIntoRange() {
+        for (final String players : List.of("1.5", "4294967297")) {
+            final String body = """
+                {"players":%s,"maxPlayers":8,"name":"Test","version":"1.26.70"}
+                """.formatted(players);
+            assertThrows(IOException.class, () -> BedrockServerStatus.parse(body, 5), players);
+        }
+    }
 
     @Test
     void triesTlsBeforeReadingMetadataFromAPlaintextOnlyServer() throws Exception {

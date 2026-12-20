@@ -84,25 +84,30 @@ public final class BedrockServerCatalog {
             try {
                 final JsonObject response = request(authorized(service().resolve("/api/v2.0/dataquery/playercounts"), account)
                     .timeout(Duration.ofSeconds(15)).GET().build());
-                final JsonArray entries = array(response, "result");
-                if (entries == null) {
-                    throw new IOException("Bedrock player counts response has no entries");
-                }
-                final Map<String, Integer> counts = new HashMap<>();
-                for (final JsonElement element : entries) {
-                    if (element.isJsonObject()) {
-                        final JsonObject item = element.getAsJsonObject();
-                        final String id = string(item, "experienceId");
-                        if (!id.isBlank()) {
-                            counts.put(id, number(item, "playerCount", 0));
-                        }
-                    }
-                }
-                return Map.copyOf(counts);
+                return parsePlayerCounts(response);
             } catch (Exception exception) {
                 throw new IllegalStateException("Could not load Bedrock player counts", exception);
             }
         });
+    }
+
+    static Map<String, Integer> parsePlayerCounts(final JsonObject response) throws IOException {
+        final JsonArray entries = array(response, "result");
+        if (entries == null) {
+            throw new IOException("Bedrock player counts response has no entries");
+        }
+        final Map<String, Integer> counts = new HashMap<>();
+        for (final JsonElement element : entries) {
+            if (element.isJsonObject()) {
+                final JsonObject item = element.getAsJsonObject();
+                final String id = string(item, "experienceId");
+                final int count = number(item, "playerCount", -1);
+                if (!id.isBlank() && count >= 0) {
+                    counts.put(id, count);
+                }
+            }
+        }
+        return Map.copyOf(counts);
     }
 
     public static CompletableFuture<JoinAddress> join(final BedrockAuthManager account, final Server server) {
@@ -214,9 +219,10 @@ public final class BedrockServerCatalog {
                 }
             }
             final String experienceId = string(properties, "experienceId");
+            final int port = properties.has("port") ? number(properties, "port", 0) : ProtocolConstants.BEDROCK_DEFAULT_PORT;
             servers.add(new Server(id, experienceId.isBlank() ? id : experienceId,
                 name, localized(object(source, "Description")), string(properties, "creatorName"),
-                string(properties, "url"), number(properties, "port", ProtocolConstants.BEDROCK_DEFAULT_PORT),
+                string(properties, "url"), port,
                 string(properties, "newsTitle"), string(properties, "news"),
                 images.getOrDefault("icon", images.getOrDefault("thumbnail", "")),
                 images.getOrDefault("banner", ""), List.copyOf(activities)));
@@ -241,8 +247,14 @@ public final class BedrockServerCatalog {
 
     private static int number(final JsonObject source, final String key, final int fallback) {
         final JsonElement value = source.get(key);
-        return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber()
-            ? value.getAsInt() : fallback;
+        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) {
+            return fallback;
+        }
+        try {
+            return value.getAsBigDecimal().intValueExact();
+        } catch (ArithmeticException | NumberFormatException invalid) {
+            return fallback;
+        }
     }
 
     private static String localized(final @Nullable JsonObject translations) {

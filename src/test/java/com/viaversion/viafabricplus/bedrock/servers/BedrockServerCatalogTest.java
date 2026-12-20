@@ -23,10 +23,49 @@ package com.viaversion.viafabricplus.bedrock.servers;
 
 import com.google.gson.JsonParser;
 import java.io.IOException;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BedrockServerCatalogTest {
+
+    @Test
+    void unknownPlayerCountsLeaveRoomForDirectStatusWhileZeroIsPreserved() throws IOException {
+        final var response = JsonParser.parseString("""
+            {"result":[
+              {"experienceId":"empty","playerCount":0},
+              {"experienceId":"missing"},
+              {"experienceId":"negative","playerCount":-1},
+              {"experienceId":"overflow","playerCount":4294967297},
+              {"experienceId":"fraction","playerCount":2.5},
+              {"experienceId":"active","playerCount":45}
+            ]}
+            """).getAsJsonObject();
+        assertEquals(Map.of("empty", 0, "active", 45), BedrockServerCatalog.parsePlayerCounts(response));
+    }
+
+    @Test
+    void onlyAnOmittedCatalogPortUsesTheDefault() throws IOException {
+        final var response = JsonParser.parseString("""
+            {"data":{"Items":[
+              {"Id":"default","Title":{"NEUTRAL":"Default"},"DisplayProperties":{"url":"example.test"}},
+              {"Id":"invalid","Title":{"NEUTRAL":"Invalid"},"DisplayProperties":{"url":"example.test","port":19132.5}}
+            ]}}
+            """).getAsJsonObject();
+        final var servers = BedrockServerCatalog.parse(response);
+        assertEquals("example.test:19132", servers.getFirst().address());
+        assertFalse(servers.getLast().hasAddress());
+    }
+
+    @Test
+    void invalidJoinPortsCannotTruncateToAUsableDestination() {
+        for (final String port : new String[]{"19132.5", "4294986428"}) {
+            final var response = JsonParser.parseString("""
+                {"result":{"networkProtocol":"NetherNet","ipV4Address":"example.test","port":%s}}
+                """.formatted(port)).getAsJsonObject();
+            assertThrows(IOException.class, () -> BedrockServerCatalog.parseJoin(response), port);
+        }
+    }
 
     @Test
     void keepsHostedAndDirectExperiencesTogetherInCatalogOrderRegardlessOfLegacyRank() throws Exception {

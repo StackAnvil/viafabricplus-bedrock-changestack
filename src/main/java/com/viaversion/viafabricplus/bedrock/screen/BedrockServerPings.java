@@ -54,7 +54,11 @@ final class BedrockServerPings {
             this.ping.apply(server).whenComplete((status, error) -> this.gameThread.execute(() -> {
                 if (current != this.catalog) return;
                 this.pending.remove(server.id());
-                if (status != null) this.statuses.put(server.id(), status);
+                if (status == null) {
+                    this.statuses.remove(server.id());
+                } else {
+                    this.statuses.put(server.id(), status);
+                }
             }));
         }
     }

@@ -70,8 +70,8 @@ public final class BedrockServerStatus {
     static Status parse(final String body, final long latency) throws IOException {
         try {
             final JsonObject info = JsonParser.parseString(body).getAsJsonObject();
-            final int players = info.get("players").getAsInt();
-            final int maxPlayers = info.get("maxPlayers").getAsInt();
+            final int players = info.getAsJsonPrimitive("players").getAsBigDecimal().intValueExact();
+            final int maxPlayers = info.getAsJsonPrimitive("maxPlayers").getAsBigDecimal().intValueExact();
             if (players < 0 || maxPlayers < 0 || players > maxPlayers) {
                 throw new IllegalArgumentException("Invalid player counts");
             }

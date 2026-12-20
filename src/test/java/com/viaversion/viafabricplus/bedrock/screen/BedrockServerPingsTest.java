@@ -33,6 +33,37 @@ import static org.junit.jupiter.api.Assertions.*;
 final class BedrockServerPingsTest {
 
     @Test
+    void failedPingsRetireOnlyTheCurrentCatalogsMeasurements() {
+        final List<CompletableFuture<Status>> started = new ArrayList<>();
+        final var pings = new BedrockServerPings(_ -> {
+            final var reply = new CompletableFuture<Status>();
+            started.add(reply);
+            return reply;
+        }, Runnable::run);
+        final var catalog = List.of(new Server("server", "world", "Test", "", "", "example.test", 19132,
+            "", "", "", "", List.of()));
+        final var current = new Status(2, 10, 25, "current", "1.26.70");
+        pings.ping(catalog);
+        pings.clear();
+        pings.ping(catalog);
+        started.get(1).complete(current);
+        started.getFirst().complete(null);
+        assertEquals(current, pings.status("server"));
+
+        pings.ping(catalog);
+        assertEquals(current, pings.status("server"));
+        started.get(2).complete(null);
+        assertNull(pings.status("server"));
+
+        pings.ping(catalog);
+        started.get(3).complete(current);
+        assertEquals(current, pings.status("server"));
+        pings.ping(catalog);
+        started.get(4).completeExceptionally(new IllegalStateException());
+        assertNull(pings.status("server"));
+    }
+
+    @Test
     void serversPingedDuringAFailedCatalogRefreshArePingedAgain() {
         final List<CompletableFuture<Status>> started = new ArrayList<>();
         final var pings = new BedrockServerPings(_ -> {
