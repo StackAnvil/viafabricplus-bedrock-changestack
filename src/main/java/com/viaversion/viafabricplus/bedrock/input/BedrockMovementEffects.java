@@ -53,6 +53,7 @@ public final class BedrockMovementEffects {
         PayloadTypeRegistry.clientboundPlay().register(MovementEffectPayload.TYPE, MovementEffectPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(UnderwaterMovementPayload.TYPE, UnderwaterMovementPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(FlightMovementPayload.TYPE, FlightMovementPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(ActorMetadataPayload.TYPE, ActorMetadataPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(PlayerUpdateTimingPayload.TYPE, PlayerUpdateTimingPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(ChunkColumnPayload.TYPE, ChunkColumnPayload.CODEC);
         ClientPlayConnectionEvents.INIT.register((listener, client) -> {
@@ -84,6 +85,13 @@ public final class BedrockMovementEffects {
                 (payload, context) -> {
                     if (context.client().getConnection() == listener) {
                         UNDERWATER_SPEEDS.put(payload.attribute().entityId(), payload.attribute().speed());
+                    }
+                }));
+        ClientPlayConnectionEvents.INIT.register((listener, client) ->
+            ClientPlayNetworking.registerReceiver(ActorMetadataPayload.TYPE,
+                (payload, context) -> {
+                    if (context.client().getConnection() == listener) {
+                        BedrockPhysicalReplay.metadata(payload.command());
                     }
                 }));
         ClientPlayConnectionEvents.INIT.register((listener, client) ->

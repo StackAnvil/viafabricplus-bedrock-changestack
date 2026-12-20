@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.movement.replay;
 
+import java.util.EnumSet;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.client.player.ClientInput;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -182,6 +184,31 @@ public final class PhysicalReplayContext {
     public static NativeActorMessage.Snapshot actor(final UUID uuid, final Supplier<NativeActorMessage.Snapshot> live) {
         final State state = current();
         return state != null && state.metadata.containsKey(uuid) ? state.metadata.get(uuid) : live.get();
+    }
+
+    /** A later name or property update must not reset replayed flag words or scale. */
+    static void changeActor(final UUID uuid, final NativeActorMessage.Snapshot previous, final NativeActorMessage.Snapshot next) {
+        final var current = CURRENT.get().metadata.get(uuid);
+        if (previous == null || next == null || current == null || current == previous
+                || !current.lifetime().equals(next.lifetime()) || !previous.lifetime().equals(next.lifetime())) {
+            actor(uuid, next);
+            return;
+        }
+        final var flags = EnumSet.noneOf(ActorFlags.class);
+        int changedWords = 0;
+        for (ActorFlags flag : ActorFlags.values()) {
+            if (previous.flags().contains(flag) != next.flags().contains(flag)) {
+                changedWords |= 1 << (flag.getValue() / Long.SIZE);
+            }
+        }
+        for (ActorFlags flag : ActorFlags.values()) {
+            final boolean changed = (changedWords & (1 << (flag.getValue() / Long.SIZE))) != 0;
+            if ((changed ? next : current).flags().contains(flag)) flags.add(flag);
+        }
+        actor(uuid, new NativeActorMessage.Snapshot(next.uuid(), next.lifetime(), next.localPlayer(), next.runtimeId(),
+                next.identifier(), next.name(), previous.scale() == next.scale() ? current.scale() : next.scale(), flags,
+                next.variant(), next.markVariant(), next.spellColor(), next.properties(), next.uniqueId(),
+                next.targetId(), next.integerMetadata(), next.colors(), next.numericMetadata()));
     }
 
     public static void actor(final UUID uuid, final NativeActorMessage.Snapshot value) {

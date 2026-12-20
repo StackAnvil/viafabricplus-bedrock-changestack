@@ -96,6 +96,15 @@ public abstract class MixinEntityPhysicsState implements PhysicalStateAccess.Bas
     @Shadow @Final private EntityFluidInteraction fluidInteraction;
 
     @Override
+    public void applyMovementFlags(final boolean sneaking, final boolean sprinting, final boolean swimming, final boolean gliding) {
+        // Match a shared flags packet without modifying the sprint speed attribute.
+        this.setSharedFlag(1, sneaking);
+        this.setSharedFlag(3, sprinting);
+        this.setSharedFlag(4, swimming);
+        this.setSharedFlag(7, gliding);
+    }
+
+    @Override
     public void captureBasePhysics(final PhysicalState.Builder state) {
         final Entity entity = (Entity) (Object) this;
         state.snapshotLate(Field.INVULNERABLE_TIME, this.invulnerableTime, value -> this.invulnerableTime = value);

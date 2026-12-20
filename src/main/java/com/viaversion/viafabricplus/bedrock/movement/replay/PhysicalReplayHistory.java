@@ -22,6 +22,7 @@
 package com.viaversion.viafabricplus.bedrock.movement.replay;
 
 import net.raphimc.viabedrock.api.model.MovementCorrectionTiming;
+import net.raphimc.viabedrock.api.model.PlayerModeTiming;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -140,6 +141,16 @@ public final class PhysicalReplayHistory<S> {
             return true;
         }
         return false;
+    }
+
+    /** Metadata is already live. Rewind only when the same actor owns both completed snapshots. */
+    public boolean scheduleMetadata(final PlayerModeTiming timing, final Predicate<S> applicable, final Runnable action) {
+        final Frame<S> source = this.frames.get(timing.sourceFrame());
+        final Frame<S> following = this.frames.get(timing.followingFrame());
+        return source != null && following != null && source.after != null && following.after != null
+                && timing.sourceFrame() < timing.followingFrame() && timing.inputFrame() <= this.completed
+                && applicable.test(source.after) && applicable.test(following.before)
+                && this.schedule(timing.followingFrame(), applicable, action, true);
     }
 
     /** The live velocity is already applied; retain its native tick placement independently. */

@@ -21,6 +21,10 @@
 
 package com.viaversion.viafabricplus.bedrock.movement.replay;
 
+import java.util.Map;
+import java.util.UUID;
+import net.raphimc.viabedrock.api.model.NativeActorMessage;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.minecraft.client.player.ClientInput;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
@@ -38,6 +42,27 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class PhysicalReplayContextTest {
+    @Test
+    void laterCrawlingAndNameChangesPreserveReplayedGravityAndScale() {
+        final UUID id = UUID.randomUUID();
+        final UUID lifetime = UUID.randomUUID();
+        final var before = new NativeActorMessage.Snapshot(id, lifetime, true, 1, "minecraft:player", "old",
+                1F, Set.of(ActorFlags.HAS_GRAVITY), 0, 0, null, Map.of());
+        final var after = new NativeActorMessage.Snapshot(id, lifetime, true, 1, "minecraft:player", "new",
+                1F, Set.of(ActorFlags.HAS_GRAVITY, ActorFlags.CRAWLING), 0, 0, null, Map.of());
+        final var historical = new NativeActorMessage.Snapshot(id, lifetime, true, 1, "minecraft:player", "old",
+                .5F, Set.of(), 0, 0, null, Map.of());
+        try (var ignored = PhysicalReplayContext.enter(null, null, Set.of())) {
+            PhysicalReplayContext.actor(id, historical);
+            PhysicalReplayContext.changeActor(id, before, after);
+            final var updated = PhysicalReplayContext.actor(id, () -> after);
+            assertEquals("new", updated.name());
+            assertEquals(Set.of(ActorFlags.CRAWLING), updated.flags());
+            assertEquals(.5F, updated.scale());
+        }
+        assertSame(after, PhysicalReplayContext.actor(id, () -> after));
+    }
+
     @Test
     void retainsHistoricalSprintEligibilityWithoutRewindingLaterMeals() {
         final FoodData food = new FoodData();

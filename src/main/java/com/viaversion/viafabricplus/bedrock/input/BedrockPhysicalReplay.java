@@ -29,6 +29,10 @@ import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalMovementCorr
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockTeleportTravel;
 import net.raphimc.viabedrock.api.model.PlayerCorrection;
+import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalStateAccess;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.raphimc.viabedrock.api.model.ActorMetadataCommand;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.api.model.ActorMotionCommand;
 import net.raphimc.viabedrock.api.model.PlayerUpdateTiming;
 import net.raphimc.viabedrock.api.model.PlayerModeMessage;
@@ -119,6 +123,12 @@ public final class BedrockPhysicalReplay {
                 && client.getConnection() == session.player.connection && session.player.connection.getConnection().isConnected()) {
             session.commands.add(new Correction(correction));
         }
+    }
+
+    public static void metadata(final ActorMetadataCommand command) {
+        final Minecraft client = Minecraft.getInstance();
+        final Session current = sessionFor(client, client.player);
+        if (current != null) current.commands.add(new Metadata(command));
     }
 
     public static void motion(final ActorMotionCommand command) {
@@ -310,9 +320,10 @@ public final class BedrockPhysicalReplay {
         else action.run();
     }
 
-    private sealed interface Command permits Correction, Motion, Mode, Update {}
+    private sealed interface Command permits Correction, Motion, Metadata, Mode, Update {}
     private record Correction(PlayerCorrection value) implements Command {}
     private record CorrectionGroup(UUID actor, UUID lifetime) {}
+    private record Metadata(ActorMetadataCommand value) implements Command {}
     private record Motion(ActorMotionCommand value) implements Command {}
     private record Mode(PlayerModeMessage value) implements Command {}
     private record Update(PlayerUpdateTiming timing, Runnable change) implements Command {}
@@ -450,6 +461,7 @@ public final class BedrockPhysicalReplay {
             for (Command command : this.commands) {
                 switch (command) {
                     case Correction correction -> this.scheduleCorrection(correction.value);
+                    case Metadata metadata -> this.scheduleMetadata(metadata.value);
                     case Motion motion -> this.scheduleMotion(motion.value);
                     case Mode mode -> this.scheduleMode(mode.value);
                     case Update update -> this.scheduleUpdate(update.timing, update.change);
@@ -527,6 +539,33 @@ public final class BedrockPhysicalReplay {
             if (placement == null) return;
             // Replay re-simulates the later frames, so the position catches up without a server correction.
             this.history.schedule(placement.frame(), state -> true, change, placement.dirty() || placement.pending());
+        }
+
+        private void scheduleMetadata(final ActorMetadataCommand command) {
+            final var target = command.target();
+            final boolean vehicle = command.vehicleEpoch() != -1;
+            final Entity actor = vehicle ? this.controlledRoot : this.player;
+            if (actor == null || vehicle && command.vehicleEpoch() != this.controlEpoch) return;
+            final long lease = this.controlLease;
+            final Predicate<PhysicalGraphState> applicable = state -> (!vehicle || this.controlLease == lease)
+                    && state.acceptsMetadata(actor, this.player, command, lease);
+            this.history.scheduleMetadata(target.timing(), applicable, () -> {
+                final var updated = command.apply(BedrockActorState.state(actor.getUUID()));
+                PhysicalReplayContext.actor(actor.getUUID(), updated);
+                if (command.flags() != null) {
+                    final var flags = updated.flags();
+                    ((PhysicalStateAccess.Base) actor).applyMovementFlags(flags.contains(ActorFlags.SNEAKING),
+                            flags.contains(ActorFlags.SPRINTING), flags.contains(ActorFlags.SWIMMING), flags.contains(ActorFlags.GLIDING));
+                    actor.setNoGravity(!flags.contains(ActorFlags.HAS_GRAVITY));
+                }
+                if (command.scale() != null && command.scale() != 0 && actor instanceof LivingEntity living) {
+                    final AttributeInstance scale = living.getAttribute(Attributes.SCALE);
+                    if (scale != null) {
+                        scale.setBaseValue(command.scale());
+                        scale.removeModifiers();
+                    }
+                }
+            });
         }
 
         private Entity motionActor(final ActorMotionCommand command) {

@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.movement.replay;
 
+import net.raphimc.viabedrock.api.model.ActorMetadataCommand;
 import net.raphimc.viabedrock.api.model.PlayerCorrection;
 import net.raphimc.viabedrock.api.model.PlayerModeMessage;
 import net.raphimc.viabedrock.api.model.ActorMotionCommand;
@@ -65,6 +66,17 @@ public final class PhysicalGraphState {
         return state != null && state.accepts(command, player) && (!command.vehicle() || this.controlLease == currentLease);
     }
 
+    public boolean acceptsMetadata(final Entity actor, final LocalPlayer player, final ActorMetadataCommand command, final long lease) {
+        final PhysicalActorState state = this.actors.get(actor);
+        final var target = command.target();
+        if (state == null || !state.physical() || !state.valid(player) || state.metadata() == null
+                || state.id() != target.entityId() || !state.metadata().uuid().equals(target.uuid())
+                || !state.metadata().lifetime().equals(target.lifetime())) return false;
+        if (command.vehicleEpoch() == -1) return actor == player;
+        return this.controlLease == lease && state.correction().authoritative()
+                && player.getUUID().equals(state.correction().controller());
+    }
+
     public boolean acceptsMode(final LocalPlayer player, final PlayerModeMessage message) {
         final PhysicalActorState state = this.actors.get(player);
         return state != null && state.physical() && state.valid(player) && state.mode() != null
@@ -95,7 +107,7 @@ public final class PhysicalGraphState {
             if (before == null || before.physical() != value.physical()) changes.add(value::restore);
             else {
                 if (!Objects.equals(value.metadata(), before.metadata())) {
-                    changes.add(() -> PhysicalReplayContext.actor(value.uuid(), value.metadata()));
+                    changes.add(() -> PhysicalReplayContext.changeActor(value.uuid(), before.metadata(), value.metadata()));
                 }
                 changes.add(value.state().changesSince(before.state())::apply);
             }

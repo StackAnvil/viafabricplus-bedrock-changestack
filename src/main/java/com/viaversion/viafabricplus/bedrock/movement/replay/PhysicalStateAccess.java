@@ -30,6 +30,7 @@ public final class PhysicalStateAccess {
         void restorePhysicalInput(PhysicalInput value);
     }
     public interface Base {
+        void applyMovementFlags(boolean sneaking, boolean sprinting, boolean swimming, boolean gliding);
         void captureBasePhysics(PhysicalState.Builder state);
         void captureRelationships(PhysicalState.Builder state);
     }

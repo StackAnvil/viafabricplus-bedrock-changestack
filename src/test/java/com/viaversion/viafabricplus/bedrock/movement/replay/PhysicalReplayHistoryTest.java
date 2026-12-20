@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.movement.replay;
 
+import net.raphimc.viabedrock.api.model.PlayerModeTiming;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -35,6 +36,25 @@ import java.util.stream.Collectors;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class PhysicalReplayHistoryTest {
+    @Test
+    void appliesLateMetadataAfterItsSourceInputOnlyForAnActorPresentInBothFrames() {
+        final GraphFixture graph = new GraphFixture();
+        final GraphActor original = new GraphActor();
+        final GraphActor replacement = new GraphActor();
+        graph.active.add(original);
+        graph.tick(20, () -> original.position++);
+        graph.active.add(replacement);
+        graph.tick(21, () -> original.position *= 2);
+        graph.tick(22, () -> original.position++);
+        final var timing = new PlayerModeTiming(100, 102, 22, 100, 20, 21);
+        assertFalse(graph.history.scheduleMetadata(timing, actors -> actors.containsKey(replacement), () -> fail("stale actor")));
+        assertFalse(graph.history.needsReplay());
+        assertTrue(graph.history.scheduleMetadata(timing, actors -> actors.containsKey(original), () -> original.position += 3));
+        assertTrue(graph.history.replay());
+        assertEquals(9, original.position);
+        assertFalse(graph.history.needsReplay());
+    }
+
     @Test
     void replaysACorrectionThatRestoresThePredictionBeforeAnEarlierCorrection() {
         final Fixture actor = new Fixture(20);
