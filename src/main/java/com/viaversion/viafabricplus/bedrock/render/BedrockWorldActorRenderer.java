@@ -526,6 +526,12 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
      * server's custom item without a vanilla icon. Block items keep the block model that StackAnvil uses for terrain.
      */
     private ItemMesh itemMesh(final ItemStack stack, final ItemEntity item, final float partial) {
+        // ViaBedrock carries custom icons on paper. Keep the resolved stack model for those drops.
+        final Identifier itemModel = stack.get(DataComponents.ITEM_MODEL);
+        if (itemModel != null && itemModel.getNamespace().equals("viabedrock")
+                && (itemModel.getPath().startsWith("item_textures/") || itemModel.getPath().startsWith("tool_textures/"))) {
+            return null;
+        }
         final var accepted = BedrockActorResources.get();
         if (accepted == null) return null;
         final var icons = BedrockItemTextures.get(accepted);
