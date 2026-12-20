@@ -22,9 +22,10 @@
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
+import com.viaversion.viafabricplus.bedrock.settings.base.NativeUiScale;
 import net.minecraft.client.Minecraft;
 
-/** Desktop GuiData for screens and Java GUI units for in-game overlays. */
+/** Java GUI units by default, with optional Bedrock desktop scaling. */
 public record NativeUiViewport(int width, int height, int scale, float renderScale,
                                double inputScaleX, double inputScaleY) {
     /** Explicit drawing-only viewports have uniform input units without host-window rounding. */
@@ -62,8 +63,10 @@ public record NativeUiViewport(int width, int height, int scale, float renderSca
     public static NativeUiViewport current() {
         if (HUD.isBound()) return HUD.get();
         final var window = Minecraft.getInstance().getWindow();
-        return desktop(window.getWidth(), window.getHeight(),
-            ViaFabricPlusBedrock.impl().settings().nativeUiScale().value().offset(), window.getGuiScale(),
+        final var preference = ViaFabricPlusBedrock.impl().settings().nativeUiScale().value();
+        if (preference == NativeUiScale.DEFAULT)
+            return new NativeUiViewport(window.getGuiScaledWidth(), window.getGuiScaledHeight(), window.getGuiScale(), 1F);
+        return desktop(window.getWidth(), window.getHeight(), preference.offset(), window.getGuiScale(),
             window.getGuiScaledWidth(), window.getGuiScaledHeight());
     }
 

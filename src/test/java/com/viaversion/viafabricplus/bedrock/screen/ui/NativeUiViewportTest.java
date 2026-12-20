@@ -59,7 +59,16 @@ final class NativeUiViewportTest {
                     for (final var value : NativeUiScale.values()) {
                         when(preference.value()).thenReturn(value);
                         final var current = NativeUiViewport.current();
-                        assertEquals(NativeUiViewport.desktop(dimensions[0], dimensions[1], value.offset(), javaScale), current);
+                        if (value == NativeUiScale.DEFAULT) {
+                            assertEquals(window.getGuiScaledWidth(), current.width());
+                            assertEquals(window.getGuiScaledHeight(), current.height());
+                            assertEquals(javaScale, current.scale());
+                            assertEquals(1F, current.renderScale());
+                            assertEquals(123.5, current.pointerX(123.5));
+                            assertEquals(87.25, current.pointerY(87.25));
+                        } else {
+                            assertEquals(NativeUiViewport.desktop(dimensions[0], dimensions[1], value.offset(), javaScale), current);
+                        }
                         NativeUiViewport.hud().run(() -> {
                             final var hud = NativeUiViewport.current();
                             assertEquals(window.getGuiScaledWidth(), hud.width());

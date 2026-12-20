@@ -24,9 +24,9 @@ package com.viaversion.viafabricplus.bedrock.settings.base;
 import com.viaversion.viafabricplus.api.settings.base.EnumSetting;
 import net.minecraft.network.chat.Component;
 
-/** Desktop GuiData offsets; each viewport clamps the preference to its supported range. */
+/** Follow Java GUI Scale unless the player selects a Bedrock desktop offset. */
 public enum NativeUiScale implements EnumSetting.EnumValue {
-    DEFAULT(0), SMALLER(-1), SMALLER_TWO(-2), SMALLER_THREE(-3), SMALLEST(-4);
+    DEFAULT(0), SMALLER(-1), SMALLER_TWO(-2), SMALLER_THREE(-3), SMALLEST(-4), NATIVE(0);
 
     private final int offset;
 
@@ -36,8 +36,10 @@ public enum NativeUiScale implements EnumSetting.EnumValue {
 
     @Override
     public Component component() {
-        return this == DEFAULT
-                ? Component.translatable("bedrock_settings.viafabricplus.native_ui_scale.default")
-                : Component.literal(Integer.toString(this.offset));
+        return switch (this) {
+            case DEFAULT -> Component.translatable("bedrock_settings.viafabricplus.native_ui_scale.default");
+            case NATIVE -> Component.translatable("bedrock_settings.viafabricplus.native_ui_scale.native");
+            default -> Component.literal(Integer.toString(this.offset));
+        };
     }
 }
