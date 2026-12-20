@@ -40,7 +40,7 @@ public record NativeHudPayload(NativeHudInputs inputs) implements CustomPacketPa
             case SCOREBOARD -> FeelFeature.NATIVE_SIDEBAR.enabled();
             case CHAT -> FeelFeature.NATIVE_CHAT.enabled();
             case TITLE -> FeelFeature.NATIVE_TITLES.enabled();
-            case ACTIONBAR -> FeelFeature.NATIVE_ACTIONBAR.enabled();
+            case ACTIONBAR, JUKEBOX, POPUP, TIP -> FeelFeature.NATIVE_ACTIONBAR.enabled();
             default -> true; // Keep notifications that have no equivalent Java route.
         };
     }
@@ -49,7 +49,7 @@ public record NativeHudPayload(NativeHudInputs inputs) implements CustomPacketPa
         (payload, buffer) -> NativeHudInputs.TYPE.write(buffer, payload.inputs),
         buffer -> new NativeHudPayload(NativeHudInputs.TYPE.read(buffer)));
 
-    public enum Kind { ROOT, SCOREBOARD, CHAT, TITLE, ACTIONBAR, TOAST, MATCHMAKING }
+    public enum Kind { ROOT, SCOREBOARD, CHAT, TITLE, ACTIONBAR, TOAST, MATCHMAKING, JUKEBOX, POPUP, TIP }
 
     public Kind kind() { return Kind.valueOf(this.inputs.kind().name()); }
 

@@ -47,6 +47,9 @@ public abstract class MixinNativeHudOverlays {
         if (!((Hud) (Object) this).isHidden()) {
             if (FeelFeature.NATIVE_STATUS_LINES.enabled()) BedrockStatusLines.draw(graphics);
             BedrockHudOverlays.draw(Kind.ROOT, graphics, graphics.deltaTracker());
+            BedrockHudOverlays.draw(Kind.POPUP, graphics, graphics.deltaTracker());
+            BedrockHudOverlays.draw(Kind.JUKEBOX, graphics, graphics.deltaTracker());
+            BedrockHudOverlays.draw(Kind.TIP, graphics, graphics.deltaTracker());
             // The native chat items carry (not #on_new_death_screen).
             if (!BedrockDeathScreenView.coversHud()) BedrockHudOverlays.draw(Kind.CHAT, graphics, graphics.deltaTracker());
         }

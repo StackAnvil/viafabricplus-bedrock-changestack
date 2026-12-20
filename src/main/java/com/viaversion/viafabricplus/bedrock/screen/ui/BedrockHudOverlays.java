@@ -85,7 +85,7 @@ public final class BedrockHudOverlays {
                 if (!state.accept(payload.inputs().resolve(program))) return;
                 retainTextCaches();
                 switch (payload.kind()) {
-                    case ROOT, CHAT, SCOREBOARD, TOAST, MATCHMAKING -> {}
+                    case ROOT, CHAT, SCOREBOARD, TOAST, MATCHMAKING, JUKEBOX, POPUP, TIP -> {}
                     case TITLE -> client.gui.hud.clearTitles();
                     case ACTIONBAR -> client.gui.hud.setOverlayMessage(Component.empty(), false);
                 }
