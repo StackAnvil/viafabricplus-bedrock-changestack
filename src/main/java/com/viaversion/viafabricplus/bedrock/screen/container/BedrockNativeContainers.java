@@ -50,6 +50,7 @@ import net.minecraft.world.inventory.ShulkerBoxMenu;
 import net.minecraft.world.inventory.SmithingMenu;
 import net.minecraft.world.inventory.StonecutterMenu;
 import net.raphimc.viabedrock.api.model.NativeContainerMessage;
+import net.raphimc.viabedrock.api.model.NativeContainerStatus;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
 
 /** Accepts presentation only after Java opened the exact menu; never queues it for a later menu. */
@@ -118,6 +119,8 @@ public final class BedrockNativeContainers {
             }));
         });
         PayloadTypeRegistry.serverboundPlay()
+                .register(NativeContainerStatusPayload.TYPE, NativeContainerStatusPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay()
                 .register(NativeContainerActionPayload.TYPE, NativeContainerActionPayload.CODEC);
         FeelFeature.NATIVE_INVENTORY_SCREENS.onInit(
                 (listener, client) -> {
@@ -175,6 +178,24 @@ public final class BedrockNativeContainers {
                 });
     }
 
+    static AbstractContainerScreen<?> claimScreen(final Minecraft client, final ClientPacketListener owner,
+                                                   final NativeContainerMessage message) {
+        final var menu = client.player.containerMenu;
+        final boolean sameWindow = menu.containerId == message.menuId();
+        if (sameWindow && client.gui.screen() instanceof AbstractContainerScreen<?> ordinary
+                && ordinary.getMenu() == menu && matches(menu, message)) {
+            return PRESENTATIONS.claim(owner, menu, menu.containerId, message.menuId(), message.sequence()) ? ordinary : null;
+        }
+        // Only a missing screen fails the opening. A usable ordinary screen can survive an unsupported layout.
+        if (message.kind() == ContainerUi.Kind.VIRTUAL_CONTAINER
+                && (!sameWindow || PRESENTATIONS.claim(owner, menu, menu.containerId, message.menuId(), message.sequence()))) {
+            ClientPlayNetworking.send(new NativeContainerStatusPayload(
+                    new NativeContainerStatus(message.menuId(), message.sequence(), false)));
+            if (sameWindow) client.player.closeContainer();
+        }
+        return null;
+    }
+
     static void accept(
             final ClientPacketListener owner,
             final NativeContainerMessage message,
@@ -183,16 +204,9 @@ public final class BedrockNativeContainers {
         client.execute(
                 () -> {
                     if (!enabled() || !connected(owner) || client.player == null) return;
-                    final var menu = client.player.containerMenu;
-                    if (!(client.gui.screen() instanceof AbstractContainerScreen<?> ordinary)
-                            || ordinary.getMenu() != menu
-                            || !matches(menu, message)
-                            || !PRESENTATIONS.claim(
-                                    owner,
-                                    menu,
-                                    menu.containerId,
-                                    message.menuId(),
-                                    message.sequence())) return;
+                    final var ordinary = claimScreen(client, owner, message);
+                    if (ordinary == null) return;
+                    final var menu = ordinary.getMenu();
                     try {
                         final var program = BedrockUiContext.program(message.context());
                         if (program == null)

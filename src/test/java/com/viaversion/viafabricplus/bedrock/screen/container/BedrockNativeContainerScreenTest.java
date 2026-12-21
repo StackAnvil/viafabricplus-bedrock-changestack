@@ -521,6 +521,45 @@ final class BedrockNativeContainerScreenTest {
     }
 
     @Test
+    void missingVirtualScreenReportsTheOpeningOnceAndLeavesOtherMenusAlone() throws Exception {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        final var game = mock(Minecraft.class);
+        game.player = mock(LocalPlayer.class);
+        final var inventory = new Inventory(game.player, new EntityEquipment());
+        final var gui = mock(Gui.class);
+        final var field = Minecraft.class.getField("gui");
+        field.setAccessible(true);
+        field.set(game, gui);
+        final var owner = mock(ClientPacketListener.class);
+        final var controller = ScreenFixtures.presentations();
+        controller.begin(owner);
+        try (var singleton = MinecraftFixture.use(game); var network = mockStatic(ClientPlayNetworking.class)) {
+            game.player.containerMenu = ChestMenu.threeRows(7, inventory);
+            final var message = new NativeContainerMessage(1, 7, 5, ContainerUi.Kind.VIRTUAL_CONTAINER,
+                    "Choose", true, false, false, List.of(), 27);
+            final var screen = new ContainerScreen((ChestMenu) game.player.containerMenu, inventory, Component.empty());
+            when(gui.screen()).thenReturn(screen);
+            assertSame(screen, BedrockNativeContainers.claimScreen(game, owner, message));
+            network.verifyNoInteractions();
+            when(gui.screen()).thenReturn(null);
+            final var missing = new NativeContainerMessage(1, 7, 6, ContainerUi.Kind.VIRTUAL_CONTAINER,
+                    "Choose", true, false, false, List.of(), 27);
+            assertNull(BedrockNativeContainers.claimScreen(game, owner, missing));
+            assertNull(BedrockNativeContainers.claimScreen(game, owner, missing));
+            network.verify(() -> ClientPlayNetworking.send(new NativeContainerStatusPayload(new NativeContainerStatus(7, 6, false))));
+            game.player.containerMenu = ChestMenu.threeRows(8, inventory);
+            final var retired = new NativeContainerMessage(1, 7, 7, ContainerUi.Kind.VIRTUAL_CONTAINER,
+                    "Choose", true, false, false, List.of(), 27);
+            assertNull(BedrockNativeContainers.claimScreen(game, owner, retired));
+            network.verify(() -> ClientPlayNetworking.send(new NativeContainerStatusPayload(new NativeContainerStatus(7, 7, false))));
+            verify(game.player).closeContainer();
+        } finally {
+            controller.clear(owner);
+        }
+    }
+
+    @Test
     void virtualPartialRowSkipsPaddingAndDispatchesTheActualPlayerSlot() throws Exception {
         Assumptions.assumeTrue(ContainerUi.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
         SharedConstants.tryDetectVersion();
