@@ -142,10 +142,12 @@ public final class BedrockActorQueries {
             // client never sees it on remote actors.
             queries.put("is_jumping", false);
         }
-        // query.ticks_since_last_kinetic_weapon_hit (0x143f6b410) answers -1 for actors other than players. For a player it
-        // is the whole ticks since the latest kinetic weapon hit (0x1437d9ed0), or -1 before the first hit.
-        queries.put("ticks_since_last_kinetic_weapon_hit", actor instanceof Player player && actor.level() != null
-                ? kineticHitTicks(player.lastKineticHitFeedbackTime, actor.level().getGameTime()) : -1F);
+        float hitAge = -1F;
+        if (actor instanceof Player player && actor.level() != null) {
+            hitAge = BedrockActorState.state(player.getUUID()) != null ? BedrockActorState.kineticHitAge(player)
+                    : kineticHitTicks(player.lastKineticHitFeedbackTime, actor.level().getGameTime());
+        }
+        queries.put("ticks_since_last_kinetic_weapon_hit", hitAge);
         // query.vertical_speed (0x142cb3b80) is the actor's per-tick vertical position change in blocks per second.
         queries.put("vertical_speed", (float) positionDelta(actor).y * 20F);
         final float pitch = Mth.rotLerp(partial, actor.xRotO, actor.getXRot());

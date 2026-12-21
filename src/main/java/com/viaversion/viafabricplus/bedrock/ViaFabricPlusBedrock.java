@@ -63,6 +63,7 @@ import com.viaversion.viafabricplus.bedrock.render.NativeFishingEventPayload;
 import com.viaversion.viafabricplus.bedrock.render.BedrockFishingFeedback;
 import com.viaversion.viafabricplus.bedrock.render.BedrockProjectileOwners;
 import com.viaversion.viafabricplus.bedrock.render.NativeAnimationPayload;
+import com.viaversion.viafabricplus.bedrock.render.NativeKineticHitPayload;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import com.viaversion.viafabricplus.bedrock.render.CustomEntityRenderStore;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -261,6 +262,10 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
                 ActorSpatialPayload.CODEC);
         ClientPlayConnectionEvents.INIT.register((listener, client) ->
             ClientPlayNetworking.registerReceiver(ActorSpatialPayload.TYPE,
+                (payload, context) -> BedrockActorState.accept(listener.getConnection(), payload.message())));
+        PayloadTypeRegistry.clientboundPlay().register(NativeKineticHitPayload.TYPE, NativeKineticHitPayload.CODEC);
+        ClientPlayConnectionEvents.INIT.register((listener, client) ->
+            ClientPlayNetworking.registerReceiver(NativeKineticHitPayload.TYPE,
                 (payload, context) -> BedrockActorState.accept(listener.getConnection(), payload.message())));
         OptionalPayload.register(NativeAnimationPayload.TYPE, NativeAnimationPayload.CODEC,
                 NativeAnimationPayload.class, FeelFeature.NATIVE_ANIMATIONS::enabled);

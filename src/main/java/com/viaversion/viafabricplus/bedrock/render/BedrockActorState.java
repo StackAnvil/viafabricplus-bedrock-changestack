@@ -24,7 +24,11 @@ package com.viaversion.viafabricplus.bedrock.render;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockEntityResources;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockMolangColor;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayContext;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockItemMetadata;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.entity.player.Player;
+import net.raphimc.viabedrock.api.model.NativeKineticHit;
 import net.minecraft.network.Connection;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.api.model.ActorSpatialCommand;
@@ -37,12 +41,15 @@ import net.raphimc.viabedrock.api.model.NativeAnimationControllers;
 import net.raphimc.viabedrock.api.model.NativeAnimationMessage;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 
+import java.util.Map;
 import java.util.UUID;
+import java.util.WeakHashMap;
 import java.util.function.Consumer;
 
 /** Native actor inputs received on the current Minecraft connection's client thread. */
 public final class BedrockActorState {
     private static final NativeActorStates ACTORS = new NativeActorStates();
+    private static final Map<Player, KineticHit> KINETIC_HITS = new WeakHashMap<>();
     private static volatile long generation;
     private static boolean uniqueIdsAvailable;
 
@@ -87,6 +94,39 @@ public final class BedrockActorState {
     }
 
     public static NativeActorBoundsMessage bounds(final UUID uuid) { return ACTORS.bounds(uuid); }
+
+    public static void accept(final Connection connection, final NativeKineticHit message) {
+        accept(connection, localPlayer -> {
+            final var actor = ACTORS.getByRuntimeId(message.runtimeId());
+            final var level = Minecraft.getInstance().level;
+            if (actor == null || level == null) return;
+            final var player = level.getPlayerByUUID(actor.localPlayer() ? localPlayer : actor.uuid());
+            if (player != null) recordHit(player, message);
+        });
+    }
+
+    static void recordHit(final Player player, final NativeKineticHit message) {
+        final var actor = ACTORS.get(player.getUUID());
+        if (actor == null || actor.runtimeId() != message.runtimeId() || !actor.lifetime().equals(message.lifetime())
+                || !player.isUsingItem() || BedrockItemMetadata.get(player.getUseItem().get(DataComponents.CUSTOM_DATA))
+                .animation().kineticWeapon() == null) return;
+        // The controller needs the newest hit across all targets in this use of the weapon.
+        KINETIC_HITS.put(player, new KineticHit(message.lifetime(), player.tickCount, player.getTicksUsingItem()));
+    }
+
+    public static float kineticHitAge(final Player player) {
+        final var hit = KINETIC_HITS.get(player);
+        if (hit == null) return -1F;
+        final int age = player.tickCount - hit.tick();
+        if (!hit.lifetime().equals(liveLifetime(player.getUUID())) || !player.isUsingItem()
+                || player.getTicksUsingItem() - hit.useTicks() != age) {
+            KINETIC_HITS.remove(player);
+            return -1F;
+        }
+        return age;
+    }
+
+    private record KineticHit(UUID lifetime, int tick, int useTicks) {}
 
     public static void accept(final Connection connection, final NativeAnimationMessage message) {
         accept(connection, localPlayer -> ACTORS.apply(message, localPlayer));
@@ -168,6 +208,7 @@ public final class BedrockActorState {
     public static void clear() {
         generation++;
         ACTORS.clear();
+        KINETIC_HITS.clear();
         uniqueIdsAvailable = false;
     }
 }
