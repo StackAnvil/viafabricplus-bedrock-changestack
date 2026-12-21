@@ -1484,7 +1484,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                 final var box = draw.box();
                 if (this.vanillaCursor.contains(box.node()) && !(this.cookingHold.selecting()
                         && box.node().string("renderer", "").equals("progress_bar_renderer"))) continue;
-                if (draw.alpha() <= 0 || box.visibleBounds().width() <= 0 || box.visibleBounds().height() <= 0) continue;
+                if (!NativeUiRenderer.visible(draw)) continue;
                 // The draw list is already in painter order. Java searches every earlier element of a stratum for
                 // overlap on each blit, so one large layer such as a full item grid costs quadratic time per frame.
                 // A new stratum draws after all earlier ones, which keeps the order and bounds that search.

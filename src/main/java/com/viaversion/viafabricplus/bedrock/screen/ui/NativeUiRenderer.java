@@ -46,6 +46,9 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 public final class NativeUiRenderer implements NativeUiLayout.Metrics {
     /** Bedrock's two-color fill, used by vanilla screen backgrounds and The Hive's form panels. */
     public static final String GRADIENT_RENDERER = "gradient_renderer";
+    private static final String HOTBAR_RENDERER = "hotbar_renderer";
+    private static final String HOTBAR_SLOTS_RENDERER = "hotbar_slots_renderer";
+    private static final String HOTBAR_COOLDOWN_RENDERER = "hotbar_cooldown_renderer";
     private static final String JUMP_RENDERER = "horse_jump_renderer";
     private static final String DASH_RENDERER = "dash_renderer";
     private static final String MOUNT_HEART_RENDERER = "horse_heart_renderer";
@@ -61,7 +64,8 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
     private static final Identifier ARMOR_EMPTY = Identifier.withDefaultNamespace("hud/armor_empty");
 
     static boolean shared(final String renderer) {
-        return renderer.equals(JUMP_RENDERER) || renderer.equals(DASH_RENDERER)
+        return renderer.equals(HOTBAR_RENDERER) || renderer.equals(HOTBAR_SLOTS_RENDERER) || renderer.equals(HOTBAR_COOLDOWN_RENDERER)
+            || renderer.equals(JUMP_RENDERER) || renderer.equals(DASH_RENDERER)
             || renderer.equals(HEART_RENDERER) || renderer.equals(MOUNT_HEART_RENDERER)
             || renderer.equals(HUNGER_RENDERER) || renderer.equals(BUBBLES_RENDERER)
             || renderer.equals(ARMOR_RENDERER) || renderer.equals(GRADIENT_RENDERER);
@@ -126,6 +130,16 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
         return Math.max(wrap, (int) Math.ceil(widest));
     }
 
+    public static boolean visible(final NativeUiPresentation.Draw draw) {
+        if (draw.alpha() <= 0) return false;
+        final var box = draw.box();
+        final var node = box.node();
+        // Fixed-size artwork can extend outside the layout box. Preserve the authored bounds for input.
+        final var visible = node.type().equals("custom") && HOTBAR_SLOTS_RENDERER.equals(node.string("renderer", ""))
+            ? NativeUiHotbar.strip(box.bounds()).intersect(box.clip()) : box.visibleBounds();
+        return visible.width() > 0 && visible.height() > 0;
+    }
+
     public void draw(final GuiGraphicsExtractor graphics, final NativeUiPresentation.Draw draw, final NativeUiAnimations animations) {
         final var node = draw.box().node();
         if (node.type().equals("image") && !node.string("texture", "").isEmpty())
@@ -133,6 +147,9 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
         else if (node.type().equals("label")) this.label(graphics, draw.box(), draw.alpha());
         else if (node.type().equals("custom")) {
             switch (node.string("renderer", "")) {
+                case HOTBAR_RENDERER -> NativeUiHotbar.slot(graphics, draw.box(), draw.alpha(), this.images);
+                case HOTBAR_SLOTS_RENDERER -> NativeUiHotbar.slots(graphics, draw.box(), draw.alpha(), this.images);
+                case HOTBAR_COOLDOWN_RENDERER -> NativeUiHotbar.cooldown(graphics, draw.box(), draw.alpha());
                 case GRADIENT_RENDERER -> gradient(graphics, draw.box(), draw.alpha());
                 case JUMP_RENDERER, DASH_RENDERER -> NativeUiRidingBar.draw(graphics, draw.box(), draw.alpha(), this.images,
                     node.string("renderer", "").equals(DASH_RENDERER));

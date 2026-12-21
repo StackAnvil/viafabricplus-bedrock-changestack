@@ -284,7 +284,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
                 for (; nextInput < pendingInputs.size() && pendingInputs.get(nextInput).layer() < box.layer(); nextInput++)
                     pendingInputs.get(nextInput).extract(graphics, mouseX, mouseY, delta);
                 final var clip = box.clip();
-                if (draw.alpha() <= 0 || box.visibleBounds().width() <= 0 || box.visibleBounds().height() <= 0) continue;
+                if (!NativeUiRenderer.visible(draw)) continue;
                 NativeUiScissor.enable(graphics, clip);
                 try {
                     final var node = box.node();

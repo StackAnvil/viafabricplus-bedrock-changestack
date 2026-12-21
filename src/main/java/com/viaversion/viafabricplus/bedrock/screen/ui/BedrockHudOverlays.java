@@ -149,7 +149,7 @@ public final class BedrockHudOverlays {
             graphics.pose().pushMatrix();
             try {
                 for (final var draw : draws) {
-                    if (draw.alpha() <= 0 || draw.box().visibleBounds().width() <= 0 || draw.box().visibleBounds().height() <= 0) continue;
+                    if (!NativeUiRenderer.visible(draw)) continue;
                     final var clip = draw.box().clip();
                     NativeUiScissor.enable(graphics, clip);
                     try {
