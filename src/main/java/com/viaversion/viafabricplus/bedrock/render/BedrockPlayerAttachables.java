@@ -212,11 +212,13 @@ public final class BedrockPlayerAttachables {
             // Without a sampled holder, owner variable reads find nothing, as for an unset native variable.
             final Map<String, Object> context = Map.of("is_first_person", firstPerson ? 1F : 0F, "item_slot", slotName(slot),
                     "owning_entity", 1F, "owning_entity_variables", ownerVariables == null ? new MutableObjectBinding() : ownerVariables);
-            final boolean usingBow = hand && stack.is(Items.BOW) && entity.isUsingItem()
+            final boolean usingBow = hand && (stack.is(Items.BOW) || stack.is(Items.CROSSBOW)) && entity.isUsingItem()
                     && slot == (entity.getUsedItemHand() == InteractionHand.MAIN_HAND ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND)
                     && ItemStack.isSameItemSameComponents(stack, entity.getUseItem());
             final Map<String, Object> itemQueries = BedrockQueryLayer.of(queries, Map.of("get_animation_frame",
-                    BedrockFirstPersonItemRendering.animationFrame(stack, usingBow, usingBow ? entity.getTicksUsingItem(partialTick) : 0F)));
+                    BedrockFirstPersonItemRendering.animationFrame(stack, usingBow,
+                            usingBow ? entity.getTicksUsingItem(partialTick) : 0F,
+                            slot == EquipmentSlot.MAINHAND ? entity.getOffhandItem() : entity.getMainHandItem())));
             final Map<String, Float> variables = Map.of("is_first_person", firstPerson ? 1F : 0F,
                     "is_enchanted", stack.hasFoil() ? 1F : 0F,
                     "is_patterned", appearance.patterned() ? 1F : 0F);

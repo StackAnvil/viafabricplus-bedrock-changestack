@@ -48,34 +48,51 @@ final class BedrockFirstPersonItemRenderingTest {
     @Test
     void distinguishesStandbyAndLoadedProjectileGeometriesWithoutRetainingTheOldCharge() {
         final var crossbow = new ItemStack(Items.CROSSBOW);
-        assertEquals(0, BedrockFirstPersonItemRendering.animationFrame(crossbow, false, 0F));
+        assertEquals(0, BedrockFirstPersonItemRendering.animationFrame(crossbow, false, 0F, ItemStack.EMPTY));
         crossbow.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.ofNonEmpty(List.of(new ItemStack(Items.ARROW))));
-        assertEquals(4, BedrockFirstPersonItemRendering.animationFrame(crossbow, false, 0F));
+        assertEquals(4, BedrockFirstPersonItemRendering.animationFrame(crossbow, false, 0F, ItemStack.EMPTY));
         crossbow.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.ofNonEmpty(List.of(new ItemStack(Items.FIREWORK_ROCKET))));
-        assertEquals(5, BedrockFirstPersonItemRendering.animationFrame(crossbow, false, 0F));
+        assertEquals(5, BedrockFirstPersonItemRendering.animationFrame(crossbow, false, 0F, ItemStack.EMPTY));
         crossbow.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.EMPTY);
-        assertEquals(0, BedrockFirstPersonItemRendering.animationFrame(crossbow, false, 0F));
+        assertEquals(0, BedrockFirstPersonItemRendering.animationFrame(crossbow, false, 0F, ItemStack.EMPTY));
     }
 
     @Test
     void selectsBowDrawFramesAndResetsWhenUseEnds() {
         final var bow = new ItemStack(Items.BOW);
-        assertEquals(0, BedrockFirstPersonItemRendering.animationFrame(bow, false, 0F));
-        assertEquals(1, BedrockFirstPersonItemRendering.animationFrame(bow, true, 0F));
-        assertEquals(1, BedrockFirstPersonItemRendering.animationFrame(bow, true, 4.99F));
-        assertEquals(2, BedrockFirstPersonItemRendering.animationFrame(bow, true, 5F));
-        assertEquals(3, BedrockFirstPersonItemRendering.animationFrame(bow, true, 10F));
-        assertEquals(3, BedrockFirstPersonItemRendering.animationFrame(bow, true, 20F));
-        assertEquals(0, BedrockFirstPersonItemRendering.animationFrame(bow, false, 20F));
+        assertEquals(0, BedrockFirstPersonItemRendering.animationFrame(bow, false, 0F, ItemStack.EMPTY));
+        assertEquals(1, BedrockFirstPersonItemRendering.animationFrame(bow, true, 0F, ItemStack.EMPTY));
+        assertEquals(1, BedrockFirstPersonItemRendering.animationFrame(bow, true, 4.99F, ItemStack.EMPTY));
+        assertEquals(2, BedrockFirstPersonItemRendering.animationFrame(bow, true, 5F, ItemStack.EMPTY));
+        assertEquals(3, BedrockFirstPersonItemRendering.animationFrame(bow, true, 10F, ItemStack.EMPTY));
+        assertEquals(3, BedrockFirstPersonItemRendering.animationFrame(bow, true, 20F, ItemStack.EMPTY));
+        assertEquals(0, BedrockFirstPersonItemRendering.animationFrame(bow, false, 20F, ItemStack.EMPTY));
     }
 
     @Test
-    void keepsDedicatedMapsAndUnverifiedChargingInTheJavaCameraAndHandPath() {
+    void previewsAmmunitionOnlyAtTheEndOfTheDrawAndResetsOnRelease() {
+        final var crossbow = new ItemStack(Items.CROSSBOW);
+        final var rocket = new ItemStack(Items.FIREWORK_ROCKET);
+        assertEquals(0, BedrockFirstPersonItemRendering.animationFrame(crossbow, true, 6.99F, rocket));
+        assertEquals(1, BedrockFirstPersonItemRendering.animationFrame(crossbow, true, 7F, rocket));
+        assertEquals(2, BedrockFirstPersonItemRendering.animationFrame(crossbow, true, 13F, rocket));
+        assertEquals(3, BedrockFirstPersonItemRendering.animationFrame(crossbow, true, 21F, rocket));
+        assertEquals(5, BedrockFirstPersonItemRendering.animationFrame(crossbow, true, 22F, rocket));
+        assertEquals(4, BedrockFirstPersonItemRendering.animationFrame(crossbow, true, 22F, ItemStack.EMPTY));
+        assertEquals(0, BedrockFirstPersonItemRendering.animationFrame(crossbow, false, 22F, rocket));
+        assertEquals(3, BedrockFirstPersonItemRendering.crossbowFrame(8, 10, true));
+        assertEquals(5, BedrockFirstPersonItemRendering.crossbowFrame(9, 10, true));
+        assertEquals(0, BedrockFirstPersonItemRendering.crossbowFrame(10, 10, true));
+        crossbow.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.ofNonEmpty(List.of(new ItemStack(Items.ARROW))));
+        assertEquals(4, BedrockFirstPersonItemRendering.animationFrame(crossbow, true, 26F, rocket));
+    }
+
+    @Test
+    void keepsMapsInTheJavaCameraAndHandPath() {
         final var map = new ItemStack(Items.FILLED_MAP);
         final var crossbow = new ItemStack(Items.CROSSBOW);
-        assertTrue(BedrockFirstPersonItemRendering.usesJavaRenderer(map, ItemStack.EMPTY, ItemStack.EMPTY));
-        assertTrue(BedrockFirstPersonItemRendering.usesJavaRenderer(crossbow, map, ItemStack.EMPTY));
-        assertTrue(BedrockFirstPersonItemRendering.usesJavaRenderer(crossbow, ItemStack.EMPTY, crossbow));
-        assertFalse(BedrockFirstPersonItemRendering.usesJavaRenderer(crossbow, ItemStack.EMPTY, ItemStack.EMPTY));
+        assertTrue(BedrockFirstPersonItemRendering.usesJavaRenderer(map, ItemStack.EMPTY));
+        assertTrue(BedrockFirstPersonItemRendering.usesJavaRenderer(crossbow, map));
+        assertFalse(BedrockFirstPersonItemRendering.usesJavaRenderer(crossbow, ItemStack.EMPTY));
     }
 }
