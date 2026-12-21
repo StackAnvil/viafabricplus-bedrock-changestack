@@ -665,7 +665,7 @@ final class NativeContainerInput {
                     || input.hoverBindings().stream().anyMatch(mapping -> mapping.scope() == NativeUiInput.Scope.VIEW
                         && !supportsViewTarget(mapping.target())))
                 throw new IllegalArgumentException("Unsupported native view-owned input");
-            if (options.modal() || options.inlineModal() || options.alwaysHandleControllerDirection()
+            if (options.modal() || options.inlineModal() || options.alwaysHandleControllerDirection() && !NativeStructurePreview.tracks(node)
                     || options.preventTouchInput() || options.gamepadDeflectionMode())
                 throw new IllegalArgumentException("Unsupported native input screen dispatch");
             this.input = new NativeUiInput.State(input);

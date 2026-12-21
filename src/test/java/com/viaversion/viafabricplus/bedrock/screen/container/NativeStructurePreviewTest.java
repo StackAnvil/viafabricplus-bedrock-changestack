@@ -24,6 +24,7 @@ package com.viaversion.viafabricplus.bedrock.screen.container;
 import com.google.gson.JsonParser;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPresentation;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
 import java.util.ArrayList;
 import java.util.List;
@@ -45,6 +46,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -58,6 +60,40 @@ final class NativeStructurePreviewTest {
     static void bootstrap() {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
+    }
+
+    @Test
+    void dragRotatesOnlyTheBoundPreviewUsingItsUnclippedSizeAndStopsOnRelease() {
+        final var panel = NativeUiScene.parse("""
+                {"format":1,"root":{"type":"input_panel","name":"stage","gesture_tracking_button":"button.turn_structure",
+                 "always_handle_controller_direction":true,"button_mappings":[{"from_button_id":"button.menu_select",
+                 "to_button_id":"button.turn_structure","mapping_type":"pressed","button_up_right_of_first_refusal":true}],
+                 "children":[{"type":"custom","renderer":"3d_structure_renderer","gesture_source":"stage"},
+                             {"type":"custom","renderer":"3d_structure_renderer"}]}}
+                """, Set.of(NativeStructurePreview.RENDERER)).root();
+        final var node = panel.children().getFirst();
+        final var bounds = new NativeUiLayout.Rect(0, 0, 200, 100);
+        final var clip = new NativeUiLayout.Rect(0, 0, 100, 100);
+        final var preview = new NativeUiLayout.Box(node, bounds, clip, null, null, 0, List.of());
+        final var root = new NativeUiLayout.Box(panel, bounds, clip, null, null, 0, List.of(preview));
+        final var draws = List.of(new NativeUiPresentation.Draw(root, 1, 1, true), new NativeUiPresentation.Draw(preview, 1, 1, true));
+        final var input = new NativeContainerInput(_ -> { });
+        input.prepare(panel);
+        input.layout(root, draws, 200, 100);
+        input.initialize();
+        input.pointer(25, 30, 1, 0, true);
+        final var structures = new NativeStructurePreview();
+        structures.prepare(panel);
+        final var initial = structures.rotation(node);
+        assertTrue(structures.press(0, input.button("button.menu_select", true, 1, 1, true), draws));
+        structures.drag(0, 50, 40, draws);
+        final var expected = new Quaternionf().rotationX((float) Math.PI)
+                .rotateX((float) Math.toRadians(90)).rotateY((float) Math.toRadians(185));
+        assertEquals(expected, structures.rotation(node));
+        assertEquals(initial, structures.rotation(panel.children().getLast()));
+        structures.release(0);
+        structures.drag(0, -50, -40, draws);
+        assertEquals(expected, structures.rotation(node));
     }
 
     @Test

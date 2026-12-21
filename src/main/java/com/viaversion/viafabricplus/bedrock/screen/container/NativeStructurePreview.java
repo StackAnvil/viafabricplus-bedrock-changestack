@@ -24,10 +24,16 @@ package com.viaversion.viafabricplus.bedrock.screen.container;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiInput;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPresentation;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiRenderer;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -57,6 +63,95 @@ public final class NativeStructurePreview {
     private static final int MAX_ENTITIES = 64;
     private final Object[] pictures = {new Object(), new Object(), new Object(), new Object()};
     private int used;
+
+    private static final float INITIAL_YAW = 95F;
+    private static final float INITIAL_PITCH = 10F;
+    private final Map<NativeUiScene.Node, Camera> cameras = new IdentityHashMap<>();
+    private NativeUiScene.Node heldPanel;
+    private int heldButton;
+
+    private static final class Camera {
+        private final NativeUiScene.Node panel;
+        private float yaw = INITIAL_YAW;
+        private float pitch = INITIAL_PITCH;
+
+        Camera(final NativeUiScene.Node panel) {
+            this.panel = panel;
+        }
+    }
+
+    static boolean tracks(final NativeUiScene.Node panel) {
+        return !panel.string("gesture_tracking_button", "").isEmpty()
+                && panel.children().stream().anyMatch(child -> bound(panel, child));
+    }
+
+    private static boolean bound(final NativeUiScene.Node panel, final NativeUiScene.Node child) {
+        return RENDERER.equals(child.string("renderer", "")) && !panel.name().isEmpty()
+                && panel.name().equals(child.string("gesture_source", ""));
+    }
+
+    void prepare(final NativeUiScene.Node root) {
+        this.heldPanel = null;
+        this.cameras.clear();
+        this.collect(root);
+    }
+
+    private void collect(final NativeUiScene.Node node) {
+        final boolean tracking = !node.string("gesture_tracking_button", "").isEmpty();
+        for (final var child : node.children()) {
+            if (tracking && bound(node, child)) this.cameras.put(child, new Camera(node));
+            this.collect(child);
+        }
+    }
+
+    boolean interactive() {
+        return !this.cameras.isEmpty();
+    }
+
+    boolean press(final int button, final NativeContainerInput.Result result, final List<NativeUiPresentation.Draw> draws) {
+        if (this.heldPanel != null || this.cameras.isEmpty()) return false;
+        for (final var event : result.events()) {
+            final var input = event.button();
+            if (input == null || !input.pressed() || !input.transition()) continue;
+            final String target = event.node().string("gesture_tracking_button", "");
+            if (target.isEmpty() || input.target() != NativeUiInput.symbol(target)) continue;
+            for (final var draw : draws) {
+                final Camera camera = this.cameras.get(draw.box().node());
+                if (camera == null || camera.panel != event.node() || !draw.enabled() || !NativeUiRenderer.visible(draw)) continue;
+                this.heldPanel = camera.panel;
+                this.heldButton = button;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    void drag(final int button, final double dx, final double dy, final List<NativeUiPresentation.Draw> draws) {
+        if (this.heldPanel == null || this.heldButton != button) return;
+        boolean active = false;
+        for (final var draw : draws) {
+            final Camera camera = this.cameras.get(draw.box().node());
+            if (camera == null || camera.panel != this.heldPanel || !draw.enabled() || !NativeUiRenderer.visible(draw)) continue;
+            // Bedrock source 3 normalizes by the full control, including any part clipped by a scroll view.
+            final var bounds = draw.box().bounds();
+            camera.yaw += 360F * (float) dx / bounds.width();
+            camera.pitch = Math.clamp(camera.pitch + 360F * (float) dy / bounds.height(), -90F, 90F);
+            active = true;
+        }
+        if (!active) this.heldPanel = null;
+    }
+
+    void release(final int button) {
+        if (this.heldButton == button) this.heldPanel = null;
+    }
+
+    Quaternionf rotation(final NativeUiScene.Node node) {
+        final var camera = this.cameras.get(node);
+        // PIP reverses Z. Flip Y and Z together before applying Bedrock's pitch and yaw.
+        return new Quaternionf().rotationX((float) Math.PI)
+                .rotateX((float) Math.toRadians(camera == null ? INITIAL_PITCH : camera.pitch))
+                .rotateY((float) Math.toRadians(camera == null ? INITIAL_YAW : camera.yaw));
+    }
 
     void beginFrame() {
         this.used = 0;
@@ -187,9 +282,6 @@ public final class NativeStructurePreview {
         final var frame = extract(client, region, this.pictures[this.used++], alpha, delta);
         if (frame.blocks.isEmpty() && frame.actors.isEmpty()) return;
         final float scale = 0.95F * side / (float) region.bounds.getMaxPosition().distanceTo(region.bounds.getMinPosition());
-        // PIP reverses Z. Flip Y and Z together before applying Bedrock's pitch and yaw.
-        final var rotation = new Quaternionf().rotationX((float) Math.PI)
-                .rotateX((float) Math.toRadians(10)).rotateY((float) Math.toRadians(95));
-        graphics.entity(frame, scale, new Vector3f(), rotation, null, left, top, left + width, top + height);
+        graphics.entity(frame, scale, new Vector3f(), this.rotation(box.node()), null, left, top, left + width, top + height);
     }
 }

@@ -626,7 +626,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
 
     private boolean authoredController() {
         return this.presentation instanceof NativeCookingPresentation || this.presentation instanceof NativePlayerPresentation
-                || this.presentation instanceof NativeContainerPresentation container && (container.localControls() || this.helping());
+                || this.presentation instanceof NativeContainerPresentation container && (container.localControls() || this.structures.interactive() || this.helping());
     }
 
     private boolean current() {
@@ -796,6 +796,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         final boolean enteringHelp = help && !this.helpView;
         if (help) NativeInventoryHelpText.resolve(resolved, this::nativeHelpKey);
         this.scene = frame.prepared() != null ? frame.prepared().scene : NativeUiScene.parse(resolved, RENDERERS).root();
+        this.structures.prepare(this.scene);
         final Map<Source, Integer> sourceSlots = new HashMap<>();
         this.tooltipSlots(this.scene, sourceSlots);
         this.tooltipSlots = Map.copyOf(sourceSlots);
@@ -1882,6 +1883,11 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             this.nativeButtons.add(event.button());
             return true;
         }
+        if (componentEvent != null && this.componentEnabled() && this.structures.press(event.button(), componentEvent, this.draws)) {
+            this.bookkeepingEvents(componentEvent);
+            this.nativeButtons.add(event.button());
+            return true;
+        }
         if (componentEvent != null && (this.componentEvents(componentEvent) || this.bundleEvents(componentEvent))) {
             this.nativeButtons.add(event.button());
             return true;
@@ -2078,7 +2084,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     private boolean componentEnabled() {
         return (this.helping() || this.presentation instanceof NativeCookingPresentation cooking && cooking.idle() && !this.cookingHold.busy()
                 || this.presentation instanceof NativePlayerPresentation player && (player.helping() || player.idle())
-                || this.presentation instanceof NativeContainerPresentation container && container.localControls())
+                || this.presentation instanceof NativeContainerPresentation container && (container.localControls() || this.structures.interactive()))
             && !this.waitingForPreference() && this.capturedButtons.isEmpty();
     }
 
@@ -2446,7 +2452,11 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             if (this.dragInput.button == event.button()) this.visitDragSlot(event.x(), event.y());
             return true;
         }
-        if (this.capturedButtons.contains(event.button()) || this.nativeButtons.contains(event.button())) return true;
+        if (this.nativeButtons.contains(event.button())) {
+            if (this.current()) this.structures.drag(event.button(), dx, dy, this.draws);
+            return true;
+        }
+        if (this.capturedButtons.contains(event.button())) return true;
         if (!this.current()) return false;
         if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && this.scroll.drag(this.root, event.x(), event.y())) {
             this.scrollAnimation(false);
@@ -2461,6 +2471,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         this.pointerX = event.x();
         this.pointerY = event.y();
         if (this.closing()) return true;
+        this.structures.release(event.button());
         boolean gestureReleaseDelivered = !this.authoredController();
         final boolean touch = this.inputMode() == 2;
         // Keep contact through the final slot release, then retire its pointer hover.
