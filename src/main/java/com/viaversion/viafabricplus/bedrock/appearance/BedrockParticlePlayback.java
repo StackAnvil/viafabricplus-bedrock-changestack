@@ -29,6 +29,7 @@ import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.injection.mixin.features.particle.MixinBedrockParticleRenderType;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.client.renderer.culling.Frustum;
@@ -132,6 +133,11 @@ public final class BedrockParticlePlayback {
         try {
             final var sampledAttachment = attachment == null ? null : attachment.get();
             if (!valid(transform.origin()) || attachment != null && sampledAttachment == null) return false;
+            if ("atlas.terrain".equals(loaded.effect.texture) && "minecraft:block_destruct".equals(key.event)) {
+                final var surface = BedrockParticleSurface.support(minecraft.level, transform.origin());
+                if (surface == BedrockParticleSurface.EMPTY) return false;
+                surface.bind(environment);
+            }
             final Playing playing;
             if (manual == null) playing = created = create(key, loaded, environment, initialization, transform, attachment, depth, parent);
             else {
@@ -218,6 +224,17 @@ public final class BedrockParticlePlayback {
             final var effect = BedrockParticleEffect.read(document);
             for (final String diagnostic : effect.diagnostics())
                 ViaFabricPlusBedrock.impl().logger().warn("Bedrock particle {}: {}", key.event, diagnostic);
+            if (effect.renderable() && "atlas.terrain".equals(effect.texture)) {
+                Minecraft.getInstance().execute(() -> {
+                    try {
+                        if (generation != GENERATION.get()) throw new IOException("Particle resource load was cancelled");
+                        result.complete(rendered(effect, TextureAtlas.LOCATION_BLOCKS, 0));
+                    } catch (IOException | RuntimeException error) {
+                        result.completeExceptionally(error);
+                    }
+                });
+                return;
+            }
             final var decoded = BedrockParticleTexture.read(effect, key.resources);
             if (decoded.isEmpty()) {
                 Minecraft.getInstance().execute(() -> {
@@ -244,13 +261,7 @@ public final class BedrockParticlePlayback {
                 final Identifier texture = Identifier.fromNamespaceAndPath("viafabricplus-bedrock", "particles/" + textureSequence++);
                 try {
                     register(texture, image);
-                    final var oit = BedrockParticleRenderTypes.oit(effect.material);
-                    final var setup = RenderSetup.builder(stage -> stage == null || oit.isEmpty()
-                        ? BedrockParticleRenderTypes.pipeline(effect.material) : oit.get().get(stage))
-                            .withTexture("Sampler0", texture).useLightmap();
-                    if (oit.isPresent()) setup.sortOnUpload();
-                    final var type = MixinBedrockParticleRenderType.viaFabricPlusBedrock$create("bedrock_particle", setup.createRenderSetup());
-                    result.complete(new Loaded(effect, Optional.of(new Rendering(texture, type, reserved))));
+                    result.complete(rendered(effect, texture, reserved));
                 } catch (RuntimeException invalid) {
                     Minecraft.getInstance().getTextureManager().release(texture);
                     IMAGE_BYTES.addAndGet(-reserved);
@@ -264,6 +275,16 @@ public final class BedrockParticlePlayback {
         }
     }
 
+    private static Loaded rendered(final BedrockParticleEffect effect, final Identifier texture, final long bytes) {
+        final var oit = BedrockParticleRenderTypes.oit(effect.material);
+        final var setup = RenderSetup.builder(stage -> stage == null || oit.isEmpty()
+            ? BedrockParticleRenderTypes.pipeline(effect.material) : oit.get().get(stage))
+                .withTexture("Sampler0", texture).useLightmap();
+        if (oit.isPresent()) setup.sortOnUpload();
+        final var type = MixinBedrockParticleRenderType.viaFabricPlusBedrock$create("bedrock_particle", setup.createRenderSetup());
+        return new Loaded(effect, Optional.of(new Rendering(texture, type, bytes)));
+    }
+
     /** Releases textures and invalidates resource work before account or world state changes. */
     public static void stop() {
         BedrockServerResources.clear();
@@ -274,7 +295,7 @@ public final class BedrockParticlePlayback {
                 if (future.isCompletedExceptionally() || future.isCancelled()) continue;
                 final var loaded = future.getNow(null);
                 if (loaded != null) loaded.rendering.ifPresent(rendering -> {
-                    minecraft.getTextureManager().release(rendering.texture);
+                    if (rendering.bytes != 0) minecraft.getTextureManager().release(rendering.texture);
                     IMAGE_BYTES.addAndGet(-rendering.bytes);
                 });
             }

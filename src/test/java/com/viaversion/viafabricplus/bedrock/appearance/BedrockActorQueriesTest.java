@@ -22,6 +22,7 @@
 package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.google.gson.JsonParser;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -521,6 +522,21 @@ final class BedrockActorQueriesTest {
         assertEquals(1F, BedrockActorQueries.actorState(warden, active).get("heartbeat_phase"));
         assertEquals(0F, BedrockActorQueries.actorState(warden, active).get("heartbeat_phase"));
         assertEquals(0F, BedrockActorQueries.actorState(warden, idle).get("heartbeat_phase"));
+    }
+
+    @Test
+    void terrainParticlesUseTheSelectedSpriteBoundsAndOpaqueBlockTint() throws Exception {
+        final var sprite = mock(TextureAtlasSprite.class);
+        when(sprite.getU0()).thenReturn(.25F);
+        when(sprite.getV0()).thenReturn(.5F);
+        when(sprite.getU1()).thenReturn(.375F);
+        when(sprite.getV1()).thenReturn(.5625F);
+        final var surface = BedrockParticleSurface.from(sprite, 0x00FF00);
+        final var environment = new BedrockMolang();
+        surface.bind(environment);
+        final var expression = BedrockMolang.Program.parse(JsonParser.parseString(
+                "\"v.emitter_texture_coordinate.u + v.emitter_texture_size.v + v.color.g + v.color.a\""), 0);
+        assertEquals(2.3125F, environment.evaluate(expression, 0));
     }
 
     @Test
