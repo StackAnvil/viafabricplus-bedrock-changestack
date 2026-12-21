@@ -144,6 +144,42 @@ final class NativeStructurePreviewTest {
     }
 
     @Test
+    void playerOnlyStageShowsThePlayerWithoutBlocksOrOtherActors() {
+        final var region = NativeStructurePreview.Region.read(JsonParser.parseString("""
+                {"#bottom_left_block":[0,0,0],"#top_right_block":[4,4,4],
+                 "#include_players":true,"#include_entities":false,"#remove_blocks":true}
+                """));
+        final var client = mock(Minecraft.class);
+        client.level = mock(ClientLevel.class);
+        final var dispatcher = mock(EntityRenderDispatcher.class);
+        when(client.getEntityRenderDispatcher()).thenReturn(dispatcher);
+        final var player = mock(Player.class);
+        final var mob = mock(Entity.class);
+        when(client.level.getEntities((Entity) null, region.bounds())).thenReturn(List.of(mob, player));
+        final var playerState = new EntityRenderState();
+        when(dispatcher.extractEntity(player, .5F)).thenReturn(playerState);
+        final var mobState = new EntityRenderState();
+        when(dispatcher.extractEntity(mob, .5F)).thenReturn(mobState);
+
+        final var previews = new NativeStructurePreview();
+        final var camera = new CameraRenderState();
+        final var pose = new PoseStack();
+        final var collector = mock(SubmitNodeCollector.class);
+        previews.extract(client, region, new Object(), 1, .5F).submit(dispatcher, camera, pose, collector);
+        verify(dispatcher).submit(playerState, camera, -2, -2, -2, pose, collector);
+        verify(dispatcher, never()).extractEntity(mob, .5F);
+        verify(client.level, never()).getBlockState(any(BlockPos.class));
+
+        clearInvocations(dispatcher);
+        final var both = new NativeStructurePreview.Region(region.bounds(), region.volume(), false, true, true);
+        previews.extract(client, both, new Object(), 1, .5F).submit(dispatcher, camera, pose, collector);
+        final var order = inOrder(dispatcher);
+        order.verify(dispatcher).submit(playerState, camera, -2, -2, -2, pose, collector);
+        order.verify(dispatcher).submit(mobState, camera, -2, -2, -2, pose, collector);
+        order.verifyNoMoreInteractions();
+    }
+
+    @Test
     void wideShopStageCentersActorsInTheAuthoredRegionAndExcludesPlayers() {
         final var client = mock(Minecraft.class);
         client.level = mock(ClientLevel.class);

@@ -336,20 +336,28 @@ public final class NativeStructurePreview {
                 }
             }
         }
-        if (region.entities && this.actors < FRAME_ACTORS) {
-            for (final var entity : level.getEntities((Entity) null, bounds)) {
-                if ((entity instanceof Player && !region.players) || entity.isInvisible() || entity.isRemoved()) continue;
-                final var actor = client.getEntityRenderDispatcher().extractEntity(entity, delta);
-                actor.nameTag = null;
-                actor.scoreText = null;
-                actor.leashStates = null;
-                actor.shadowPieces.clear();
-                actor.lightCoords = LightCoordsUtil.FULL_BRIGHT;
-                frame.actors.add(actor);
-                if (++this.actors == FRAME_ACTORS) break;
-            }
+        if ((region.players || region.entities) && this.actors < FRAME_ACTORS) {
+            final var entities = level.getEntities((Entity) null, bounds);
+            // Bedrock runs the player pass first, independently of the other actors.
+            if (region.players) this.extractActors(client, frame, entities, true, delta);
+            if (region.entities) this.extractActors(client, frame, entities, false, delta);
         }
         return frame;
+    }
+
+    private void extractActors(final Minecraft client, final Frame frame, final List<Entity> entities, final boolean players, final float delta) {
+        for (final var entity : entities) {
+            if (this.actors >= FRAME_ACTORS) break;
+            if ((entity instanceof Player) != players || entity.isInvisible() || entity.isRemoved()) continue;
+            final var actor = client.getEntityRenderDispatcher().extractEntity(entity, delta);
+            actor.nameTag = null;
+            actor.scoreText = null;
+            actor.leashStates = null;
+            actor.shadowPieces.clear();
+            actor.lightCoords = LightCoordsUtil.FULL_BRIGHT;
+            frame.actors.add(actor);
+            this.actors++;
+        }
     }
 
     void draw(final Minecraft client, final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box,
