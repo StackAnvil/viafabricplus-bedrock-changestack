@@ -58,6 +58,7 @@ import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.io.IOException;
 import net.minecraft.network.Connection;
+import net.minecraft.network.DisconnectionDetails;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.server.network.EventLoopGroupHolder;
@@ -66,6 +67,7 @@ import net.raphimc.viabedrock.protocol.storage.AuthData;
 import net.raphimc.minecraftauth.bedrock.BedrockAuthManager;
 import net.raphimc.minecraftauth.bedrock.model.MinecraftMultiplayerToken;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -84,6 +86,17 @@ public abstract class MixinConnection extends SimpleChannelInboundHandler<Packet
     @Inject(method = "channelInactive", at = @At("HEAD"))
     private void leaveFriendWorld(final ChannelHandlerContext context, final CallbackInfo ci) {
         BedrockFriendsService.leaveIfCurrent(context.channel().remoteAddress());
+    }
+
+    @Shadow
+    private DisconnectionDetails disconnectionDetails;
+
+    @Inject(method = "disconnect(Lnet/minecraft/network/DisconnectionDetails;)V", at = @At(value = "INVOKE", target = "Lio/netty/channel/Channel;close()Lio/netty/channel/ChannelFuture;", remap = false))
+    private void publishBedrockDisconnectReason(final DisconnectionDetails details, final CallbackInfo ci) {
+        // The render thread can observe a closed channel before disconnect finishes waiting for close().
+        if (BedrockProtocolVersion.BEDROCK_LATEST.equals(((IConnection) this).viaFabricPlus$getTargetVersion())) {
+            this.disconnectionDetails = details;
+        }
     }
 
     @Override
