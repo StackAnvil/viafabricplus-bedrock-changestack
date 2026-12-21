@@ -86,7 +86,7 @@ public record NativeUiScene(Node root) {
         private void check(final int depth, final String type, final JsonObject properties, final Set<String> renderers) {
             final boolean custom = type.equals("custom");
             final String renderer = custom ? string(properties, "renderer", "") : "";
-            if (TYPES.contains(type) && (!custom || renderers.contains(renderer))) return;
+            if (TYPES.contains(type) && (!custom || NativeUiRenderer.shared(renderer) || renderers.contains(renderer))) return;
             final StringBuilder path = new StringBuilder("root");
             for (int i = 0; i < depth; i++) path.append("/children[").append(this.indices[i]).append(']');
             throw new IllegalArgumentException("Unsupported native UI control " + identifier(type)

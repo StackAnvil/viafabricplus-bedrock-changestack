@@ -28,7 +28,9 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.Map;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentSerialization;
@@ -40,6 +42,15 @@ import net.minecraft.util.FormattedCharSequence;
 public final class NativeUiRenderer implements NativeUiLayout.Metrics {
     /** Bedrock's two-color fill, used by vanilla screen backgrounds and The Hive's form panels. */
     public static final String GRADIENT_RENDERER = "gradient_renderer";
+    static final String ARMOR_RENDERER = "armor_renderer";
+    private static final Identifier ARMOR_FULL = Identifier.withDefaultNamespace("hud/armor_full");
+    private static final Identifier ARMOR_HALF = Identifier.withDefaultNamespace("hud/armor_half");
+    private static final Identifier ARMOR_EMPTY = Identifier.withDefaultNamespace("hud/armor_empty");
+
+    static boolean shared(final String renderer) {
+        return renderer.equals(ARMOR_RENDERER) || renderer.equals(GRADIENT_RENDERER);
+    }
+
     private final NativeUiActorPortraits portraits = new NativeUiActorPortraits();
     private final Font font;
     private final NativeUiImages images;
@@ -102,8 +113,46 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
         if (node.type().equals("image") && !node.string("texture", "").isEmpty())
             this.images.draw(graphics, draw.box(), imageColor(node, draw.alpha(), animations), animations);
         else if (node.type().equals("label")) this.label(graphics, draw.box(), draw.alpha());
-        else if (node.type().equals("custom") && node.string("renderer", "").equals(GRADIENT_RENDERER))
-            gradient(graphics, draw.box(), draw.alpha());
+        else if (node.type().equals("custom")) {
+            switch (node.string("renderer", "")) {
+                case GRADIENT_RENDERER -> gradient(graphics, draw.box(), draw.alpha());
+                case ARMOR_RENDERER -> armor(graphics, draw.box(), draw.alpha());
+            }
+        }
+    }
+
+    private static void armor(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box, final float alpha) {
+        final var player = Minecraft.getInstance().player;
+        if (player == null) return;
+        final var row = ArmorRow.layout(box.node(), player.getMaxHealth(), player.getAbsorptionAmount(), player.getArmorValue());
+        final int color = NativeUiColor.WHITE.argb(alpha);
+        // The one-unit control is an anchor. Adjacent nine-unit sprites share an edge.
+        graphics.pose().pushMatrix();
+        try {
+            graphics.pose().translate(box.bounds().x(), box.bounds().y() + row.offsetY());
+            for (int i = 0; i < row.slots(); i++) {
+                final Identifier sprite = i < row.full() ? ARMOR_FULL : i == row.full() && row.half() ? ARMOR_HALF : ARMOR_EMPTY;
+                graphics.blitSprite(GuiPipeline.TEXTURED, sprite, i * 8, 0, 9, 9, color);
+            }
+        } finally {
+            graphics.pose().popMatrix();
+        }
+    }
+
+    record ArmorRow(int slots, int full, boolean half, int offsetY) {
+        static ArmorRow layout(final NativeUiScene.Node node, final float maxHealth, final float absorption, final int armor) {
+            final var bag = node.get("property_bag");
+            final boolean useHearts = bag == null || !bag.isJsonObject()
+                || NativeUiScene.flag(bag.getAsJsonObject(), "#use_heart_offset", true);
+            final int hearts = (points(maxHealth) + (useHearts ? points(absorption) : 0)) / 2;
+            final int slots = Math.min(10, hearts);
+            final int filled = Math.clamp(armor, 0, slots * 2);
+            return new ArmorRow(slots, filled / 2, (filled & 1) != 0, -10 * ((hearts + 9) / 10));
+        }
+
+        private static int points(final float value) {
+            return Math.clamp((int) Math.ceil(value), 0, 80);
+        }
     }
 
     /**
