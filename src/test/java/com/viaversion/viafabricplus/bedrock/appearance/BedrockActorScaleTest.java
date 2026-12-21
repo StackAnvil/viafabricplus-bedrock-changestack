@@ -29,6 +29,15 @@ import org.junit.jupiter.api.Test;
 
 final class BedrockActorScaleTest {
     @Test
+    void lowercaseAxesUseTheScalarPreAnimationResult() throws Exception {
+        final var playback = graph("""
+                {"scripts":{"pre_animation":"v.size=3;","scalex":"v.size","scaley":2,"scalez":0.5}}
+                """).playback();
+        playback.sample(0, new BedrockActorAnimation.Frame(Map.of(), Map.of()));
+        assertEquals(vector(3, 2, 0.5F), playback.scale());
+    }
+
+    @Test
     void uniformScaleOverridesAxesEvenWhenZeroAndDoesNotEvaluateTheirSideEffects() throws Exception {
         final var graph = graph("""
                 {"scripts":{"initialize":["v.count=0;"],"pre_animation":["v.count=v.count+1;"],

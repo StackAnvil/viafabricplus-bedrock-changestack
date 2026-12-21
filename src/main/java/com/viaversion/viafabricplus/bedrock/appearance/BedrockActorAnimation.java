@@ -51,6 +51,8 @@ import java.util.regex.Pattern;
 import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.api.model.NativeAnimationControllers;
+import org.cube.converter.data.bedrock.BedrockEntityOptions;
+import org.cube.converter.data.bedrock.BedrockEntityData.Scripts;
 import org.redlance.mocha.runtime.value.MutableObjectBinding;
 import org.redlance.mocha.runtime.value.Value;
 
@@ -258,30 +260,10 @@ public final class BedrockActorAnimation {
         final RenderControllers render = resources == null ? RenderControllers.EMPTY : resources.renderControllers();
         this.visibility = BedrockActorVisibility.read(entity, render.definitions());
         this.controllerColors = render.colors();
-        final Map<String, String> soundAliases = new LinkedHashMap<>();
-        final JsonObject sounds = entity.getAsJsonObject("sound_effects");
-        if (sounds != null) {
-            if (sounds.size() > 4096) throw new IOException("Too many actor sound aliases");
-            for (final var entry : sounds.entrySet()) {
-                final String name = entry.getValue().getAsString();
-                if (entry.getKey().length() > 512 || name.length() > 512)
-                    throw new IOException("Invalid actor sound alias");
-                soundAliases.put(entry.getKey(), name);
-            }
-        }
-        this.soundAliases = Map.copyOf(soundAliases);
-        final Map<String, String> particleAliases = new LinkedHashMap<>();
-        final JsonObject particles = entity.getAsJsonObject("particle_effects");
-        if (particles != null) {
-            if (particles.size() > 4096) throw new IOException("Too many actor particle aliases");
-            for (final var entry : particles.entrySet()) {
-                final String name = entry.getValue().getAsString();
-                if (entry.getKey().length() > 512 || name.length() > 512)
-                    throw new IOException("Invalid actor particle alias");
-                particleAliases.put(entry.getKey(), name);
-            }
-        }
-        this.particleAliases = Map.copyOf(particleAliases);
+        final var description = GsonTrees.toViaVersion(entity).getAsJsonObject();
+        final var options = BedrockEntityOptions.parse(description);
+        this.soundAliases = checkedAliases(options.soundEffects(), "sound");
+        this.particleAliases = checkedAliases(options.particleEffects(), "particle");
         final Map<String, String> aliases = new LinkedHashMap<>();
         final JsonObject declaredAnimations = entity.getAsJsonObject("animations");
         if (declaredAnimations != null) {
@@ -299,9 +281,13 @@ public final class BedrockActorAnimation {
         aliases.putAll(overrides);
         this.aliases = Map.copyOf(aliases);
         final JsonObject scripts = entity.getAsJsonObject("scripts");
-        this.scale = BedrockActorScale.read(scripts);
+        final var authored = description.getAsJsonObject("scripts");
+        // A scalar initializer is also valid in the runtime. Compile it from the original tree.
+        if (authored != null) authored.remove("initialize");
+        final Scripts parsed = authored == null ? Scripts.emptyScript() : Scripts.parse(authored);
+        this.scale = BedrockActorScale.read(parsed.scale(), authored != null && authored.has("scale"));
         this.initialize = programs(scripts == null ? null : scripts.get("initialize"));
-        this.preAnimation = programs(scripts == null ? null : scripts.get("pre_animation"));
+        this.preAnimation = scriptLines(parsed.pre_animation());
         legacy.addAll(references(scripts == null ? null : scripts.get("animate")));
         if (legacy.size() > 256) throw new IOException("Too many actor animation roots");
         this.roots = List.copyOf(legacy);
@@ -1236,6 +1222,20 @@ public final class BedrockActorAnimation {
         if (!Float.isFinite(duration) || duration < 0 || duration > 600)
             throw new IOException("Invalid actor transition duration");
         return duration == 0 ? List.of() : List.of(new Point(0, 1), new Point(duration, 0));
+    }
+
+    private static Map<String, String> checkedAliases(final Map<String, String> aliases, final String kind)
+            throws IOException {
+        if (aliases.size() > 4096) throw new IOException("Too many actor " + kind + " aliases");
+        for (final var entry : aliases.entrySet()) {
+            if (entry.getKey().length() > 512 || entry.getValue().length() > 512)
+                throw new IOException("Invalid actor " + kind + " alias");
+        }
+        return aliases;
+    }
+
+    private static List<BedrockMolang.Program> scriptLines(final List<String> lines) throws IOException {
+        return lines.isEmpty() ? List.of() : List.of(BedrockMolang.Program.script(lines));
     }
 
     private static List<Reference> references(final JsonElement definitions) throws IOException {

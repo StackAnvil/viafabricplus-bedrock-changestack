@@ -34,6 +34,18 @@ import org.junit.jupiter.api.Test;
 
 final class BedrockHumanoidVisibilityTest {
     @Test
+    void hiddenActorBoneKeepsItsVisibleChildWithoutDrawingItsOwnCubes() {
+        final var geometry = BedrockGeometryModel.fromJson("""
+                {"geometry.test":{"bones":[
+                  {"name":"body","neverRender":true,"cubes":[{"size":[1,1,1],"uv":[0,0]}]},
+                  {"name":"hat","parent":"body","cubes":[{"size":[1,1,1],"uv":[0,0]}]}]}}
+                """).getFirst();
+        final var body = BedrockGeometry.actorModel(geometry).model().root().getChild("body");
+        assertFalse(body.hasChild("cube_0"));
+        assertTrue(body.getChild("hat").hasChild("cube_0"));
+    }
+
+    @Test
     void showsNormalizedSkinArmsWithoutChangingCustomActorNames() {
         final var visibility = new BedrockActorAnimation.Visibility(true, List.of(List.of(
                 rule("*", false), rule("rightArm", true), rule("rightSleeve", true))));

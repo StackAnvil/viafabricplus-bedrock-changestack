@@ -21,18 +21,21 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
-import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import java.io.IOException;
+import org.cube.converter.data.bedrock.BedrockEntityData.Scripts.Scale;
 
 /** Authored actor scale, evaluated in the actor's current animation scope. */
 record BedrockActorScale(BedrockMolang.Program uniform, BedrockMolang.Program x,
                          BedrockMolang.Program y, BedrockMolang.Program z) {
-    static BedrockActorScale read(final JsonObject scripts) throws IOException {
+    static BedrockActorScale read(final Scale scale, final boolean uniform) throws IOException {
         return new BedrockActorScale(
-                scripts == null || !scripts.has("scale") ? null : BedrockMolang.Program.parse(scripts.get("scale"), 1),
-                BedrockMolang.Program.parse(scripts == null ? null : scripts.get("scaleX"), 1),
-                BedrockMolang.Program.parse(scripts == null ? null : scripts.get("scaleY"), 1),
-                BedrockMolang.Program.parse(scripts == null ? null : scripts.get("scaleZ"), 1));
+                uniform ? expression(scale.scale()) : null,
+                expression(scale.scaleX()), expression(scale.scaleY()), expression(scale.scaleZ()));
+    }
+
+    private static BedrockMolang.Program expression(final String value) throws IOException {
+        return BedrockMolang.Program.parse("1".equals(value) ? null : new JsonPrimitive(value), 1);
     }
 
     BedrockBoneAnimation.Vector sample(final BedrockMolang molang) {

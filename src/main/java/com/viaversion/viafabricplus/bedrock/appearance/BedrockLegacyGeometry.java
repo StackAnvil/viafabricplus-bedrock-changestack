@@ -199,7 +199,7 @@ final class BedrockLegacyGeometry {
     private static void normalizeLegacyBones(final JsonArray bones) {
         for (final var element : bones) {
             final JsonObject bone = element.getAsJsonObject();
-            if (bone.has("neverRender") && bone.get("neverRender").getAsBoolean()) {
+            if (bone.get("neverRender") instanceof JsonPrimitive flag && flag.getAsBoolean()) {
                 bone.add("cubes", new JsonArray());
                 bone.remove("poly_mesh");
             }

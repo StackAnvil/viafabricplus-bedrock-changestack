@@ -149,6 +149,7 @@ public final class BedrockGeometry {
     public static Map<String, Set<String>> partitionMaterials(final BedrockGeometryModel geometry,
             final Map<String, JsonObject> meshes, final Map<String, String> materials) {
         return BedrockActorMaterials.partition(geometry.getParents().stream()
+                .filter(parent -> !parent.getGeometry().neverRender())
                 .filter(parent -> !parent.getCubes().isEmpty() || meshes.containsKey(parent.getName()))
                 .map(parent -> parent.getName()).toList(), materials);
     }
@@ -169,12 +170,13 @@ public final class BedrockGeometry {
             final Map<String, ModelPart> children = new HashMap<>();
             final ModelPart part = new ModelPart(List.of(), children);
             part.setRotation(parent.getRotation().getX() * DEGREES_TO_RADIANS, parent.getRotation().getY() * DEGREES_TO_RADIANS, parent.getRotation().getZ() * DEGREES_TO_RADIANS);
+            final boolean drawable = !parent.getGeometry().neverRender() && selectedBones.test(parent.getName());
             int cubeNumber = 0;
-            for (Cube cube : selectedBones.test(parent.getName()) ? parent.getCubes().values() : List.<Cube>of()) {
+            for (Cube cube : drawable ? parent.getCubes().values() : List.<Cube>of()) {
                 children.put("cube_" + cubeNumber++, cubePart(cube, parent, textureWidth, textureHeight));
             }
             final JsonObject mesh = meshes.get(parent.getName());
-            if (mesh != null && selectedBones.test(parent.getName())) {
+            if (mesh != null && drawable) {
                 children.put("mesh", meshPart(mesh, parent, textureWidth, textureHeight));
             }
             bones.put(parent.getName(), new Bone(parent, part, children));
