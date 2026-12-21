@@ -22,6 +22,8 @@
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import com.mojang.serialization.JsonOps;
+import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.IdentityHashMap;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -37,18 +39,24 @@ import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.network.chat.FontDescription;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 
 /** Shared accepted-pack text, image and intrinsic metrics, independent of screen authority. */
 public final class NativeUiRenderer implements NativeUiLayout.Metrics {
     /** Bedrock's two-color fill, used by vanilla screen backgrounds and The Hive's form panels. */
     public static final String GRADIENT_RENDERER = "gradient_renderer";
+    private static final String BUBBLES_RENDERER = "bubbles_renderer";
+    private static final Identifier AIR_FULL = Identifier.withDefaultNamespace("hud/air");
+    private static final Identifier AIR_POP = Identifier.withDefaultNamespace("hud/air_bursting");
+    private static final Identifier AIR_EMPTY = Identifier.withDefaultNamespace("hud/air_empty");
     static final String ARMOR_RENDERER = "armor_renderer";
     private static final Identifier ARMOR_FULL = Identifier.withDefaultNamespace("hud/armor_full");
     private static final Identifier ARMOR_HALF = Identifier.withDefaultNamespace("hud/armor_half");
     private static final Identifier ARMOR_EMPTY = Identifier.withDefaultNamespace("hud/armor_empty");
 
     static boolean shared(final String renderer) {
-        return renderer.equals(ARMOR_RENDERER) || renderer.equals(GRADIENT_RENDERER);
+        return renderer.equals(BUBBLES_RENDERER) || renderer.equals(ARMOR_RENDERER) || renderer.equals(GRADIENT_RENDERER);
     }
 
     private final NativeUiActorPortraits portraits = new NativeUiActorPortraits();
@@ -116,8 +124,45 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
         else if (node.type().equals("custom")) {
             switch (node.string("renderer", "")) {
                 case GRADIENT_RENDERER -> gradient(graphics, draw.box(), draw.alpha());
+                case BUBBLES_RENDERER -> bubbles(graphics, draw.box(), draw.alpha());
                 case ARMOR_RENDERER -> armor(graphics, draw.box(), draw.alpha());
             }
+        }
+    }
+
+    private static void bubbles(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box, final float alpha) {
+        final var client = Minecraft.getInstance();
+        if (client.player == null || client.gameMode == null || !client.gameMode.getPlayerMode().isSurvival()) return;
+        final var actor = BedrockActorState.state(client.player.getUUID());
+        if (actor == null || actor.numericMetadata() == null) return;
+        final var metadata = actor.numericMetadata();
+        if (!(metadata.get(ActorDataIds.AIR_SUPPLY_MAX) instanceof Short capacity)) return;
+        final short air = metadata.get(ActorDataIds.AIR_SUPPLY) instanceof Short value ? value : 0;
+        final var row = BubbleRow.layout(air, capacity, actor.flags().contains(ActorFlags.BREATHING));
+        if (row == null) return;
+        final int color = NativeUiColor.WHITE.argb(alpha);
+        graphics.pose().pushMatrix();
+        try {
+            graphics.pose().translate(box.bounds().x(), box.bounds().y());
+            for (int i = 0; i < 10; i++) {
+                final Identifier sprite = i < row.full() ? AIR_FULL : i == row.full() && row.pop() ? AIR_POP : AIR_EMPTY;
+                final int y = row.full() == 0 && !row.pop() ? ThreadLocalRandom.current().nextInt(2) - 1 : 0;
+                graphics.blitSprite(GuiPipeline.TEXTURED, sprite, -8 * (i + 1), y, 9, 9, color);
+            }
+        } finally {
+            graphics.pose().popMatrix();
+        }
+    }
+
+    record BubbleRow(int full, boolean pop) {
+        static BubbleRow layout(final int air, final int capacity, final boolean breathing) {
+            if (capacity <= 0 || breathing && air >= capacity) return null;
+            if (air <= 0) return new BubbleRow(0, false);
+            if (air >= capacity) return new BubbleRow(10, false);
+            // Bedrock reserves the last two air ticks of each bubble for its pop sprite.
+            final int full = Math.max(0, (int) Math.ceil((air - 2) * 10F / capacity));
+            final boolean pop = !breathing && full < 10 && full != (int) Math.ceil(air * 10F / capacity);
+            return new BubbleRow(full, pop);
         }
     }
 
