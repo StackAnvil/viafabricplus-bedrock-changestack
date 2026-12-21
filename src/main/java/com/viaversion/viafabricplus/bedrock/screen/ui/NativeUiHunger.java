@@ -1,0 +1,75 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2021-2026 the original authors
+ *                         - Florian Reuth <git@florianreuth.de>
+ *                         - RK_01/RaphiMC
+ * Copyright (C) 2023-2026 ViaVersion and contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+package com.viaversion.viafabricplus.bedrock.screen.ui;
+
+import java.util.concurrent.ThreadLocalRandom;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.effect.MobEffects;
+
+/** One update counter per authored control, independent of other rows in the same scene. */
+final class NativeUiHunger {
+    private static final Sprites NORMAL = new Sprites("");
+    private static final Sprites HUNGER = new Sprites("_hunger");
+    private int updates;
+
+    void draw(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box, final float alpha) {
+        this.updates++;
+        final var client = Minecraft.getInstance();
+        if (client.player == null || client.gameMode == null || !client.gameMode.getPlayerMode().isSurvival()) return;
+        final var food = client.player.getFoodData();
+        final Row row = Row.layout(food.getFoodLevel(), food.getSaturationLevel(), this.updates);
+        final Sprites sprites = client.player.hasEffect(MobEffects.HUNGER) ? HUNGER : NORMAL;
+        final int color = NativeUiColor.WHITE.argb(alpha);
+        graphics.pose().pushMatrix();
+        try {
+            graphics.pose().translate(box.bounds().x(), box.bounds().y());
+            for (int i = 0; i < 10; i++) {
+                final int x = -8 * (i + 1);
+                final int y = row.shake() ? ThreadLocalRandom.current().nextInt(2) - 1 : 0;
+                graphics.blitSprite(GuiPipeline.TEXTURED, sprites.empty(), x, y, 9, 9, color);
+                if (i < row.full() || i == row.full() && row.half()) {
+                    graphics.blitSprite(GuiPipeline.TEXTURED, i < row.full() ? sprites.full() : sprites.half(), x, y, 9, 9, color);
+                }
+            }
+        } finally {
+            graphics.pose().popMatrix();
+        }
+    }
+
+    record Row(int full, boolean half, boolean shake) {
+        static Row layout(final int food, final float saturation, final int update) {
+            final int points = Math.clamp(food, 0, 20);
+            return new Row(points / 2, (points & 1) != 0, saturation <= 0 && update % (3 * points + 1) == 0);
+        }
+    }
+
+    private record Sprites(Identifier empty, Identifier full, Identifier half) {
+        private Sprites(final String suffix) {
+            this(Identifier.withDefaultNamespace("hud/food_empty" + suffix),
+                Identifier.withDefaultNamespace("hud/food_full" + suffix),
+                Identifier.withDefaultNamespace("hud/food_half" + suffix));
+        }
+    }
+}
