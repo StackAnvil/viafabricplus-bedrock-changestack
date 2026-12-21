@@ -81,27 +81,48 @@ public final class NativeStructurePreview {
     }
 
     static boolean tracks(final NativeUiScene.Node panel) {
-        return !panel.string("gesture_tracking_button", "").isEmpty()
-                && panel.children().stream().anyMatch(child -> bound(panel, child));
+        return !panel.name().isEmpty() && !panel.string("gesture_tracking_button", "").isEmpty()
+                && findTargets(panel, panel, null);
     }
 
-    private static boolean bound(final NativeUiScene.Node panel, final NativeUiScene.Node child) {
-        return RENDERER.equals(child.string("renderer", "")) && !panel.name().isEmpty()
-                && panel.name().equals(child.string("gesture_source", ""));
+    private static boolean findTargets(final NativeUiScene.Node panel, final NativeUiScene.Node parent,
+                                       final Map<NativeUiScene.Node, Camera> targets) {
+        boolean found = false;
+        for (final var child : parent.children()) {
+            if (RENDERER.equals(child.string("renderer", "")) && panel.name().equals(child.string("gesture_source", ""))) {
+                if (targets == null) return true;
+                targets.put(child, new Camera(panel));
+                found = true;
+            }
+            if (!panel.name().equals(child.name())) found |= findTargets(panel, child, targets);
+        }
+        return found;
     }
 
     void prepare(final NativeUiScene.Node root) {
+        this.prepare(root, Map.of());
+    }
+
+    void prepare(final NativeUiScene.Node root, final Map<NativeUiScene.Node, NativeUiScene.Node> replacements) {
+        final var previous = new IdentityHashMap<>(this.cameras);
+        final var held = this.heldPanel;
         this.heldPanel = null;
         this.cameras.clear();
         this.collect(root);
+        // Keep orientation only for the same control and gesture source, including the collection row.
+        previous.forEach((node, camera) -> {
+            final var current = this.cameras.get(replacements.get(node));
+            if (current == null || current.panel != replacements.get(camera.panel)
+                    || !current.panel.string("gesture_tracking_button", "").equals(camera.panel.string("gesture_tracking_button", ""))) return;
+            current.yaw = camera.yaw;
+            current.pitch = camera.pitch;
+            if (camera.panel == held) this.heldPanel = current.panel;
+        });
     }
 
     private void collect(final NativeUiScene.Node node) {
-        final boolean tracking = !node.string("gesture_tracking_button", "").isEmpty();
-        for (final var child : node.children()) {
-            if (tracking && bound(node, child)) this.cameras.put(child, new Camera(node));
-            this.collect(child);
-        }
+        if (!node.name().isEmpty() && !node.string("gesture_tracking_button", "").isEmpty()) findTargets(node, node, this.cameras);
+        for (final var child : node.children()) this.collect(child);
     }
 
     boolean interactive() {

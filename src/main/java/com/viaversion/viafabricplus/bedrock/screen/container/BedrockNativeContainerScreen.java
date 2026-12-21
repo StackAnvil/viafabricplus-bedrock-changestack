@@ -796,7 +796,6 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         final boolean enteringHelp = help && !this.helpView;
         if (help) NativeInventoryHelpText.resolve(resolved, this::nativeHelpKey);
         this.scene = frame.prepared() != null ? frame.prepared().scene : NativeUiScene.parse(resolved, RENDERERS).root();
-        this.structures.prepare(this.scene);
         final Map<Source, Integer> sourceSlots = new HashMap<>();
         this.tooltipSlots(this.scene, sourceSlots);
         this.tooltipSlots = Map.copyOf(sourceSlots);
@@ -818,6 +817,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         if (this.scene.flag("close_on_player_hurt", false) && this.scene.number("native_hurt_policy", 0) != 1)
             throw new IllegalArgumentException("Native player-hurt screen policy is unavailable");
         final var opening = frame.prepared();
+        if (this.lifecycle == null) this.structures.prepare(this.scene);
         if (opening != null && this.lifecycle == null && !help) {
             this.animationStarted = instant;
             this.lifecycle = opening.lifecycle;
@@ -839,7 +839,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             this.animationStarted = instant;
             this.lifecycle = new NativeUiAnimationLifecycle(this.scene);
             this.lifecycle.animations().event(this.scene, "screen.entrance_push", 0);
-        } else this.lifecycle.replaceRoot(this.scene, instant - this.animationStarted);
+        } else this.structures.prepare(this.scene, this.lifecycle.replaceRoot(this.scene, instant - this.animationStarted));
         this.layout(instant - this.animationStarted, -1, -1);
         if (enteringHelp) {
             this.draws.stream().map(draw -> draw.box().node())

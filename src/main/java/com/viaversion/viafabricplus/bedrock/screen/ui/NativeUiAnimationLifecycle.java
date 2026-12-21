@@ -93,7 +93,7 @@ public final class NativeUiAnimationLifecycle {
     public boolean exitComplete() { return this.exitComplete; }
 
     /** Binding refreshes retain control clocks; new controls start at the refresh time. */
-    public void replaceRoot(final NativeUiScene.Node root, final long elapsedNanos) {
+    public Map<NativeUiScene.Node, NativeUiScene.Node> replaceRoot(final NativeUiScene.Node root, final long elapsedNanos) {
         this.advance(elapsedNanos);
         final Map<List<Identity>, NativeUiScene.Node> previous = new HashMap<>(), current = new HashMap<>();
         index(this.root, List.of(), 0, previous);
@@ -127,6 +127,7 @@ public final class NativeUiAnimationLifecycle {
         this.root = root;
         this.paths.clear();
         collect(root, List.of());
+        return replacements;
     }
 
     private static void index(final NativeUiScene.Node node, final List<Identity> ancestors, final int occurrence,

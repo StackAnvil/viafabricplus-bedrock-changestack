@@ -23,6 +23,7 @@ package com.viaversion.viafabricplus.bedrock.screen.container;
 
 import com.google.gson.JsonParser;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiAnimationLifecycle;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPresentation;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
@@ -64,14 +65,15 @@ final class NativeStructurePreviewTest {
 
     @Test
     void dragRotatesOnlyTheBoundPreviewUsingItsUnclippedSizeAndStopsOnRelease() {
-        final var panel = NativeUiScene.parse("""
+        final String stage = """
                 {"format":1,"root":{"type":"input_panel","name":"stage","gesture_tracking_button":"button.turn_structure",
                  "always_handle_controller_direction":true,"button_mappings":[{"from_button_id":"button.menu_select",
                  "to_button_id":"button.turn_structure","mapping_type":"pressed","button_up_right_of_first_refusal":true}],
-                 "children":[{"type":"custom","renderer":"3d_structure_renderer","gesture_source":"stage"},
+                 "children":[{"type":"panel","children":[{"type":"custom","renderer":"3d_structure_renderer","gesture_source":"stage"}]},
                              {"type":"custom","renderer":"3d_structure_renderer"}]}}
-                """, Set.of(NativeStructurePreview.RENDERER)).root();
-        final var node = panel.children().getFirst();
+                """;
+        final var panel = NativeUiScene.parse(stage, Set.of(NativeStructurePreview.RENDERER)).root();
+        final var node = panel.children().getFirst().children().getFirst();
         final var bounds = new NativeUiLayout.Rect(0, 0, 200, 100);
         final var clip = new NativeUiLayout.Rect(0, 0, 100, 100);
         final var preview = new NativeUiLayout.Box(node, bounds, clip, null, null, 0, List.of());
@@ -91,9 +93,24 @@ final class NativeStructurePreviewTest {
                 .rotateX((float) Math.toRadians(90)).rotateY((float) Math.toRadians(185));
         assertEquals(expected, structures.rotation(node));
         assertEquals(initial, structures.rotation(panel.children().getLast()));
+        final var lifecycle = new NativeUiAnimationLifecycle(panel);
+        final var refreshed = NativeUiScene.parse(stage, Set.of(NativeStructurePreview.RENDERER)).root();
+        structures.prepare(refreshed, lifecycle.replaceRoot(refreshed, 1));
+        final var target = refreshed.children().getFirst().children().getFirst();
+        assertEquals(expected, structures.rotation(target));
+        final var box = new NativeUiLayout.Box(target, bounds, clip, null, null, 0, List.of());
+        final var updated = List.of(new NativeUiPresentation.Draw(box, 1, 1, true));
+        structures.drag(0, -50, 0, updated);
+        final var rotated = structures.rotation(target);
+        assertNotEquals(expected, rotated);
         structures.release(0);
-        structures.drag(0, -50, -40, draws);
-        assertEquals(expected, structures.rotation(node));
+        structures.drag(0, -50, -40, updated);
+        assertEquals(rotated, structures.rotation(target));
+
+        final var next = NativeUiScene.parse(stage, Set.of(NativeStructurePreview.RENDERER)).root();
+        next.set("collection_index", 1);
+        structures.prepare(next, lifecycle.replaceRoot(next, 2));
+        assertEquals(initial, structures.rotation(next.children().getFirst().children().getFirst()));
     }
 
     @Test
