@@ -22,7 +22,9 @@
 package com.viaversion.viafabricplus.bedrock.hud;
 
 import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockUiContext;
+import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiRidingBar;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -77,6 +79,27 @@ public final class BedrockLocatorBar {
         if (!active()) return javaWaypoints;
         return !SESSION.snapshot().waypoints().isEmpty()
                 && EXPERIENCE.showsLocator(Util.getNanos(), creative, level, progress);
+    }
+
+    public static boolean hasNativeMount() {
+        final var player = Minecraft.getInstance().player;
+        final var mount = player == null ? null : player.getVehicle();
+        return mount != null && BedrockActorState.state(mount.getUUID()) != null;
+    }
+
+    public static boolean riding(final GuiGraphicsExtractor graphics, final boolean locator) {
+        final var client = Minecraft.getInstance();
+        if (!hasNativeMount() || client.gameMode == null || client.player.isSpectator()) return false;
+        final var geometry = GEOMETRY.geometry(BedrockUiContext.currentProgram(), false, graphics.guiWidth(), graphics.guiHeight(),
+                locator, client.gameMode.getPlayerMode().isCreative());
+        boolean drawn = false;
+        for (final var control : geometry.riding()) {
+            drawn |= NativeUiRidingBar.draw(graphics, control.bounds(), control.alpha(), control.dash(), control.replaced(), texture -> {
+                final var image = IMAGES.image(texture.path());
+                return image == null ? null : image.id();
+            });
+        }
+        return drawn;
     }
 
     public static void background(final GuiGraphicsExtractor graphics) {

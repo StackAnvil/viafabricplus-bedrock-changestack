@@ -29,6 +29,7 @@ import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class LocatorBarGeometryTest {
     @Test
@@ -41,6 +42,8 @@ final class LocatorBarGeometryTest {
         pack.putString("ui/hud_screen.json", """
                 {"namespace":"hud","exp_progress_bar_and_hotbar":{"type":"panel","size":[200,30],
                 "anchor_from":"bottom_middle","anchor_to":"bottom_middle","controls":[
+                {"ride":{"type":"panel","alpha":0.5,"bindings":[{"binding_name":"#hotbar_with_xp_bar","binding_name_override":"#visible"}],
+                "controls":[{"jump":{"type":"custom","renderer":"horse_jump_renderer","size":[123,5],"alpha":0.8,"replaced_while_inactive":true}}]}},
                 {"locator_bar":{"type":"custom","renderer":"locator_bar","size":[150,6],
                 "anchor_from":"top_left","anchor_to":"top_left","offset":[10,3],"alpha":0.35,
                 "bindings":[{"binding_name":"#is_spectator_mode","binding_name_override":"#visible"}]}}]}}
@@ -53,6 +56,12 @@ final class LocatorBarGeometryTest {
         assertEquals(0.35F, visible.alpha(), 0.0001F);
         assertEquals(new LocatorBarGeometry.Borders(3, 2, 4, 1, 160, 12), visible.borders());
         assertEquals(0, geometry.geometry(program, false, 320, 180).bounds().width());
+        assertTrue(visible.riding().isEmpty());
+        final var riding = geometry.geometry(program, false, 320, 180, false, false).riding().getFirst();
+        assertEquals(123, riding.bounds().width());
+        assertEquals(.4F, riding.alpha(), .0001F);
+        assertTrue(riding.replaced());
+        assertTrue(geometry.geometry(program, false, 320, 180, false, true).riding().isEmpty());
         final var fallback = geometry.geometry(null, false, 320, 180);
         assertEquals(new NativeUiLayout.Rect(69, 150, 182, 5), fallback.bounds());
         assertEquals(1F, fallback.alpha(), 0F);

@@ -30,6 +30,8 @@ import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import net.raphimc.viabedrock.api.resourcepack.ui.HudFactoryUi;
@@ -42,7 +44,12 @@ final class LocatorBarGeometry {
     private Geometry geometry;
 
     Geometry geometry(final JsonUiProgram program, final boolean spectator, final int width, final int height) {
-        final var inputs = new Inputs(program, spectator, width, height);
+        return geometry(program, spectator, width, height, true, false);
+    }
+
+    Geometry geometry(final JsonUiProgram program, final boolean spectator, final int width, final int height,
+                      final boolean locator, final boolean creative) {
+        final var inputs = new Inputs(program, spectator, width, height, locator, creative);
         if (!inputs.equals(this.previous)) {
             this.geometry = resolve(inputs);
             this.previous = inputs;
@@ -58,18 +65,22 @@ final class LocatorBarGeometry {
         final float width = LocatorBarProjection.barWidth(inputs.spectator());
         final var fallback = new NativeUiLayout.Rect((inputs.width() - width) / 2, inputs.height() - 30, width, 5);
         final Borders borders = borders(inputs.program());
-        if (inputs.program() == null || !inputs.program().customizes("ui/hud_screen.json")) return new Geometry(fallback, 1F, borders);
+        final var defaults = new Geometry(fallback, 1F, borders, List.of(
+                new Riding(fallback, 1F, false, inputs.locator()), new Riding(fallback, 1F, true, inputs.locator())));
+        if (inputs.program() == null || !inputs.program().customizes("ui/hud_screen.json")) return defaults;
         final var bindings = new HudFactoryUi("", "", Map.of(
                 "$desktop_screen", new JsonPrimitive(true),
                 "$pocket_screen", new JsonPrimitive(false),
                 "$xp_control_offset", pair(0, -13),
                 "#is_spectator_mode", new JsonPrimitive(inputs.spectator()),
-                "#hotbar_with_locator_bar", new JsonPrimitive(true),
+                "#hotbar_with_locator_bar", new JsonPrimitive(inputs.locator()),
+                "#hotbar_with_xp_bar", new JsonPrimitive(!inputs.locator() && !inputs.creative()),
+                "#hotbar_no_xp_bar", new JsonPrimitive(!inputs.locator() && inputs.creative()),
                 "#hotbar_grid_dimensions", pair(9, 1))) {};
         try {
             final var resolution = inputs.program().resolve("hud.exp_progress_bar_and_hotbar", bindings);
             final var root = resolution.root();
-            if (root == null || !resolution.missingTemplates().isEmpty()) return new Geometry(fallback, 1F, borders);
+            if (root == null || !resolution.missingTemplates().isEmpty()) return defaults;
             pinHotbar(root);
             final var document = new JsonObject();
             document.addProperty("format", 1);
@@ -77,14 +88,16 @@ final class LocatorBarGeometry {
             final var scene = NativeUiScene.parse(document, RENDERERS);
             final var box = new NativeUiLayout(node -> new NativeUiLayout.Size(0, 0))
                     .layout(scene.root(), inputs.width(), inputs.height(), Map.of());
+            final var riding = new ArrayList<Riding>();
+            collectRiding(box, 1F, riding);
             final var locator = locator(box);
-            if (locator == null) return Geometry.HIDDEN;
+            if (locator == null) return new Geometry(new NativeUiLayout.Rect(0, 0, 0, 0), 0F, borders, List.copyOf(riding));
             final var rect = locator.bounds();
             final float alpha = Math.clamp(locator.node().number("alpha", 1F), 0F, 1F);
             // Align the authored subtree with the existing Java HUD origin.
-            return new Geometry(new NativeUiLayout.Rect(rect.x(), rect.y() + 1, rect.width(), rect.height()), alpha, borders);
+            return new Geometry(new NativeUiLayout.Rect(rect.x(), rect.y() + 1, rect.width(), rect.height()), alpha, borders, List.copyOf(riding));
         } catch (final RuntimeException unsupported) {
-            return new Geometry(fallback, 1F, borders);
+            return defaults;
         }
     }
 
@@ -169,13 +182,26 @@ final class LocatorBarGeometry {
         return values;
     }
 
-    record Geometry(NativeUiLayout.Rect bounds, float alpha, Borders borders) {
-        private static final Geometry HIDDEN = new Geometry(new NativeUiLayout.Rect(0, 0, 0, 0), 0F, Borders.DEFAULT);
+    private static void collectRiding(final NativeUiLayout.Box box, final float inherited, final List<Riding> bars) {
+        final var node = box.node();
+        if (!node.flag("visible", true) || node.flag("ignored", false)) return;
+        final float alpha = inherited * Math.clamp(node.number("alpha", 1F), 0F, 1F);
+        if (alpha <= 0) return;
+        final String renderer = node.string("renderer", "");
+        if (renderer.equals("horse_jump_renderer") || renderer.equals("dash_renderer")) {
+            final var rect = box.bounds();
+            bars.add(new Riding(new NativeUiLayout.Rect(rect.x(), rect.y() + 1, rect.width(), rect.height()), alpha,
+                    renderer.equals("dash_renderer"), node.flag("replaced_while_inactive", false)));
+        }
+        for (final var child : box.children()) collectRiding(child, alpha, bars);
     }
+
+    record Riding(NativeUiLayout.Rect bounds, float alpha, boolean dash, boolean replaced) {}
+    record Geometry(NativeUiLayout.Rect bounds, float alpha, Borders borders, List<Riding> riding) {}
 
     record Borders(float left, float top, float right, float bottom, float baseWidth, float baseHeight) {
         private static final Borders DEFAULT = new Borders(5, 1, 5, 1, 0, 0);
     }
 
-    private record Inputs(JsonUiProgram program, boolean spectator, int width, int height) {}
+    private record Inputs(JsonUiProgram program, boolean spectator, int width, int height, boolean locator, boolean creative) {}
 }

@@ -39,11 +39,13 @@ import net.minecraft.client.gui.Hud;
 import net.minecraft.client.gui.contextualbar.ContextualBar;
 import net.minecraft.client.gui.contextualbar.LocatorBar;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.PlayerRideableJumping;
 import net.minecraft.world.level.GameType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.HudElement;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -108,6 +110,15 @@ public abstract class MixinBedrockHudVisibility {
         if (BedrockHudVisibility.hidden(HudElement.ItemText)) ci.cancel();
     }
 
+    @Unique private boolean bedrockRidingBar;
+
+    // Let the locator or experience bar occupy this slot while the native charge control is inactive.
+    @ModifyExpressionValue(method = "nextContextualInfoState", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/player/LocalPlayer;jumpableVehicle()Lnet/minecraft/world/entity/PlayerRideableJumping;"))
+    private PlayerRideableJumping nativeRidingCharge(final PlayerRideableJumping original) {
+        return original != null && BedrockLocatorBar.hasNativeMount() ? null : original;
+    }
+
     @ModifyExpressionValue(method = "nextContextualInfoState", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/waypoints/ClientWaypointManager;hasWaypoints()Z"))
     private boolean nativeLocatorGroups(final boolean original) {
@@ -128,6 +139,8 @@ public abstract class MixinBedrockHudVisibility {
             target = "Lnet/minecraft/client/gui/contextualbar/ContextualBar;extractBackground(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V"))
     private boolean showProgressBackground(final ContextualBar bar, final GuiGraphicsExtractor graphics) {
         if (BedrockHudVisibility.hidden(HudElement.ProgressBar)) return false;
+        this.bedrockRidingBar = BedrockLocatorBar.riding(graphics, bar instanceof LocatorBar);
+        if (this.bedrockRidingBar) return false;
         if (bar instanceof LocatorBar && BedrockLocatorBar.active()) {
             BedrockLocatorBar.background(graphics);
             return false;
@@ -138,7 +151,7 @@ public abstract class MixinBedrockHudVisibility {
     @WrapWithCondition(method = "extractHotbarAndDecorations", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/gui/contextualbar/ContextualBar;extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V"))
     private boolean showProgress(final ContextualBar bar, final GuiGraphicsExtractor graphics) {
-        if (BedrockHudVisibility.hidden(HudElement.ProgressBar)) return false;
+        if (BedrockHudVisibility.hidden(HudElement.ProgressBar) || this.bedrockRidingBar) return false;
         if (bar instanceof LocatorBar && BedrockLocatorBar.active()) {
             BedrockLocatorBar.icons(graphics, graphics.deltaTracker());
             return false;
