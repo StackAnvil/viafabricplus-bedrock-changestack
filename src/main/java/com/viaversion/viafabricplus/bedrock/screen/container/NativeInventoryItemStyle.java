@@ -37,7 +37,7 @@ public record NativeInventoryItemStyle(float opacity, float lightMultiplier) {
             throw new IllegalArgumentException("Invalid native item opacity");
     }
 
-    static NativeInventoryItemStyle from(final NativeUiScene.Node node, final float opacity) {
+    public static NativeInventoryItemStyle from(final NativeUiScene.Node node, final float opacity) {
         final var value = node.get("disabled_filter_visible");
         final boolean disabled = value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isBoolean() && value.getAsBoolean();
         final var configured = node.get("filtered_light_multiplier");

@@ -147,6 +147,7 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
         else if (node.type().equals("label")) this.label(graphics, draw.box(), draw.alpha());
         else if (node.type().equals("custom")) {
             switch (node.string("renderer", "")) {
+                case NativeUiItem.RENDERER -> NativeUiItem.drawAuthored(graphics, draw.box(), draw.alpha());
                 case NativeUiProgress.RENDERER -> NativeUiProgress.draw(graphics, draw.box(), draw.alpha(), NativeUiViewport.current().scale(), false);
                 case HOTBAR_RENDERER -> NativeUiHotbar.slot(graphics, draw.box(), draw.alpha(), this.images);
                 case HOTBAR_SLOTS_RENDERER -> NativeUiHotbar.slots(graphics, draw.box(), draw.alpha(), this.images);

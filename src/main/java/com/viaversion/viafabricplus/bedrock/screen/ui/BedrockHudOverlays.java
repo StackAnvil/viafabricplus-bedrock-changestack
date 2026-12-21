@@ -40,12 +40,11 @@ import com.viaversion.viafabricplus.bedrock.screen.ui.NativeHudPayload.Kind;
 
 /** Independent native HUD factories share layout, image and font rendering with server forms. */
 public final class BedrockHudOverlays {
-    private static final String ITEM_RENDERER = "inventory_item_renderer";
     private static final Map<Kind, NativeHudOverlayState> states = new EnumMap<>(Kind.class);
     // Chat keeps completed notifications. An authored sidebar keeps its scene while it has no rows.
     // A recipe toast draws its result item, which core names by its Java item id.
     static { for (final var kind : Kind.values()) states.put(kind, new NativeHudOverlayState(kind == Kind.CHAT || kind == Kind.SCOREBOARD,
-            kind == Kind.TOAST ? Set.of(ITEM_RENDERER) : Set.of())); }
+            kind == Kind.TOAST ? Set.of(NativeUiItem.RENDERER) : Set.of())); }
     private static NativeUiImages images;
     private static NativeUiRenderer renderer;
     private static String reportedMissing;
@@ -153,7 +152,9 @@ public final class BedrockHudOverlays {
                     final var clip = draw.box().clip();
                     NativeUiScissor.enable(graphics, clip);
                     try {
-                        if (draw.box().node().string("renderer", "").equals(ITEM_RENDERER)) item(graphics, draw.box());
+                        if (kind == Kind.TOAST && draw.box().node().has("item")
+                                && draw.box().node().string("renderer", "").equals(NativeUiItem.RENDERER))
+                            item(graphics, draw.box(), draw.alpha());
                         else renderer.draw(graphics, draw, state.animations());
                     }
                     finally { graphics.disableScissor(); }
@@ -176,16 +177,10 @@ public final class BedrockHudOverlays {
     /** True while a native scene replaces the matching Java HUD element, even with no visible rows. */
     public static boolean occupies(final Kind kind) { return occupies(kind, states.get(kind)); }
 
-    private static void item(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box) {
+    private static void item(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box, final float alpha) {
         final var item = BuiltInRegistries.ITEM.getOptional(Identifier.parse(box.node().string("item", "")))
                 .orElseThrow(() -> new IllegalArgumentException("Unknown toast item"));
-        final var bounds = box.bounds();
-        graphics.pose().pushMatrix();
-        try {
-            graphics.pose().translate(bounds.x(), bounds.y());
-            graphics.pose().scale(bounds.width() / 16, bounds.height() / 16);
-            graphics.item(new ItemStack(item), 0, 0);
-        } finally { graphics.pose().popMatrix(); }
+        NativeUiItem.draw(graphics, box, new ItemStack(item), alpha);
     }
 
     /**

@@ -29,6 +29,7 @@ import com.viaversion.viafabricplus.bedrock.screen.BedrockCartographyScreen;
 import com.viaversion.viafabricplus.bedrock.screen.container.NativeInventorySourceState.Source;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockGuiItemStyle;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiFocus;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiItem;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiAnimationLifecycle;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiCollectionWindow;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiImages;
@@ -91,10 +92,6 @@ import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import net.minecraft.world.inventory.EnchantmentMenu;
 import net.minecraft.client.gui.screens.inventory.EnchantmentScreen;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.Identifier;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.raphimc.viabedrock.protocol.BedrockProtocol;
-import net.raphimc.viabedrock.protocol.model.SavedItemStack;
 import net.minecraft.world.inventory.StonecutterMenu;
 import net.minecraft.core.Holder;
 import net.minecraft.tags.BannerPatternTags;
@@ -124,7 +121,7 @@ import net.raphimc.viabedrock.protocol.storage.GameRulesStorage;
 public final class BedrockNativeContainerScreen extends AbstractContainerScreen<AbstractContainerMenu> implements NativeUiScreen {
     static final Set<String> RENDERERS =
             Set.of(
-                    "inventory_item_renderer", NativeStructurePreview.RENDERER,
+                    NativeUiItem.RENDERER, NativeStructurePreview.RENDERER,
                     "hover_text_renderer",
                     "flying_item_renderer",
                     "live_horse_renderer", "live_player_renderer", "bundle_tooltip_renderer",
@@ -310,22 +307,6 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         return code == 0 ? Optional.empty() : Optional.of(BEACON_EFFECTS.get(code - 1));
     }
 
-    /**
-     * The item an authored renderer names through a numeric #item_id_aux (legacy item ID shifted by 16, plus the
-     * auxiliary value), or null without one. The beacon screen draws its payment items this way.
-     */
-    private static ItemStack legacyItem(final NativeUiScene.Node node) {
-        final var bag = node.get("property_bag");
-        final var value = bag != null && bag.isJsonObject() ? bag.getAsJsonObject().get("#item_id_aux") : null;
-        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) return null;
-        final int idAux = value.getAsInt();
-        final String bedrock = SavedItemStack.legacyIdentifier((short) (idAux >> 16));
-        final var variants = bedrock == null ? null : BedrockProtocol.MAPPINGS.getBedrockToJavaMetaItems().get(bedrock);
-        // A null meta key maps every auxiliary value of the item.
-        final var mapping = variants == null ? null : variants.getOrDefault(idAux & 0xFFFF, variants.get(null));
-        if (mapping == null) throw new IllegalArgumentException("Unknown legacy item in native inventory UI");
-        return new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(mapping.identifier())));
-    }
 
     /** The beacon data the scene shows; the pyramid level and the block's effects arrive as menu data after opening. */
     private List<Integer> beaconData(final BeaconMenu beacon) {
@@ -1506,7 +1487,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                         /* Vanilla carried decorations remain authoritative. */
                     } else if (box.node().type().equals("custom") && custom.equals(NativeStructurePreview.RENDERER))
                         this.structures.draw(this.minecraft, graphics, box, draw.alpha(), delta);
-                    else if (custom.equals("inventory_item_renderer"))
+                    else if (custom.equals(NativeUiItem.RENDERER))
                         this.item(graphics, box, mouseX, mouseY, draw.alpha());
                     else if (custom.equals(NativeUiProgress.RENDERER))
                         this.progress(graphics, box, draw.alpha());
@@ -1536,35 +1517,17 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     private void item(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box, final int mouseX, final int mouseY, final float alpha) {
         if (box.node().has("inventory_selected_slot")) {
             final var stack = this.selectedItem(box.node());
-            graphics.pose().pushMatrix();
-            try {
-                graphics.pose().translate(box.bounds().x(), box.bounds().y());
-                graphics.pose().scale(box.bounds().width() / 16, box.bounds().height() / 16);
-                NativeInventoryItemStyle.extract((IBedrockGuiItemStyle) graphics, NativeInventoryItemStyle.from(box.node(), alpha),
-                        () -> graphics.item(stack, 0, 0));
-            } finally { graphics.pose().popMatrix(); }
+            NativeUiItem.draw(graphics, box, stack, alpha);
             return;
         }
         if (box.node().has("option_slot")) {
             final var stack = this.stoneOptions.get(box.node().get("option_slot").getAsInt());
-            graphics.pose().pushMatrix();
-            try {
-                graphics.pose().translate(box.bounds().x(), box.bounds().y());
-                graphics.pose().scale(box.bounds().width() / 16, box.bounds().height() / 16);
-                NativeInventoryItemStyle.extract((IBedrockGuiItemStyle) graphics, NativeInventoryItemStyle.from(box.node(), alpha),
-                        () -> graphics.item(stack, 0, 0));
-            } finally { graphics.pose().popMatrix(); }
+            NativeUiItem.draw(graphics, box, stack, alpha);
             return;
         }
         if (box.node().has("bundle_slot")) {
             final var stack = this.bundleItem(box.node());
-            graphics.pose().pushMatrix();
-            try {
-                graphics.pose().translate(box.bounds().x(), box.bounds().y());
-                graphics.pose().scale(box.bounds().width() / 16, box.bounds().height() / 16);
-                NativeInventoryItemStyle.extract((IBedrockGuiItemStyle) graphics, NativeInventoryItemStyle.from(box.node(), alpha),
-                        () -> graphics.item(stack, 0, 0));
-            } finally { graphics.pose().popMatrix(); }
+            NativeUiItem.draw(graphics, box, stack, alpha);
             return;
         }
         if (box.node().flag("inventory_cursor", false))
@@ -1573,52 +1536,25 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             final var stack = this.recipePreviews.get(box.node().get("recipe_id").getAsInt());
             if (stack == null) throw new IllegalArgumentException("Recipe item has no authoritative preview");
             if (box.visibleBounds().contains(mouseX, mouseY)) NativeInventoryItemPresentation.requireTooltip(stack);
-            graphics.pose().pushMatrix();
-            try {
-                graphics.pose().translate(box.bounds().x(), box.bounds().y());
-                graphics.pose().scale(box.bounds().width() / 16, box.bounds().height() / 16);
-                NativeInventoryItemStyle.extract((IBedrockGuiItemStyle) graphics, NativeInventoryItemStyle.from(box.node(), alpha), () -> graphics.item(stack, 0, 0));
-            } finally { graphics.pose().popMatrix(); }
+            NativeUiItem.draw(graphics, box, stack, alpha);
             return;
         }
-        final var legacy = legacyItem(box.node());
-        if (legacy != null) {
-            // Authored static icons, such as the beacon's payment items, name a legacy numeric item ID.
-            graphics.pose().pushMatrix();
-            try {
-                graphics.pose().translate(box.bounds().x(), box.bounds().y());
-                graphics.pose().scale(box.bounds().width() / 16, box.bounds().height() / 16);
-                NativeInventoryItemStyle.extract((IBedrockGuiItemStyle) graphics, NativeInventoryItemStyle.from(box.node(), alpha), () -> graphics.item(legacy, 0, 0));
-            } finally { graphics.pose().popMatrix(); }
-            return;
-        }
+        if (NativeUiItem.drawAuthored(graphics, box, alpha)) return;
         if (!box.node().has("inventory_slot"))
             throw new IllegalArgumentException("Inventory item has no actual slot");
         final int sceneIndex = box.node().get("inventory_slot").getAsInt();
         final Slot slot = this.sceneSlots.get(sceneIndex);
         final var heldPreview = this.cookingHold.preview(sceneIndex, slot.getItem());
         if (heldPreview != slot.getItem()) {
-            graphics.pose().pushMatrix();
-            try {
-                graphics.pose().translate(box.bounds().x(), box.bounds().y());
-                graphics.pose().scale(box.bounds().width() / 16, box.bounds().height() / 16);
-                NativeInventoryItemStyle.extract((IBedrockGuiItemStyle) graphics, NativeInventoryItemStyle.from(box.node(), alpha),
-                        () -> graphics.item(heldPreview, 0, 0));
-                this.previews.put(sceneIndex, new Preview(heldPreview, null));
-            } finally { graphics.pose().popMatrix(); }
+            NativeUiItem.draw(graphics, box, heldPreview, alpha);
+            this.previews.put(sceneIndex, new Preview(heldPreview, null));
             return;
         }
         final var ghost = this.craftingGhost(slot);
         if (!ghost.isEmpty()) {
             if (box.visibleBounds().contains(mouseX, mouseY)) NativeInventoryItemPresentation.requireTooltip(ghost);
-            graphics.pose().pushMatrix();
-            try {
-                graphics.pose().translate(box.bounds().x(), box.bounds().y());
-                graphics.pose().scale(box.bounds().width() / 16, box.bounds().height() / 16);
-                NativeInventoryItemStyle.extract((IBedrockGuiItemStyle) graphics, NativeInventoryItemStyle.from(box.node(), alpha),
-                        () -> graphics.item(ghost, 0, 0));
-                this.previews.put(sceneIndex, new Preview(ghost.copy(), null));
-            } finally { graphics.pose().popMatrix(); }
+            NativeUiItem.draw(graphics, box, ghost, alpha);
+            this.previews.put(sceneIndex, new Preview(ghost.copy(), null));
             return;
         }
         this.drawingSlot = slot;

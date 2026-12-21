@@ -31,6 +31,25 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class NativeUiSceneTest {
     @Test
+    void nestedIconsUseResolvedNumbersWhileLiveItemSourcesRequireTheirHost() {
+        final String scene = """
+                {"format":1,"root":{"name":"server_form.main","children":[{"children":[
+                  {"type":"custom","renderer":"inventory_item_renderer","property_bag":{"#item_id_aux":-13369344}}
+                ]}]}}
+                """;
+        final var icon = NativeUiScene.parse(scene, Set.of()).root().children().getFirst().children().getFirst();
+        assertEquals(-13369344, NativeUiItem.packed(null, icon.get("property_bag")));
+        icon.set("item_id_aux", 48627712);
+        assertEquals(48627712, NativeUiItem.packed(icon.get("item_id_aux"), icon.get("property_bag")));
+        for (final String invalid : List.of("4294967296", "1.5", "true", "\"minecraft:stick\"")) {
+            assertThrows(IllegalArgumentException.class, () -> NativeUiScene.parse(scene.replace("-13369344", invalid), Set.of()));
+        }
+        final String live = scene.replace("property_bag", "unbound");
+        assertThrows(IllegalArgumentException.class, () -> NativeUiScene.parse(live, Set.of()));
+        NativeUiScene.parse(live, Set.of(NativeUiItem.RENDERER));
+    }
+
+    @Test
     void failureIdentifiesTheSameRendererWhenItsParentBecomesVisibleWithoutExposingText() {
         final String scene = """
                 {"format":1,"root":{"name":"chest.small_chest_screen","children":[{},{"visible":false,"children":[
