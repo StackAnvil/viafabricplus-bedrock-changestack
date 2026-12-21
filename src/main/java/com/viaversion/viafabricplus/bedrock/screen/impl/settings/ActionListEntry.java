@@ -53,7 +53,7 @@ public final class ActionListEntry extends VFPListEntry {
                     ? Component.translatable("bedrock_settings.viafabricplus.feel_pending", state) : state;
         }, () -> toggle.setActive(!toggle.isActive()));
         final boolean fallback = switch (feature) {
-            case NATIVE_HOTBAR, NATIVE_TITLES, NATIVE_ACTIONBAR, NATIVE_CHAT, NATIVE_SIDEBAR,
+            case NATIVE_HOTBAR, NATIVE_STATUS_EFFECTS, NATIVE_TITLES, NATIVE_ACTIONBAR, NATIVE_CHAT, NATIVE_SIDEBAR,
                     NATIVE_DEATH_SCREEN, NATIVE_INVENTORY_SCREENS, NATIVE_WORLD_ACTORS, NATIVE_FOG -> true;
             default -> false;
         };

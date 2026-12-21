@@ -33,6 +33,7 @@ import net.minecraft.client.multiplayer.ClientPacketListener;
 /** A receiver advertises its channel to ViaBedrock. Keep the corresponding renderer in sync until disconnect. */
 public enum FeelFeature {
     NATIVE_HOTBAR(false),
+    NATIVE_STATUS_EFFECTS(false),
     NATIVE_LOCATOR,
     NATIVE_TITLES,
     NATIVE_ACTIONBAR,

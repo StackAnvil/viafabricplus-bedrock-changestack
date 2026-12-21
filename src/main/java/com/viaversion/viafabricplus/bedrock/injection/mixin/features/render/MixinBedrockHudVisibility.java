@@ -27,6 +27,7 @@ import net.minecraft.client.gui.GuiPipeline;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.viaversion.viafabricplus.bedrock.hud.BedrockHotbar;
+import com.viaversion.viafabricplus.bedrock.hud.BedrockMobEffects;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
@@ -101,8 +102,10 @@ public abstract class MixinBedrockHudVisibility {
     }
 
     @Inject(method = "extractEffects", at = @At("HEAD"), cancellable = true)
-    private void hideEffects(final CallbackInfo ci) {
-        if (BedrockHudVisibility.hidden(HudElement.StatusEffects)) ci.cancel();
+    private void hideEffects(final GuiGraphicsExtractor graphics, final CallbackInfo ci) {
+        if (BedrockHudVisibility.hidden(HudElement.StatusEffects)
+                || BedrockInputPermissions.isBedrockConnection() && FeelFeature.NATIVE_STATUS_EFFECTS.enabled()
+                && BedrockMobEffects.draw(graphics, 0, graphics.guiWidth(), graphics.guiHeight() * .75F, 1F)) ci.cancel();
     }
 
     @Inject(method = "extractSelectedItemName", at = @At("HEAD"), cancellable = true)

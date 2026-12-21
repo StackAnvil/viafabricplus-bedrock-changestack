@@ -30,6 +30,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.Map;
+import com.viaversion.viafabricplus.bedrock.hud.BedrockMobEffects;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiPipeline;
@@ -67,7 +68,7 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
         return renderer.equals(NativeUiProgress.RENDERER) || renderer.equals(HOTBAR_RENDERER) || renderer.equals(HOTBAR_SLOTS_RENDERER) || renderer.equals(HOTBAR_COOLDOWN_RENDERER)
             || renderer.equals(JUMP_RENDERER) || renderer.equals(DASH_RENDERER)
             || renderer.equals(HEART_RENDERER) || renderer.equals(MOUNT_HEART_RENDERER)
-            || renderer.equals(HUNGER_RENDERER) || renderer.equals(BUBBLES_RENDERER)
+            || renderer.equals(HUNGER_RENDERER) || renderer.equals(BUBBLES_RENDERER) || renderer.equals(BedrockMobEffects.RENDERER)
             || renderer.equals(ARMOR_RENDERER) || renderer.equals(GRADIENT_RENDERER);
     }
 
@@ -161,6 +162,10 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
                     .draw(graphics, draw.box(), draw.alpha());
                 case HUNGER_RENDERER -> this.hunger.computeIfAbsent(node, ignored -> new NativeUiHunger())
                     .draw(graphics, draw.box(), draw.alpha());
+                case BedrockMobEffects.RENDERER -> {
+                    final var bounds = draw.box().bounds();
+                    BedrockMobEffects.draw(graphics, bounds.x(), bounds.width(), bounds.height(), draw.alpha());
+                }
                 case BUBBLES_RENDERER -> bubbles(graphics, draw.box(), draw.alpha());
                 case ARMOR_RENDERER -> armor(graphics, draw.box(), draw.alpha());
             }
