@@ -26,6 +26,7 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import org.cube.converter.model.element.BoneGeometry;
+import org.cube.converter.model.element.BoneTransforms;
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
 import org.cube.converter.util.element.Position3V;
 import org.joml.Matrix4f;
@@ -85,11 +86,13 @@ final class BedrockModelLocators {
                             final BoneGeometry geometry, final boolean modern) {
         for (final var entry : geometry.locators().entrySet()) {
             final var locator = entry.getValue();
-            final Vector3f offset = vector(locator.offset()).sub(vector(pivot));
-            final Vector3f rotation = modern ? vector(locator.rotation()) : new Vector3f();
+            checkVector(pivot);
+            checkVector(locator.offset());
+            if (modern) checkVector(locator.rotation());
+            final var resolved = BoneTransforms.resolve(pivot, locator, modern);
             if (entry.getKey().length() > 512 || locators.size() >= 4096
-                    || locators.putIfAbsent(entry.getKey(), new Locator(name, offset.x, -offset.y, offset.z,
-                    rotation.x, rotation.y, rotation.z, locator.ignoreInheritedScale())) != null)
+                    || locators.putIfAbsent(entry.getKey(), new Locator(name, resolved.x(), resolved.y(), resolved.z(),
+                    resolved.rotationX(), resolved.rotationY(), resolved.rotationZ(), resolved.ignoreScale())) != null)
                 throw new IllegalArgumentException("Invalid or ambiguous model locator");
         }
     }
@@ -99,31 +102,15 @@ final class BedrockModelLocators {
             throw new IllegalArgumentException("Invalid model locator vector");
     }
 
-    private static Vector3f vector(final Position3V position) {
+    private static void checkVector(final Position3V position) {
         final Vector3f vector = new Vector3f(position.getX(), position.getY(), position.getZ());
         if (!vector.isFinite() || Math.max(Math.max(Math.abs(vector.x), Math.abs(vector.y)), Math.abs(vector.z)) > 100000)
             throw new IllegalArgumentException("Model locator exceeds coordinate limits");
-        return vector;
     }
 
     static Matrix4f transform(final Matrix4f bone, final Locator locator) {
-        final Matrix4f matrix = new Matrix4f(bone).translate(locator.x(), locator.y(), locator.z())
-                .rotateZYX((float) Math.toRadians(locator.rotationZ()), (float) Math.toRadians(locator.rotationY()),
-                        (float) Math.toRadians(locator.rotationX()));
-        if (!locator.ignoreScale()) return matrix;
-        // Native scale suppression preserves the translated attachment point and normalizes the final axes.
-        final float x = length(matrix.m00(), matrix.m01(), matrix.m02());
-        final float y = length(matrix.m10(), matrix.m11(), matrix.m12());
-        final float z = length(matrix.m20(), matrix.m21(), matrix.m22());
-        if (x == 0 || y == 0 || z == 0) return null;
-        final float inverseX = 1 / x, inverseY = 1 / y, inverseZ = 1 / z;
-        return matrix.m00(matrix.m00() * inverseX).m01(matrix.m01() * inverseX).m02(matrix.m02() * inverseX)
-                .m10(matrix.m10() * inverseY).m11(matrix.m11() * inverseY).m12(matrix.m12() * inverseY)
-                .m20(matrix.m20() * inverseZ).m21(matrix.m21() * inverseZ).m22(matrix.m22() * inverseZ);
-    }
-
-    private static float length(final float x, final float y, final float z) {
-        return (float) Math.sqrt((x * x + y * y) + z * z);
+        return new BoneTransforms.Attachment(locator.x(), locator.y(), locator.z(), locator.rotationX(),
+                locator.rotationY(), locator.rotationZ(), locator.ignoreScale()).transform(bone);
     }
 
     record Locator(String bone, float x, float y, float z,

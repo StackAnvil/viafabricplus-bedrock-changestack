@@ -27,6 +27,8 @@ import com.google.gson.JsonObject;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import org.cube.converter.model.element.GeometryBounds;
+import org.cube.converter.util.element.Position3V;
 import org.redlance.mocha.runtime.value.MutableObjectBinding;
 import org.redlance.mocha.runtime.value.NumberValue;
 
@@ -41,17 +43,16 @@ final class BedrockBoneBounds {
             if (!element.isJsonObject()) continue;
             final JsonObject bone = element.getAsJsonObject();
             if (!bone.has("name")) continue;
-            final float[] bounds = bounds(bone);
+            final GeometryBounds bounds = bounds(bone);
             if (bounds == null) continue;
             result.put(bone.get("name").getAsString().toLowerCase(Locale.ROOT), value(bounds));
         }
         return Map.copyOf(result);
     }
 
-    private static float[] bounds(final JsonObject bone) {
+    private static GeometryBounds bounds(final JsonObject bone) {
         if (!(bone.get("cubes") instanceof JsonArray cubes) || cubes.isEmpty()) return null;
-        float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE, minZ = Float.MAX_VALUE;
-        float maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE, maxZ = -Float.MAX_VALUE;
+        GeometryBounds result = null;
         for (final JsonElement element : cubes) {
             if (!element.isJsonObject()) continue;
             final JsonObject cube = element.getAsJsonObject();
@@ -60,15 +61,10 @@ final class BedrockBoneBounds {
             if (origin == null || size == null) continue;
             final float[] inflate = inflate(cube.get("inflate"));
             if (inflate == null) continue;
-            minX = Math.min(minX, origin[0] - inflate[0]);
-            minY = Math.min(minY, origin[1] - inflate[1]);
-            minZ = Math.min(minZ, origin[2] - inflate[2]);
-            maxX = Math.max(maxX, origin[0] + size[0] + inflate[0]);
-            maxY = Math.max(maxY, origin[1] + size[1] + inflate[1]);
-            maxZ = Math.max(maxZ, origin[2] + size[2] + inflate[2]);
+            final var box = GeometryBounds.box(new Position3V(origin), new Position3V(size), new Position3V(inflate));
+            result = result == null ? box : result.union(box);
         }
-        if (minX == Float.MAX_VALUE) return null;
-        return new float[] {minX, minY, minZ, maxX, maxY, maxZ};
+        return result;
     }
 
     private static float[] inflate(final JsonElement element) {
@@ -93,10 +89,10 @@ final class BedrockBoneBounds {
         return result;
     }
 
-    private static MutableObjectBinding value(final float[] bounds) {
+    private static MutableObjectBinding value(final GeometryBounds bounds) {
         final MutableObjectBinding result = new MutableObjectBinding();
-        result.set("min", vector(bounds[0], bounds[1], bounds[2]));
-        result.set("max", vector(bounds[3], bounds[4], bounds[5]));
+        result.set("min", vector(bounds.minX(), bounds.minY(), bounds.minZ()));
+        result.set("max", vector(bounds.maxX(), bounds.maxY(), bounds.maxZ()));
         result.block();
         return result;
     }

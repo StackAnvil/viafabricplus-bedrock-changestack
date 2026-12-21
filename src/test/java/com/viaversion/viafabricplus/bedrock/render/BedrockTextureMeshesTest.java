@@ -33,6 +33,16 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class BedrockTextureMeshesTest {
     @Test
+    void shorthandTextureUsesTheNativePixelDepthDefault() {
+        final var image = new BufferedImage(32, 16, BufferedImage.TYPE_INT_ARGB);
+        image.setRGB(1, 0, -1);
+        final var model = materialize(geometry("\"default\""), image);
+        final var cube = model.getParents().getFirst().getCubes().get(0);
+        assertEquals(2F, cube.getSize().getY());
+        assertEquals(.5F, cube.getPosition().getX());
+    }
+
+    @Test
     void targetSpriteThresholdAndPixelDepthPreserveAuthoredPositionAndRotation() {
         final var image = new BufferedImage(32, 16, BufferedImage.TYPE_INT_ARGB);
         image.setRGB(3, 4, 0x01FFFFFF);

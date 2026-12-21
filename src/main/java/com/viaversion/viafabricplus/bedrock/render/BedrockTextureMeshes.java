@@ -26,6 +26,7 @@ import com.viaversion.viaversion.libs.gson.JsonObject;
 import java.awt.image.BufferedImage;
 import java.util.Map;
 import org.cube.converter.model.element.BoneGeometry;
+import org.cube.converter.model.element.TextureMeshExtruder;
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
 import org.cube.converter.parser.bedrock.geometry.BedrockGeometryParser;
 
@@ -56,9 +57,8 @@ final class BedrockTextureMeshes {
             if (meshes == null) continue;
             final var cubes = bone.has("cubes") ? bone.getAsJsonArray("cubes") : new JsonArray();
             for (final var element : meshes) {
+                if (element.isJsonPrimitive() && element.getAsJsonPrimitive().isString()) continue;
                 final var mesh = element.getAsJsonObject();
-                // The native sprite renderer enables pixel depth when the pack omits the flag.
-                if (!mesh.has("use_pixel_depth")) mesh.addProperty("use_pixel_depth", true);
                 for (final String key : new String[]{"position", "local_pivot", "scale", "rotation"}) {
                     if (mesh.get(key) instanceof JsonArray values && values.size() != 3)
                         throw new IllegalArgumentException("Invalid native texture mesh vector");
@@ -66,43 +66,31 @@ final class BedrockTextureMeshes {
             }
             final var fields = new BoneGeometry();
             fields.read(bone);
-            for (final var mesh : fields.textureMeshes()) {
+            for (final var mesh : fields.textureMeshes(true)) {
                 if (!selectedTexture.equals(textures.get(mesh.texture()))) {
                     throw new IllegalArgumentException("Texture mesh requires a separate material texture");
                 }
-                final float[] position = checked(mesh.position().toArray());
-                final float[] pivot = checked(mesh.localPivot().toArray());
-                final float[] scale = checked(mesh.scale().toArray());
-                final JsonArray rotation = array(checked(mesh.rotation().toArray()));
-                final float sx = width / texture.getWidth() * scale[0];
-                final float sy = Math.max(width / texture.getWidth(), height / texture.getHeight()) * scale[1];
-                final float sz = height / texture.getHeight() * scale[2];
-                final float depth = mesh.usePixelDepth()
-                        ? Math.max(texture.getWidth(), texture.getHeight()) / 16F : 1F;
-                if (sx <= 0 || sy <= 0 || sz <= 0) throw new IllegalArgumentException("Unsupported texture mesh scale");
-                for (int x = 0; x < texture.getWidth(); x++) {
-                    for (int z = 0; z < texture.getHeight(); z++) {
-                        // Native sprite extrusion accepts alpha >=2, independently of the render material's cutoff.
-                        if ((texture.getRGB(x, z) >>> 24) < 2) continue;
-                        if (++count > MAX_VOXELS) throw new IllegalArgumentException("Native texture mesh exceeds voxel limit");
-                        final var cube = new JsonObject();
-                        cube.add("origin", array(position[0] + x * sx - pivot[0],
-                                position[1] - pivot[1], position[2] + z * sz - pivot[2]));
-                        cube.add("size", array(sx, depth * sy, sz));
-                        cube.add("pivot", array(position));
-                        cube.add("rotation", rotation.deepCopy());
-                        final var uv = new JsonObject();
-                        for (final String face : new String[]{"up", "down", "north", "south", "east", "west"}) {
-                            final var mapping = new JsonObject();
-                            // Sample the source texel at its center on every exposed voxel face.
-                            mapping.add("uv", array((x + 0.5F) * width / texture.getWidth(),
-                                    (z + 0.5F) * height / texture.getHeight()));
-                            mapping.add("uv_size", array(0, 0));
-                            uv.add(face, mapping);
-                        }
-                        cube.add("uv", uv);
-                        cubes.add(cube);
+                final var scale = mesh.scale();
+                if (scale.getX() <= 0 || scale.getY() <= 0 || scale.getZ() <= 0)
+                    throw new IllegalArgumentException("Unsupported texture mesh scale");
+                final var voxels = TextureMeshExtruder.extrude(mesh, width, height, texture.getWidth(),
+                        texture.getHeight(), (x, z) -> texture.getRGB(x, z) >>> 24, MAX_VOXELS - count);
+                count += voxels.size();
+                for (final var voxel : voxels) {
+                    final var cube = new JsonObject();
+                    cube.add("origin", array(voxel.origin().toArray()));
+                    cube.add("size", array(voxel.size().toArray()));
+                    cube.add("pivot", array(mesh.position().toArray()));
+                    cube.add("rotation", array(mesh.rotation().toArray()));
+                    final var uv = new JsonObject();
+                    for (final String face : new String[]{"up", "down", "north", "south", "east", "west"}) {
+                        final var mapping = new JsonObject();
+                        mapping.add("uv", array(voxel.u(), voxel.v()));
+                        mapping.add("uv_size", array(0, 0));
+                        uv.add(face, mapping);
                     }
+                    cube.add("uv", uv);
+                    cubes.add(cube);
                 }
             }
             bone.remove("texture_meshes");
@@ -114,13 +102,6 @@ final class BedrockTextureMeshes {
         geometries.add(geometry);
         document.add("minecraft:geometry", geometries);
         return BedrockGeometryParser.parse(document).getFirst();
-    }
-
-    private static float[] checked(final float[] values) {
-        for (final float value : values) {
-            if (!Float.isFinite(value)) throw new IllegalArgumentException("Invalid native texture mesh vector");
-        }
-        return values;
     }
 
     private static JsonArray array(final float... values) {

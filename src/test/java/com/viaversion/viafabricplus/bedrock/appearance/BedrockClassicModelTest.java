@@ -37,6 +37,28 @@ import java.nio.file.Path;
 
 final class BedrockClassicModelTest {
     @Test
+    void rejectsDeepSiblingsBeforeConvertingLocalAndExternalGeometryDocuments() {
+        final String nested = "[".repeat(40) + "0" + "]".repeat(40);
+        final String data = """
+                {"geometry.sample":{"bones":[{"name":"body"}]},"metadata":%s}
+                """.formatted(nested);
+        assertThrows(IOException.class, () -> BedrockClassicModel.read(data, "geometry.sample"));
+        final JsonObject library = JsonParser.parseString(data).getAsJsonObject();
+        assertThrows(IOException.class, () -> BedrockClassicModel.read(
+                """
+                {"geometry.child:geometry.sample":{"bones":[]}}
+                """, "geometry.child", name -> library));
+    }
+
+    @Test
+    void unrelatedNumbersAreNotValidatedAsSelectedBoneCoordinates() throws IOException {
+        final var model = BedrockClassicModel.read("""
+                {"geometry.sample":{"bones":[{"name":"body"}]},"metadata":{"id":1000000}}
+                """, "geometry.sample");
+        assertEquals("geometry.sample", model.identifier());
+    }
+
+    @Test
     void foldsLegacyBoneNamesBeforeInheritanceAndParentResolution() throws IOException {
         final var model = BedrockClassicModel.read("""
                 {"geometry.base":{"bones":[{"name":"rightArm","pivot":[-5,22,0],

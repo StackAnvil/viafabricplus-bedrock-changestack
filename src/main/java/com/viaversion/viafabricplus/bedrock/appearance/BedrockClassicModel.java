@@ -36,6 +36,7 @@ import java.util.regex.Pattern;
 
 /** Selected custom geometry from a Classic Skin pack, normalized for persistence and transport. */
 public record BedrockClassicModel(String geometry, String identifier) {
+    static final int MAX_MODEL_DEPTH = 32;
     static final Pattern IDENTIFIER = Pattern.compile("geometry\\.[a-zA-Z0-9_.'-]{1,128}");
     /** A selected model; detailed 4D Classic Skins exceed 1.6 MiB of compact JSON. */
     static final int MAX_MODEL_CHARS = 4 * 1024 * 1024;
@@ -67,7 +68,8 @@ public record BedrockClassicModel(String geometry, String identifier) {
                             model.getAsJsonObject("description").get("identifier").getAsString())) {
                         if (selected != null)
                             throw new IOException("The skin geometry name is ambiguous");
-                        selected = model.deepCopy();
+                        // This document is private to the reader. Avoid copying before the depth check.
+                        selected = model;
                     }
                 }
                 if (selected == null)
@@ -140,7 +142,7 @@ public record BedrockClassicModel(String geometry, String identifier) {
      */
     private static void validateNumbers(final JsonElement element, final int depth, final boolean indices)
             throws IOException {
-        if (depth > 32) throw new IOException("The skin geometry is nested too deeply");
+        if (depth > MAX_MODEL_DEPTH) throw new IOException("The skin geometry is nested too deeply");
         if (element.isJsonObject()) {
             for (final var entry : element.getAsJsonObject().entrySet())
                 validateNumbers(entry.getValue(), depth + 1, "polys".equals(entry.getKey()));

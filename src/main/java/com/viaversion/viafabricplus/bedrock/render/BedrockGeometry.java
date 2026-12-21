@@ -22,7 +22,6 @@
 package com.viaversion.viafabricplus.bedrock.render;
 
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
-import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -42,6 +41,7 @@ import net.minecraft.core.Direction;
 import org.cube.converter.model.element.BoneGeometry;
 import org.cube.converter.model.element.Cube;
 import org.cube.converter.model.element.Parent;
+import org.cube.converter.model.element.PolygonMesh;
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
 import org.cube.converter.util.element.UVMap;
 import org.cube.converter.util.element.UVMap.UVType;
@@ -237,28 +237,9 @@ public final class BedrockGeometry {
     }
 
     static ModelPart meshPart(final JsonObject mesh, final Parent bone, final float textureWidth, final float textureHeight) {
-        final JsonArray positions = mesh.getAsJsonArray("positions");
-        final JsonArray normals = mesh.getAsJsonArray("normals");
-        final JsonArray uvs = mesh.getAsJsonArray("uvs");
-        final var faces = mesh.get("polys");
-        if (positions == null || normals == null || uvs == null || faces == null) {
-            throw new IllegalArgumentException("Incomplete Bedrock poly mesh");
-        }
-        // Bound allocations before CubeConverter expands the indexed vertex buffers.
-        final int count;
-        if (faces.isJsonArray()) {
-            count = faces.getAsJsonArray().size();
-        } else {
-            if (positions.size() != normals.size() || positions.size() != uvs.size()) {
-                throw new IllegalArgumentException("Invalid Bedrock poly mesh vertex lists");
-            }
-            count = positions.size() / ("quad_list".equals(faces.getAsString()) ? 4 : 3);
-        }
-        if (count > MAX_MESH_FACES) {
-            throw new IllegalArgumentException("Bedrock poly mesh exceeds face limit");
-        }
-        final List<ModelPart.Cube> cubes = new ArrayList<>(count);
-        for (final var face : bone.getGeometry().polygons(textureWidth, textureHeight)) {
+        final var faces = PolygonMesh.read(mesh, textureWidth, textureHeight, 65536, MAX_MESH_FACES).polygons();
+        final List<ModelPart.Cube> cubes = new ArrayList<>(faces.size());
+        for (final var face : faces) {
             final ModelPart.Cube cube = meshFace(face, bone);
             if (cube != null) cubes.add(cube);
         }
