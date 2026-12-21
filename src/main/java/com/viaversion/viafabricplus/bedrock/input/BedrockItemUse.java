@@ -76,7 +76,17 @@ public final class BedrockItemUse {
         PayloadTypeRegistry.serverboundPlay().register(BlockUsePredictionPayload.TYPE, BlockUsePredictionPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(BlockUsePredictionPayload.AIR_TYPE, BlockUsePredictionPayload.AIR_CODEC);
         ClientTickEvents.START_CLIENT_TICK.register(client -> refresh());
-        ClientPlayConnectionEvents.INIT.register((listener, client) -> reset());
+        PayloadTypeRegistry.clientboundPlay().register(ChargeFinishedPayload.TYPE, ChargeFinishedPayload.CODEC);
+        ClientPlayConnectionEvents.INIT.register((listener, client) -> {
+            reset();
+            ClientPlayNetworking.registerReceiver(ChargeFinishedPayload.TYPE, (payload, context) -> {
+                final var player = client.player;
+                if (client.getConnection() != listener || player == null || player.getId() != payload.playerId()
+                        || !bedrockConnection() || !client.options.keyUse.isDown()
+                        || !(player.getMainHandItem().getItem() instanceof CrossbowItem)) return;
+                INPUT.finishCrossbowCharge();
+            });
+        });
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> reset());
     }
 

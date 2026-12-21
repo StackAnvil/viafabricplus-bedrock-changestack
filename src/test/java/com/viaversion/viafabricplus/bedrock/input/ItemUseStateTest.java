@@ -32,6 +32,19 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class ItemUseStateTest {
     @Test
+    void serverChargeStopsRepeatsBeforeLocalUseEndsAndReleaseRetiresBothSignals() {
+        final var state = new ItemUseState();
+        state.observeCrossbowUse(true);
+        state.finishCrossbowCharge();
+        assertFalse(state.admitsHeldUse(false, true));
+        assertTrue(state.admitsHeldUse(false, false));
+        assertTrue(state.admitsHeldUse(true, true));
+        state.release();
+        state.observeCrossbowUse(false);
+        assertTrue(state.admitsHeldUse(false, true));
+    }
+
+    @Test
     void aHoldThatLoadedACrossbowNeedsANewPressToFireIt() {
         final ItemUseState state = new ItemUseState();
         state.observeCrossbowUse(true);

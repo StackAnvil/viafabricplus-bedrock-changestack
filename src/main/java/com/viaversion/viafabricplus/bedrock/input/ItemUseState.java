@@ -224,9 +224,14 @@ public final class ItemUseState {
      */
     public void observeCrossbowUse(final boolean loading) {
         if (this.loadingCrossbow && !loading) {
-            this.loadedCrossbowHold = true;
+            this.finishCrossbowCharge();
         }
         this.loadingCrossbow = loading;
+    }
+
+    /** The server can finish the hold before the next local use-state sample. */
+    public void finishCrossbowCharge() {
+        this.loadedCrossbowHold = true;
     }
 
     public boolean admitsHeldUse(final boolean freshPress, final boolean holdingCrossbow) {
@@ -236,6 +241,7 @@ public final class ItemUseState {
     public void release() {
         this.airActive = false;
         this.offhandFood = false;
+        this.loadingCrossbow = false;
         this.loadedCrossbowHold = false;
         this.cancelPlacement();
     }
