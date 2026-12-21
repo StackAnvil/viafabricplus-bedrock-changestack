@@ -49,6 +49,17 @@ public final class BedrockPcmStream implements AudioStream {
         this.cursor = this.processed = Math.min(this.frameCount, (long) (offset * format.getSampleRate()));
     }
 
+    /** Advance an explicitly scheduled sound before the first OpenAL buffer is filled. */
+    void catchUp(final double seconds) {
+        final long frames = (long) (seconds * this.format.getSampleRate());
+        this.cursor += Math.clamp(frames, 0L, this.end - this.cursor);
+        this.processed = this.cursor;
+    }
+
+    boolean finished() {
+        return this.cursor == this.end;
+    }
+
     @Override public AudioFormat getFormat() { return this.format; }
 
     @Override

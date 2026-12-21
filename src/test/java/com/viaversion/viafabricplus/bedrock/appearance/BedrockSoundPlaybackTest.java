@@ -28,16 +28,88 @@ import net.minecraft.client.sounds.ChannelAccess;
 import net.minecraft.sounds.SoundSource;
 import net.raphimc.viabedrock.api.model.SoundPlaybackMessage;
 import net.raphimc.viabedrock.protocol.model.PlaySound;
+import net.raphimc.viabedrock.protocol.model.SoundUpdate;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import javax.sound.sampled.AudioFormat;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.*;
 
 final class BedrockSoundPlaybackTest {
+
+    private static final AudioFormat FORMAT = new AudioFormat(8, 16, 1, true, false);
+    private static final byte[] PCM = {1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6, 0, 7, 0, 8, 0};
+    private static final BedrockSoundEvent.Selection SELECTION = new BedrockSoundEvent.Selection(
+            new BedrockSoundEvent.Sample("effect", 1, 1, 1, false, false, true, true), 1, 1, false);
+
+    @Test
+    void omittedDelayStartsWhenReadyButZeroAndPositiveDelaysCatchUpAcrossLoops() {
+        final var ready = scheduled(null, 0);
+        ready.prepare(PCM, FORMAT, SELECTION, 1_500_000_000L);
+        assertEquals(2, ready.stream.read(2).get());
+        final var immediate = scheduled(0F, 0);
+        immediate.prepare(PCM, FORMAT, SELECTION, 2_000_000_000L);
+        assertNull(immediate.stream.read(2));
+        final var looped = scheduled(.25F, 0);
+        looped.prepare(PCM, FORMAT, SELECTION, 1_500_000_000L);
+        assertEquals(4, looped.stream.read(2).get());
+        assertEquals(0, looped.stream.remainingLoops(0));
+        assertEquals(8, looped.stream.read(100).remaining());
+    }
+
+    @Test
+    void lateDecodeUsesThePitchPauseAndSeekInEffectAtEachPointOnTheTimeline() {
+        final var request = scheduled(.25F, 0);
+        request.enqueue(new SoundUpdate.Pitch(2), 125_000_000L);
+        request.enqueue(new SoundUpdate.Pause(), 750_000_000L);
+        request.enqueue(new SoundUpdate.Seek(.25F), 875_000_000L);
+        request.enqueue(new SoundUpdate.Resume(), 1_125_000_000L);
+        assertEquals(2, request.prepare(PCM, FORMAT, SELECTION, 1_375_000_000L));
+        assertEquals(7, request.stream.read(2).get());
+        assertEquals(2, request.stream.read(100).remaining());
+    }
+
+    @Test
+    void replacingAHandleAndStoppingByNameCancelScheduledChannelAllocation() {
+        final var state = new BedrockSoundPlayback.State();
+        final Runnable allocate = mock(Runnable.class);
+        final var first = scheduled(60F, System.nanoTime());
+        state.register(first);
+        first.schedule(state, 0, allocate);
+        final var next = scheduled(60F, System.nanoTime());
+        state.register(next);
+        next.schedule(state, 0, allocate);
+        assertFalse(BedrockSoundPlayback.current(state, 0, 0, first));
+        assertTrue(BedrockSoundPlayback.current(state, 0, 0, next));
+        state.stop(new SoundPlaybackMessage.Stop("effect", false, false));
+        assertFalse(BedrockSoundPlayback.current(state, 0, 0, next));
+        verifyNoInteractions(allocate);
+    }
+
+    @Test
+    void scheduledSoundDoesNotOccupyAChannelBeforeItsDeadline() throws InterruptedException {
+        final var state = new BedrockSoundPlayback.State();
+        final long start = System.nanoTime();
+        final var request = scheduled(.125F, start);
+        final var ready = new CountDownLatch(1);
+        state.register(request);
+        request.schedule(state, 0, ready::countDown);
+        assertTrue(ready.await(5, TimeUnit.SECONDS));
+        assertTrue(System.nanoTime() - start >= 125_000_000L);
+    }
+
+    private static BedrockSoundPlayback.ServerRequest scheduled(final Float delay, final long now) {
+        final var sound = new PlaySound("effect", new BlockPosition(0, 0, 0), 1, 1, 1, true, 7L, .125F, delay, null);
+        return new BedrockSoundPlayback.ServerRequest(new SoundPlaybackMessage.Play(sound, "", SoundSource.MASTER.ordinal()), now);
+    }
 
     @Test
     void musicStopCoversPackMusicBeforeAndAfterDecodeWithoutStoppingEffects() {
