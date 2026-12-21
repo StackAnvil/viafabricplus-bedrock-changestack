@@ -378,6 +378,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     private final Set<NativeUiScene.Node> selectedCursorRoots = Collections.newSetFromMap(new IdentityHashMap<>());
     private SelectedPreview selectedPreview;
     private Slot drawingSlot;
+    private final NativeInventoryPickup pickups = new NativeInventoryPickup();
     private EditBox search;
     private boolean searchInput;
     private boolean searchTextInput;
@@ -1412,6 +1413,24 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         return index >= 0 && this.current() && !this.closing() && this.geometry != null && this.geometry.contains(index, x, y);
     }
 
+    public void slotReceived(final ClientPacketListener owner, final int menuId, final int index, final ItemStack received) {
+        if (owner != this.owner || !this.current() || this.menu.containerId != menuId || index < 0 || index >= this.menu.slots.size()) return;
+        final Slot slot = this.menu.getSlot(index);
+        if (slot.getItem() == received) this.pickups.received(slot, this.clock.getAsLong());
+    }
+
+    public void contentsReceived(final ClientPacketListener owner, final int menuId, final List<ItemStack> received) {
+        if (owner != this.owner || !this.current() || this.menu.containerId != menuId || this.logical != null) return;
+        // A full Java refresh also includes unchanged slots copied from other Bedrock inventories.
+        final long now = this.clock.getAsLong();
+        for (int i = 0; i < Math.min(received.size(), this.menu.slots.size()); i++) {
+            final Slot slot = this.menu.getSlot(i);
+            final int scene = this.sceneIndex(slot);
+            if (scene >= 0 && scene < this.previous.size() && slot.getItem() == received.get(i)
+                    && !ItemStack.matches(this.previous.get(scene), slot.getItem())) this.pickups.received(slot, now);
+        }
+    }
+
     /** The scene index of a slot, or -1 for a Java menu slot that only stands in for a logical one. */
     private int sceneIndex(final Slot slot) {
         if (this.logical == null && this.sceneSlots != this.menu.slots) return this.sceneSlots.indexOf(slot);
@@ -1562,6 +1581,12 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         try {
             graphics.pose().translate(box.bounds().x(), box.bounds().y());
             graphics.pose().scale(box.bounds().width() / 16, box.bounds().height() / 16);
+            final float scale = this.pickups.scale(slot, box.node(), this.clock.getAsLong());
+            if (scale != 1F) {
+                graphics.pose().translate(8F, 8F);
+                graphics.pose().scale(scale, scale);
+                graphics.pose().translate(-8F, -8F);
+            }
             graphics.pose().translate(-slot.x, -slot.y);
             NativeInventoryItemStyle.extract((IBedrockGuiItemStyle) graphics, NativeInventoryItemStyle.from(box.node(), alpha),
                     () -> this.widget(slot).extractRenderState(graphics));

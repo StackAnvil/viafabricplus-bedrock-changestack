@@ -21,10 +21,13 @@
 
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
+import com.viaversion.viafabricplus.bedrock.screen.container.BedrockNativeContainerScreen;
 import com.viaversion.viafabricplus.bedrock.screen.container.BedrockNativeContainers;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket;
+import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
 
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -33,9 +36,17 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(ClientPacketListener.class)
 public abstract class MixinNativeContainerPresentation {
+    @Inject(method = "handleContainerSetSlot", at = @At("RETURN"))
+    private void afterSlot(final ClientboundContainerSetSlotPacket packet, final CallbackInfo callback) {
+        if (Minecraft.getInstance().gui.screen() instanceof BedrockNativeContainerScreen screen)
+            screen.slotReceived((ClientPacketListener) (Object) this, packet.getContainerId(), packet.getSlot(), packet.getItem());
+    }
+
     @Inject(method = "handleContainerContent", at = @At("RETURN"))
     private void afterContents(
             final ClientboundContainerSetContentPacket packet, final CallbackInfo callback) {
+        if (Minecraft.getInstance().gui.screen() instanceof BedrockNativeContainerScreen screen)
+            screen.contentsReceived((ClientPacketListener) (Object) this, packet.containerId(), packet.items());
         BedrockNativeContainers.contents(
                 (ClientPacketListener) (Object) this, packet.containerId());
     }
