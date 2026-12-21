@@ -38,6 +38,7 @@ import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiCursorPlacement;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiAnimations;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPresentation;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiProgress;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiRenderer;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiText;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
@@ -68,6 +69,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.input.CharacterEvent;
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryAction;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InputMode;
 import net.raphimc.viabedrock.protocol.model.InventoryOptions;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -124,7 +126,6 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             Set.of(
                     "inventory_item_renderer", NativeStructurePreview.RENDERER,
                     "hover_text_renderer",
-                    "progress_bar_renderer",
                     "flying_item_renderer",
                     "live_horse_renderer", "live_player_renderer", "bundle_tooltip_renderer",
                     NativeEquipmentPreview.RENDERER, NativeUiRenderer.GRADIENT_RENDERER, "banner_pattern_renderer", "enchanting_book_renderer");
@@ -745,8 +746,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                     && NativeUiInput.parse(node.properties()).mappings().stream().anyMatch(mapping -> mapping.target() == NativeUiInput.symbol("button.search_bar_clear")))
                 throw new IllegalArgumentException("Native cooking search is unavailable");
             final String custom = node.string("renderer", "");
-            if (custom.equals("progress_bar_renderer"))
-                NativeInventoryProgress.quads(draw.box(), draw.alpha(), 1);
+            if (custom.equals(NativeUiProgress.RENDERER))
+                NativeUiProgress.validate(draw.box(), this.inputMode() == InputMode.Touch.getValue());
         }
         final var current = this.sceneSlots.stream().map(slot -> slot.getItem().copy()).toList();
         if (!this.previous.isEmpty()) this.flights.update(this.previous, current, this.anchors(), this.clock.getAsLong());
@@ -1483,7 +1484,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             for (final var draw : this.draws) {
                 final var box = draw.box();
                 if (this.vanillaCursor.contains(box.node()) && !(this.cookingHold.selecting()
-                        && box.node().string("renderer", "").equals("progress_bar_renderer"))) continue;
+                        && box.node().string("renderer", "").equals(NativeUiProgress.RENDERER))) continue;
                 if (!NativeUiRenderer.visible(draw)) continue;
                 // The draw list is already in painter order. Java searches every earlier element of a stratum for
                 // overlap on each blit, so one large layer such as a full item grid costs quadratic time per frame.
@@ -1507,7 +1508,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                         this.structures.draw(this.minecraft, graphics, box, draw.alpha(), delta);
                     else if (custom.equals("inventory_item_renderer"))
                         this.item(graphics, box, mouseX, mouseY, draw.alpha());
-                    else if (custom.equals("progress_bar_renderer"))
+                    else if (custom.equals(NativeUiProgress.RENDERER))
                         this.progress(graphics, box, draw.alpha());
                     else if (custom.equals("flying_item_renderer")
                             && box.node() == this.flightOwner()) this.flying(graphics, draw.alpha());
@@ -1755,14 +1756,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             final var node = new NativeUiScene.Node(box.node().name(), box.node().type(), props, box.node().children(), box.node().action());
             progress = new NativeUiLayout.Box(node, box.bounds(), box.clip(), box.content(), box.scrollViewport(), box.layer(), box.children());
         }
-        for (final var quad : NativeInventoryProgress.quads(progress, alpha, this.nativeViewport().scale())) {
-            graphics.pose().pushMatrix();
-            try {
-                graphics.pose().translate(quad.bounds().x(), quad.bounds().y());
-                graphics.pose().scale(quad.bounds().width(), quad.bounds().height());
-                graphics.fill(0, 0, 1, 1, quad.color().argb());
-            } finally { graphics.pose().popMatrix(); }
-        }
+        NativeUiProgress.draw(graphics, progress, alpha, this.nativeViewport().scale(), this.inputMode() == InputMode.Touch.getValue());
     }
 
     private void flying(final GuiGraphicsExtractor graphics, final float alpha) {
