@@ -66,7 +66,12 @@ import org.joml.Vector3f;
 import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.item.FallingBlockEntity;
+import net.minecraft.client.renderer.block.BlockModelRenderState;
+import net.minecraft.client.renderer.block.BlockModelResolver;
 import net.minecraft.client.renderer.block.MovingBlockRenderState;
+import net.minecraft.client.renderer.block.model.BlockDisplayContext;
+import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
+import net.minecraft.world.entity.vehicle.minecart.MinecartTNT;
 import net.minecraft.client.renderer.entity.state.FallingBlockRenderState;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.ItemStack;
@@ -121,11 +126,13 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
 
     private final ArmorModelSet<BedrockNativeArmorModel> armorModels;
     private final EquipmentLayerRenderer equipment;
+    private final BlockModelResolver blocks;
 
     public BedrockWorldActorRenderer(final EntityRendererProvider.Context context) {
         super(context);
         this.armorModels = ModelLayers.PLAYER_ARMOR.map(layer -> new BedrockNativeArmorModel(context.bakeLayer(layer)));
         this.equipment = context.getEquipmentRenderer();
+        this.blocks = context.getBlockModelResolver();
     }
     @Override public State createRenderState() { return new State(); }
 
@@ -351,6 +358,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         super.extractRenderState(entity, state, partial);
         state.item = null;
         state.movingBlock = null;
+        state.cartLoad = null;
         final var original = this.nativeItems.get(entity);
         if (original != null) {
             // The native shadows of these renderers are untraced, so they keep the Java renderer's shadow radius.
@@ -364,6 +372,16 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         // A pending definition draws nothing; the state keeps its empty draw lists.
         if (actor == null || actor.frame == null) return;
         state.nativeShadowRadius = actor.shadowRadius;
+        if (entity instanceof AbstractMinecart cart && !cart.getDisplayBlockState().isAir()) {
+            final var load = new BlockModelRenderState();
+            this.blocks.update(load, cart.getDisplayBlockState(), BlockDisplayContext.create());
+            if (!load.isEmpty()) {
+                state.cartLoad = load;
+                state.cartOffset = cart.getDisplayOffset();
+                state.cartFuse = cart instanceof MinecartTNT ? BedrockActorState.minecartFuse(cart.getUUID()) : -1;
+                state.cartPartial = partial;
+            }
+        }
         state.pose = actor.frame.pose(); state.yaw = actor.yaw; state.scale = actor.scale; state.scriptScale = actor.frame.scale();
         state.hardcoded = actor.playback.hardcoded();
         if (state.hardcoded != null) this.hardcodedPose(entity, actor, state, partial);
@@ -766,6 +784,22 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         poses.scale(-1F, -1F, 1F);
     }
 
+    static void poseCartLoad(final PoseStack poses, final float yaw, final float scale, final int offset,
+                             final int fuse, final float partial) {
+        // Java places the cart at its base. Bedrock centers the load at the actor origin plus the scaled offset.
+        poses.translate(0F, .35F, 0F);
+        poses.rotateDegrees(Axis.YP, 180F - yaw);
+        final float size = .75F * scale;
+        poses.scale(size, size, size);
+        poses.translate(0F, offset / 16F, 0F);
+        if (fuse >= 0) {
+            final float progress = Math.clamp(1F - (fuse - partial + 1F) / 10F, 0F, 1F);
+            final float swell = 1F + .3F * progress * progress * progress * progress;
+            poses.scale(swell, swell, swell);
+        }
+        poses.translate(-.5F, -.5F, -.5F);
+    }
+
     @Override
     public void submit(final State state, final PoseStack poses, final SubmitNodeCollector nodes, final CameraRenderState camera) {
         if (state.item != null || state.movingBlock != null) {
@@ -785,6 +819,15 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         if (state.scriptScale == null) {
             super.submit(state, poses, nodes, camera);
             return;
+        }
+        if (state.cartLoad != null) {
+            poses.pushPose();
+            try {
+                poseCartLoad(poses, state.yaw, state.scale, state.cartOffset, state.cartFuse, state.cartPartial);
+                final boolean flash = state.cartFuse >= 0 && state.cartFuse / 5 % 2 == 0;
+                state.cartLoad.submit(poses, nodes, state.lightCoords, flash ? OverlayTexture.pack(.8F * (1F - (state.cartFuse - state.cartPartial + 1F) / 100F), false)
+                        : OverlayTexture.NO_OVERLAY, state.outlineColor);
+            } finally { poses.popPose(); }
         }
         if (state.rope != null) submitRope(state.rope, poses, nodes, state.lightCoords);
         poses.pushPose();
@@ -830,6 +873,9 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         private ItemStackRenderState item;
         private ItemMesh itemMesh;
         private MovingBlockRenderState movingBlock;
+        private BlockModelRenderState cartLoad;
+        private int cartOffset, cartFuse;
+        private float cartPartial;
         private float itemBob, itemSpin;
         private boolean itemBlock;
         private int itemCopies;

@@ -108,6 +108,10 @@ public final class BedrockActorState {
         ACTORS.apply(message, localPlayer);
     }
 
+    public static int minecartFuse(final UUID uuid) {
+        return ACTORS.minecartFuse(uuid);
+    }
+
     public static NativeActorMessage.Snapshot state(final UUID uuid) {
         return PhysicalReplayContext.actor(uuid, () -> ACTORS.get(uuid));
     }
