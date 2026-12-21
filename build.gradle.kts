@@ -64,6 +64,7 @@ dependencies {
     implementation(viaFabricPlusDependency)
 
     jarInJar(viaBedrockDependency) {
+        exclude(group = "org.joml", module = "joml") // Minecraft provides JOML.
         exclude(group = "com.mojang", module = "brigadier")
         exclude(group = "at.yawk.lz4", module = "lz4-java")
         exclude(group = "io.netty")
