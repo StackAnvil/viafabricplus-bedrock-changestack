@@ -55,6 +55,14 @@ class BedrockScoreboardImagesTest {
     }
 
     @Test
+    void plainSidebarFitsTheWidestNameAndScoreOnDifferentRowsAndKeepsAnEmptyTitleVisible() {
+        assertEquals(new BedrockScoreboardRenderer.TextLayout(492, 129, 209),
+            BedrockScoreboardRenderer.textLayout(640, 347, 29, 99, 36, 7));
+        assertEquals(new BedrockScoreboardRenderer.TextLayout(468, 164, 174),
+            BedrockScoreboardRenderer.textLayout(640, 347, 168, 0, 0, 0));
+    }
+
+    @Test
     void onlyAnAcceptedServerPackAndExactDedicatedTitleActivateImages() {
         final var listener = new BedrockScoreboardImages();
         final var local = resources(PackSource.DEFAULT, true);

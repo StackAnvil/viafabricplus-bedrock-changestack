@@ -31,6 +31,9 @@ import net.minecraft.network.chat.numbers.StyledFormat;
 import net.minecraft.world.scores.Objective;
 import net.minecraft.world.scores.PlayerScoreEntry;
 import net.minecraft.world.scores.PlayerTeam;
+import net.minecraft.locale.Language;
+import net.minecraft.network.chat.FormattedText;
+import net.minecraft.util.FormattedCharSequence;
 
 import java.util.Comparator;
 import java.util.ArrayList;
@@ -52,12 +55,15 @@ public final class BedrockScoreboardRenderer {
                                  final Objective objective, final Comparator<PlayerScoreEntry> order) {
         if (!BedrockRenderingMetadata.active()) return false;
         final var image = BedrockScoreboardImages.image(objective.getDisplayName());
-        if (image == null) return false;
         final var scoreboard = objective.getScoreboard();
         final var format = objective.numberFormatOrDefault(StyledFormat.SIDEBAR_DEFAULT);
         final var entries = scoreboard.listPlayerScores(objective).stream().filter(entry -> !entry.isHidden()).sorted(order).limit(15)
             .map(entry -> new Entry(PlayerTeam.formatNameForTeam(scoreboard.getPlayersTeam(entry.owner()), entry.ownerName()), entry.formatValue(format)))
             .toList();
+        if (image == null) {
+            renderText(graphics, font, objective.getDisplayName(), entries);
+            return true;
+        }
         int width = image.width() + Math.abs(image.offsetX()) * 2;
         final int separator = font.width(": ");
         for (final var entry : entries) {
@@ -138,6 +144,54 @@ public final class BedrockScoreboardRenderer {
     }
 
     record Quad(int left, int top, int right, int bottom, int u, int v, int sourceWidth, int sourceHeight) {
+    }
+
+    private static void renderText(final GuiGraphicsExtractor graphics, final Font font, final Component title, final List<Entry> entries) {
+        final var heading = truncate(font, title, 170);
+        final var names = new ArrayList<FormattedCharSequence>(entries.size());
+        int nameWidth = 0;
+        int scoreWidth = 0;
+        for (final var entry : entries) {
+            final var name = truncate(font, entry.name, 100);
+            names.add(name);
+            nameWidth = Math.max(nameWidth, font.width(name));
+            scoreWidth = Math.max(scoreWidth, font.width(entry.score));
+        }
+        final int right = graphics.guiWidth();
+        final int titleWidth = Math.max(0, font.width(heading) - 1);
+        final var panel = textLayout(right, graphics.guiHeight(), titleWidth, nameWidth, scoreWidth, entries.size());
+        graphics.fill(panel.left, panel.top, right, panel.top + 9, 0xCA000000);
+        graphics.fill(panel.left, panel.top + 9, right, panel.bottom, 0x7A000000);
+        graphics.pose().pushMatrix();
+        try {
+            graphics.pose().translate((panel.left + right - titleWidth) * 0.5F, 0);
+            graphics.text(font, heading, 0, panel.top + 1, 0xFFFFFFFF, false);
+        } finally {
+            graphics.pose().popMatrix();
+        }
+        for (int i = 0; i < entries.size(); i++) {
+            final int y = panel.top + 11 + i * 10;
+            graphics.text(font, names.get(i), panel.left + 2, y, 0xFFFFFFFF, false);
+            final String score = entries.get(i).score.getString();
+            if (!score.isEmpty()) graphics.text(font, score, right - 1 - font.width(score), y, 0xFFFF0000, false);
+        }
+    }
+
+    private static FormattedCharSequence truncate(final Font font, final Component text, final int limit) {
+        if (font.width(text) <= limit + 1) return text.getVisualOrderText();
+        final var prefix = font.substrByWidth(text, limit + 1 - font.width("..."));
+        return Language.getInstance().getVisualOrder(FormattedText.composite(prefix, FormattedText.of("...")));
+    }
+
+    static TextLayout textLayout(final int right, final int height, final int titleWidth, final int nameWidth, final int scoreWidth, final int rows) {
+        // The last glyph has no trailing space. The two columns size independently.
+        final int columns = nameWidth + (scoreWidth == 0 ? 0 : 10 + scoreWidth) - 1;
+        final int halfHeight = (rows + 1) * 5;
+        final int center = height / 2 - 4;
+        return new TextLayout(right - 4 - Math.max(titleWidth, columns), center - halfHeight, center + halfHeight);
+    }
+
+    record TextLayout(int left, int top, int bottom) {
     }
 
     private record Entry(Component name, Component score) {
