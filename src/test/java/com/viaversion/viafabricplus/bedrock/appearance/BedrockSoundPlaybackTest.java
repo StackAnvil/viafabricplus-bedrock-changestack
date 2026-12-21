@@ -24,8 +24,12 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 import com.mojang.blaze3d.audio.SoundBuffer;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockChannelAccess;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
+import net.minecraft.SharedConstants;
 import net.minecraft.client.sounds.ChannelAccess;
+import net.minecraft.server.Bootstrap;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.api.model.SoundPlaybackMessage;
 import net.raphimc.viabedrock.protocol.model.PlaySound;
 import net.raphimc.viabedrock.protocol.model.SoundUpdate;
@@ -49,6 +53,19 @@ final class BedrockSoundPlaybackTest {
     private static final byte[] PCM = {1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6, 0, 7, 0, 8, 0};
     private static final BedrockSoundEvent.Selection SELECTION = new BedrockSoundEvent.Selection(
             new BedrockSoundEvent.Sample("effect", 1, 1, 1, false, false, true, true), 1, 1, false);
+
+    @Test
+    void attachedSoundFollowsMovementAndKeepsItsLastPositionAfterRemoval() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        final Entity actor = mock(Entity.class);
+        final Vec3 moved = new Vec3(3, 10, -5);
+        when(actor.position()).thenReturn(Vec3.ZERO, moved, new Vec3(90, 0, 0));
+        final var attachment = new BedrockSoundPlayback.Attachment(actor);
+        assertEquals(moved, attachment.position());
+        when(actor.isRemoved()).thenReturn(true);
+        assertEquals(moved, attachment.position());
+    }
 
     @Test
     void omittedDelayStartsWhenReadyButZeroAndPositiveDelaysCatchUpAcrossLoops() {

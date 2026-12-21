@@ -30,6 +30,7 @@ import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockChannelAcce
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockSoundEngine;
 import com.viaversion.viafabricplus.bedrock.injection.mixin.features.sound.MixinBedrockChannel;
 import com.viaversion.viafabricplus.bedrock.injection.mixin.features.sound.MixinBedrockSoundManager;
+import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.sounds.AudioStream;
 import net.minecraft.client.sounds.ChannelAccess;
@@ -42,6 +43,7 @@ import net.raphimc.viabedrock.api.model.SoundListenerRange;
 import net.raphimc.viabedrock.protocol.model.PlaySound;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.model.SoundUpdate;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.lwjgl.openal.AL;
 import org.lwjgl.openal.AL10;
@@ -49,6 +51,7 @@ import org.lwjgl.openal.AL11;
 
 import javax.sound.sampled.AudioFormat;
 import java.io.IOException;
+import java.lang.ref.WeakReference;
 import java.nio.ByteBuffer;
 import java.util.ArrayDeque;
 import java.util.Arrays;
@@ -117,6 +120,14 @@ public final class BedrockSoundPlayback {
         final var access = (IBedrockSoundEngine) engine;
         if (!access.viaFabricPlusBedrock$isLoaded()) return;
         if (request != null) {
+            final Long runtimeId = request.play.sound().soundOptions();
+            if (runtimeId != null && minecraft.level != null) {
+                final var actor = BedrockActorState.stateByRuntimeId(runtimeId);
+                if (actor != null) {
+                    final Entity entity = actor.localPlayer() ? minecraft.player : minecraft.level.getEntity(actor.uuid());
+                    if (entity != null) request.attachment = new Attachment(entity);
+                }
+            }
             final Vec3 listener = engine.getListenerTransform().position();
             if (!request.play.sound().passesListenerRange((float) listener.x, (float) listener.y, (float) listener.z)) return;
             if (request.play.sound().startDelay() == null) BedrockSoundCaptions.accept(request.play, engine.getListenerTransform());
@@ -142,6 +153,7 @@ public final class BedrockSoundPlayback {
                         cancel(state, request);
                         return;
                     }
+                    final Vec3 origin = request != null && request.attachment != null ? request.attachment.position() : position;
                     final ChannelAccess channels = access.viaFabricPlusBedrock$channels();
                     channels.createHandle(sound.selection().sample().stream() ? Library.Pool.STREAMING : Library.Pool.STATIC)
                             .whenComplete((handle, error) -> {
@@ -163,7 +175,7 @@ public final class BedrockSoundPlayback {
                                                 handle, () -> state.bytes.addAndGet(-size));
                                         return;
                                     }
-                                    start(state, handle, channel, sound, position, access, request);
+                                    start(state, handle, channel, sound, origin, access, request);
                                 });
                             });
                 });
@@ -300,7 +312,25 @@ public final class BedrockSoundPlayback {
         }
     }
 
+    // Resolve once on the client thread. A replacement can reuse both the runtime ID and UUID.
+    static final class Attachment {
+        private final WeakReference<Entity> target;
+        private Vec3 lastPosition;
+
+        Attachment(final Entity entity) {
+            this.target = new WeakReference<>(entity);
+            this.lastPosition = entity.position();
+        }
+
+        Vec3 position() {
+            final Entity entity = this.target.get();
+            if (entity != null && !entity.isRemoved()) this.lastPosition = entity.position();
+            return this.lastPosition;
+        }
+    }
+
     static final class ServerRequest {
+        private Attachment attachment;
         private final SoundPlaybackMessage.Play play;
         private final BedrockSoundEnvelope envelope;
         private final ArrayDeque<Command> commands = new ArrayDeque<>();
@@ -468,7 +498,8 @@ public final class BedrockSoundPlayback {
                 AL10.alSourcef(source, AL10.AL_MAX_DISTANCE, attenuation.maximum());
                 AL10.alSourcef(source, AL10.AL_ROLLOFF_FACTOR, 1);
             } else channel.disableAttenuation();
-            final Voice voice = new Voice(buffer, audio.pcm().length, category, selection.volume(), source, request);
+            final Voice voice = new Voice(buffer, audio.pcm().length, category, selection.volume(), source, request,
+                    positional && request != null ? request.attachment : null);
             state.voices.put(handle, voice);
             if (request != null) request.voice = voice;
             volume(channel, voice, engine);
@@ -515,7 +546,13 @@ public final class BedrockSoundPlayback {
                     state.bytes.addAndGet(-voice.bytes);
                     cancel(state, voice.request);
                 }
-            } else handle.execute(channel -> volume(channel, voice, access));
+            } else {
+                final Vec3 position = voice.attachment == null ? null : voice.attachment.position();
+                handle.execute(channel -> {
+                    if (position != null) channel.setSelfPosition(position);
+                    volume(channel, voice, access);
+                });
+            }
         });
     }
 
@@ -618,7 +655,8 @@ public final class BedrockSoundPlayback {
         }
     }
 
-    private record Voice(SoundBuffer buffer, int bytes, SoundSource category, float volume, int source, ServerRequest request) {}
+    private record Voice(SoundBuffer buffer, int bytes, SoundSource category, float volume, int source, ServerRequest request,
+                         Attachment attachment) {}
 
     private static final class PcmStream implements AudioStream {
         private final AudioFormat format;
