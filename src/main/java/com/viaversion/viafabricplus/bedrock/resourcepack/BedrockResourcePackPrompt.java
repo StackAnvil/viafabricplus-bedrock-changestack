@@ -26,6 +26,8 @@ import java.math.RoundingMode;
 import java.util.List;
 import net.raphimc.viabedrock.protocol.provider.ResourcePackDownloadProvider.Choice;
 import net.raphimc.viabedrock.protocol.provider.ResourcePackDownloadProvider.Offer;
+import net.raphimc.viabedrock.protocol.provider.ResourcePackDownloadProvider.Pack;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The Bedrock "Download Resource Packs?" dialog. Bedrock 1.26.60.5 ui/progress_screen.json defines one popup per
@@ -57,6 +59,26 @@ public enum BedrockResourcePackPrompt {
 
     public String messageKey() {
         return "bedrock_resource_packs.viafabricplus.message." + this.message;
+    }
+
+    static @Nullable String rayTracingWarningKey(final Offer offer) {
+        boolean required = false;
+        boolean optional = false;
+        for (final Pack pack : offer.packs()) {
+            if (!pack.rayTracing()) {
+                continue;
+            }
+            if (offer.serverRequired() || pack.required()) {
+                required = true;
+            } else {
+                optional = true;
+            }
+        }
+        if (!required && !optional) {
+            return null;
+        }
+        final String group = required ? (optional ? "optionalAndRequired" : "required") : "optional";
+        return "bedrock_resource_packs.viafabricplus.noRayTracingSupport." + group;
     }
 
     public List<Choice> buttons() {

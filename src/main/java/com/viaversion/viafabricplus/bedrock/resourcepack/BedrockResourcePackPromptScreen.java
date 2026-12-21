@@ -45,11 +45,18 @@ public final class BedrockResourcePackPromptScreen extends ConfirmScreen {
 
     private BedrockResourcePackPromptScreen(final BedrockResourcePackPrompt prompt, final Offer offer, final @Nullable Screen previous,
                                             final CompletableFuture<Choice> choice) {
-        super(ignored -> { }, Component.translatable("bedrock_resource_packs.viafabricplus.title"), Component.translatable(prompt.messageKey()));
+        super(ignored -> { }, Component.translatable("bedrock_resource_packs.viafabricplus.title"), message(prompt, offer));
         this.prompt = prompt;
         this.offer = offer;
         this.previous = previous;
         this.choice = choice;
+    }
+
+    private static Component message(final BedrockResourcePackPrompt prompt, final Offer offer) {
+        final var message = Component.translatable(prompt.messageKey());
+        // The Java renderer cannot apply Bedrock ray-tracing materials.
+        final String warning = BedrockResourcePackPrompt.rayTracingWarningKey(offer);
+        return warning == null ? message : message.append("\n\n").append(Component.translatable(warning));
     }
 
     /** Must run on the client thread. */

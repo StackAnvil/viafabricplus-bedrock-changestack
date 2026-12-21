@@ -30,6 +30,7 @@ import net.raphimc.viabedrock.protocol.provider.ResourcePackDownloadProvider.Pac
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 class BedrockResourcePackPromptTest {
 
@@ -46,6 +47,18 @@ class BedrockResourcePackPromptTest {
                 BedrockResourcePackPrompt.of(new Offer(false, List.of(ADD_ON))).buttons());
         assertEquals(List.of(Choice.DOWNLOAD_ALL, Choice.LEAVE),
                 BedrockResourcePackPrompt.of(new Offer(true, List.of(TEXTURES))).buttons());
+    }
+
+    @Test
+    void warningOnlyNamesGroupsWithRayTracingAssets() {
+        final Pack optional = new Pack(TEXTURES.key(), 1, false, true);
+        final Pack required = new Pack(ADD_ON.key(), 1, true, true);
+        final String prefix = "bedrock_resource_packs.viafabricplus.noRayTracingSupport.";
+        assertNull(BedrockResourcePackPrompt.rayTracingWarningKey(new Offer(false, List.of(ADD_ON, TEXTURES))));
+        assertEquals(prefix + "optional", BedrockResourcePackPrompt.rayTracingWarningKey(new Offer(false, List.of(ADD_ON, optional))));
+        assertEquals(prefix + "required", BedrockResourcePackPrompt.rayTracingWarningKey(new Offer(false, List.of(required, TEXTURES))));
+        assertEquals(prefix + "optionalAndRequired", BedrockResourcePackPrompt.rayTracingWarningKey(new Offer(false, List.of(optional, required))));
+        assertEquals(prefix + "required", BedrockResourcePackPrompt.rayTracingWarningKey(new Offer(true, List.of(optional, required))));
     }
 
     @Test
