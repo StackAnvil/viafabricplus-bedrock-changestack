@@ -46,6 +46,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 public final class NativeUiRenderer implements NativeUiLayout.Metrics {
     /** Bedrock's two-color fill, used by vanilla screen backgrounds and The Hive's form panels. */
     public static final String GRADIENT_RENDERER = "gradient_renderer";
+    private static final String HEART_RENDERER = "heart_renderer";
     private static final String HUNGER_RENDERER = "hunger_renderer";
     private static final String BUBBLES_RENDERER = "bubbles_renderer";
     private static final Identifier AIR_FULL = Identifier.withDefaultNamespace("hud/air");
@@ -57,12 +58,14 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
     private static final Identifier ARMOR_EMPTY = Identifier.withDefaultNamespace("hud/armor_empty");
 
     static boolean shared(final String renderer) {
-        return renderer.equals(HUNGER_RENDERER) || renderer.equals(BUBBLES_RENDERER) || renderer.equals(ARMOR_RENDERER) || renderer.equals(GRADIENT_RENDERER);
+        return renderer.equals(HEART_RENDERER) || renderer.equals(HUNGER_RENDERER) || renderer.equals(BUBBLES_RENDERER)
+            || renderer.equals(ARMOR_RENDERER) || renderer.equals(GRADIENT_RENDERER);
     }
 
     private final NativeUiActorPortraits portraits = new NativeUiActorPortraits();
     private final Font font;
     private final NativeUiImages images;
+    private final Map<NativeUiScene.Node, NativeUiHearts> hearts = new IdentityHashMap<>();
     private final Map<NativeUiScene.Node, NativeUiHunger> hunger = new IdentityHashMap<>();
     private final Map<NativeUiScene.Node, Component> texts = new IdentityHashMap<>();
     private final Map<NativeUiScene.Node, WrappedText> wrapped = new IdentityHashMap<>();
@@ -72,7 +75,7 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
         this.images = images;
     }
 
-    public void reset() { this.texts.clear(); this.wrapped.clear(); this.hunger.clear(); }
+    public void reset() { this.texts.clear(); this.wrapped.clear(); this.hunger.clear(); this.hearts.clear(); }
     public void retain(final List<NativeUiScene.Node> roots) {
         final Set<NativeUiScene.Node> live = Collections.newSetFromMap(new IdentityHashMap<>());
         for (final var root : roots) collect(root, live);
@@ -126,6 +129,8 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
         else if (node.type().equals("custom")) {
             switch (node.string("renderer", "")) {
                 case GRADIENT_RENDERER -> gradient(graphics, draw.box(), draw.alpha());
+                case HEART_RENDERER -> this.hearts.computeIfAbsent(node, ignored -> new NativeUiHearts())
+                    .draw(graphics, draw.box(), draw.alpha());
                 case HUNGER_RENDERER -> this.hunger.computeIfAbsent(node, ignored -> new NativeUiHunger())
                     .draw(graphics, draw.box(), draw.alpha());
                 case BUBBLES_RENDERER -> bubbles(graphics, draw.box(), draw.alpha());

@@ -21,12 +21,14 @@
 
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
+import com.viaversion.viafabricplus.bedrock.hud.BedrockHudVisibility;
 import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.effect.MobEffects;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.HudElement;
 
 /** One update counter per authored control, independent of other rows in the same scene. */
 final class NativeUiHunger {
@@ -41,6 +43,7 @@ final class NativeUiHunger {
         final var food = client.player.getFoodData();
         final Row row = Row.layout(food.getFoodLevel(), food.getSaturationLevel(), this.updates);
         final Sprites sprites = client.player.hasEffect(MobEffects.HUNGER) ? HUNGER : NORMAL;
+        if (BedrockHudVisibility.hidden(HudElement.Hunger)) return;
         final int color = NativeUiColor.WHITE.argb(alpha);
         graphics.pose().pushMatrix();
         try {

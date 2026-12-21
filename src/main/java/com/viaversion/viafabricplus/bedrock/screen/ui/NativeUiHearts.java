@@ -1,0 +1,139 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2021-2026 the original authors
+ *                         - Florian Reuth <git@florianreuth.de>
+ *                         - RK_01/RaphiMC
+ * Copyright (C) 2023-2026 ViaVersion and contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+package com.viaversion.viafabricplus.bedrock.screen.ui;
+
+import com.viaversion.viafabricplus.bedrock.hud.BedrockHudVisibility;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.Util;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.level.levelgen.XoroshiroRandomSource;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.HudElement;
+
+/** Health changes flash against the last stable value, independently for each control. */
+final class NativeUiHearts {
+    private static final Identifier EMPTY = sprite("container");
+    private static final Identifier BLINK = sprite("container_blinking");
+    private int previous = -1;
+    private int stable;
+    private long changed;
+    private long flashUntil;
+
+    void draw(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box, final float alpha) {
+        final var client = Minecraft.getInstance();
+        final var player = client.player;
+        if (player == null || client.gameMode == null || !client.gameMode.getPlayerMode().isSurvival()) return;
+        final long tick = Util.getMillis() / 50;
+        final var frame = update(tick, player.getMaxHealth(), player.getHealth(), player.getAbsorptionAmount(),
+            player.hasEffect(MobEffects.REGENERATION));
+        final Style style = Style.select(player.hasEffect(MobEffects.POISON), player.hasEffect(MobEffects.WITHER), player.isFullyFrozen());
+        final boolean hardcore = player.level().getLevelData().isHardcore();
+        final Sprites health = style.sprites(hardcore);
+        final Sprites absorption = (style == Style.WITHER ? style : Style.ABSORPTION).sprites(hardcore);
+        if (BedrockHudVisibility.hidden(HudElement.Health)) return;
+        final int color = NativeUiColor.WHITE.argb(alpha);
+        final var random = frame.health() <= 4 ? new XoroshiroRandomSource((long) (int) tick * 0x4c627L) : null;
+        graphics.pose().pushMatrix();
+        try {
+            graphics.pose().translate(box.bounds().x(), box.bounds().y());
+            // Bedrock consumes the seeded shake offsets from the last slot back to the first.
+            for (int i = frame.slots() - 1; i >= 0; i--) {
+                final int x = i % 10 * 8;
+                final int y = frame.y(i) + (random == null ? 0 : (random.nextInt() >>> 31) - 1);
+                graphics.blitSprite(GuiPipeline.TEXTURED, frame.flash() ? BLINK : EMPTY, x, y, 9, 9, color);
+                if (i >= frame.baseSlots()) {
+                    absorption.draw(graphics, frame.absorption() - (i - frame.baseSlots()) * 2, false, x, y, color);
+                } else {
+                    if (frame.flash()) health.draw(graphics, frame.stable() - i * 2, true, x, y, color);
+                    health.draw(graphics, frame.health() - i * 2, false, x, y, color);
+                }
+            }
+        } finally {
+            graphics.pose().popMatrix();
+        }
+    }
+
+    Frame update(final long tick, final float maxHealth, final float current, final float extra, final boolean regenerating) {
+        final int maximum = points(maxHealth);
+        final int health = Math.min(points(current), maximum);
+        if (this.previous < 0 || this.previous == 0 && health > 0) {
+            this.stable = health;
+            this.changed = this.flashUntil = tick;
+        } else if (health != this.previous) {
+            this.changed = tick;
+            this.flashUntil = tick + (health < this.previous ? 20 : 10);
+        } else if (tick - this.changed > 20) {
+            this.stable = health;
+        }
+        this.previous = health;
+        final long remaining = this.flashUntil - tick;
+        return new Frame((maximum + 1) / 2, health, points(extra), Math.min(maximum, this.stable),
+            remaining > 0 && remaining / 3 % 2 == 1, regenerating ? (int) tick % (maximum + 5) : -1);
+    }
+
+    private static int points(final float value) {
+        return Math.clamp((int) Math.ceil(value), 0, 80);
+    }
+
+    record Frame(int baseSlots, int health, int absorption, int stable, boolean flash, int regenerationSlot) {
+        int slots() { return this.baseSlots + (this.absorption + 1) / 2; }
+        int y(final int index) { return -10 * (index / 10) + (index == this.regenerationSlot ? 2 : 0); }
+    }
+
+    enum Style {
+        NORMAL(""), POISON("poisoned_"), WITHER("withered_"), FROZEN("frozen_"), ABSORPTION("absorbing_");
+
+        private final Sprites normal;
+        private final Sprites hardcore;
+
+        Style(final String prefix) {
+            this.normal = new Sprites(prefix);
+            this.hardcore = new Sprites(prefix + "hardcore_");
+        }
+
+        static Style select(final boolean poison, final boolean wither, final boolean frozen) {
+            if (poison) return POISON;
+            if (wither) return WITHER;
+            return frozen ? FROZEN : NORMAL;
+        }
+
+        Sprites sprites(final boolean hardcore) { return hardcore ? this.hardcore : this.normal; }
+    }
+
+    private record Sprites(Identifier full, Identifier half, Identifier flashFull, Identifier flashHalf) {
+        private Sprites(final String prefix) {
+            this(sprite(prefix + "full"), sprite(prefix + "half"), sprite(prefix + "full_blinking"), sprite(prefix + "half_blinking"));
+        }
+
+        void draw(final GuiGraphicsExtractor graphics, final int points, final boolean flash, final int x, final int y, final int color) {
+            if (points <= 0) return;
+            final Identifier icon = flash ? (points == 1 ? this.flashHalf : this.flashFull) : (points == 1 ? this.half : this.full);
+            graphics.blitSprite(GuiPipeline.TEXTURED, icon, x, y, 9, 9, color);
+        }
+    }
+
+    private static Identifier sprite(final String name) {
+        return Identifier.withDefaultNamespace("hud/heart/" + name);
+    }
+}

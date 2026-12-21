@@ -1,0 +1,62 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2021-2026 the original authors
+ *                         - Florian Reuth <git@florianreuth.de>
+ *                         - RK_01/RaphiMC
+ * Copyright (C) 2023-2026 ViaVersion and contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+package com.viaversion.viafabricplus.bedrock.screen.ui;
+
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+final class NativeUiHeartsTest {
+    @Test
+    void nestedHeartsWrapOddAbsorptionAfterTheLastHealthSlot() {
+        final var root = NativeUiScene.parse("""
+            {"format":2,"root":{"type":"panel","children":[{"type":"custom","renderer":"heart_renderer","size":[1,1]}]}}
+            """, Set.of()).root();
+        assertEquals(1, root.children().size());
+        final var hearts = new NativeUiHearts();
+        final var row = hearts.update(0, 19, 8.25F, 2.5F, false);
+        assertEquals(9, row.health());
+        assertEquals(10, row.baseSlots());
+        assertEquals(12, row.slots());
+        assertEquals(0, row.y(9));
+        assertEquals(-10, row.y(10));
+        assertEquals(80, hearts.update(1, 200, 200, 200, false).slots());
+    }
+
+    @Test
+    void damageFlashesAgainstStableHealthAndRespawnClearsTheFlash() {
+        final var hearts = new NativeUiHearts();
+        hearts.update(0, 20, 20, 0, false);
+        hearts.update(1, 20, 15, 0, false);
+        final var damaged = hearts.update(4, 20, 15, 0, false);
+        assertTrue(damaged.flash());
+        assertEquals(20, damaged.stable());
+        assertFalse(hearts.update(7, 20, 15, 0, false).flash());
+        assertEquals(15, hearts.update(22, 20, 15, 0, false).stable());
+        hearts.update(23, 20, 0, 0, false);
+        final var respawn = hearts.update(26, 20, 12, 0, true);
+        assertFalse(respawn.flash());
+        assertEquals(12, respawn.stable());
+        assertEquals(2, respawn.y(1));
+    }
+}
