@@ -69,8 +69,10 @@ public final class NativeStructurePreview {
             final var from = corner(bag.get("#bottom_left_block"));
             final var to = corner(bag.get("#top_right_block"));
             if (from == null || to == null) return null;
-            final var bounds = new AABB(from).minmax(new AABB(to));
-            if (bounds.getXsize() * bounds.getYsize() * bounds.getZsize() > MAX_BLOCKS) return null;
+            // The upper corner is the far face of the region, not another block to include.
+            final var bounds = new AABB(from.getX(), from.getY(), from.getZ(), to.getX(), to.getY(), to.getZ());
+            final double volume = bounds.getXsize() * bounds.getYsize() * bounds.getZsize();
+            if (volume < 1 || volume > MAX_BLOCKS) return null;
             return new Region(bounds, !flag(bag, "#remove_blocks"), flag(bag, "#include_entities"), flag(bag, "#include_players"));
         }
 
@@ -172,22 +174,22 @@ public final class NativeStructurePreview {
         if (this.used == this.pictures.length) return;
         final var region = Region.read(box.node().properties().get("property_bag"));
         if (region == null) return;
-        // CubeCraft stages can be 3750 units wide. Fit the region in a square at the authored center,
-        // keeping the camera fixed when a scroll view clips part of the picture.
+        // Keep the authored zoom even when a large stage needs a smaller render target.
         final var bounds = box.bounds();
-        final int size = Math.round(Math.min(Math.min(bounds.width(), bounds.height()), Math.min(graphics.guiWidth(), graphics.guiHeight())));
-        if (size <= 0) return;
-        final int left = Math.round(bounds.x() + (bounds.width() - size) / 2);
-        final int top = Math.round(bounds.y() + (bounds.height() - size) / 2);
-        final var visible = new NativeUiLayout.Rect(left, top, size, size).intersect(box.clip());
+        final float side = Math.min(bounds.width(), bounds.height());
+        final int width = Math.round(Math.min(side, graphics.guiWidth()));
+        final int height = Math.round(Math.min(side, graphics.guiHeight()));
+        if (width <= 0 || height <= 0) return;
+        final int left = Math.round(bounds.x() + (bounds.width() - width) / 2);
+        final int top = Math.round(bounds.y() + (bounds.height() - height) / 2);
+        final var visible = new NativeUiLayout.Rect(left, top, width, height).intersect(box.clip());
         if (visible.width() <= 0 || visible.height() <= 0) return;
         final var frame = extract(client, region, this.pictures[this.used++], alpha, delta);
         if (frame.blocks.isEmpty() && frame.actors.isEmpty()) return;
-        // The diagonal encloses every corner at any rotation.
-        final float scale = size / (float) region.bounds.getMaxPosition().distanceTo(region.bounds.getMinPosition());
+        final float scale = 0.95F * side / (float) region.bounds.getMaxPosition().distanceTo(region.bounds.getMinPosition());
         // PIP reverses Z. Flip Y and Z together before applying Bedrock's pitch and yaw.
         final var rotation = new Quaternionf().rotationX((float) Math.PI)
                 .rotateX((float) Math.toRadians(10)).rotateY((float) Math.toRadians(95));
-        graphics.entity(frame, scale, new Vector3f(), rotation, null, left, top, left + size, top + size);
+        graphics.entity(frame, scale, new Vector3f(), rotation, null, left, top, left + width, top + height);
     }
 }

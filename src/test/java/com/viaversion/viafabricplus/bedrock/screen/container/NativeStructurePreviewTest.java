@@ -77,7 +77,7 @@ final class NativeStructurePreviewTest {
         when(dispatcher.extractEntity(entity, .5F)).thenReturn(actor);
         final var node = NativeUiScene.parse("""
                 {"format":1,"root":{"type":"custom","renderer":"3d_structure_renderer","property_bag":{
-                 "#bottom_left_block":[-12,252,24],"#top_right_block":[-9,255,27],
+                 "#bottom_left_block":[-12,252,24],"#top_right_block":[-8,256,28],
                  "#include_entities":true,"#include_players":false,"#remove_blocks":true}}}
                 """, Set.of(NativeStructurePreview.RENDERER)).root();
         final var box = new NativeUiLayout.Box(node, new NativeUiLayout.Rect(-1555, 60, 3750, 200),
@@ -87,7 +87,7 @@ final class NativeStructurePreviewTest {
         when(graphics.guiHeight()).thenReturn(320);
         new NativeStructurePreview().draw(client, graphics, box, .75F, .5F);
         final var frame = ArgumentCaptor.forClass(NativeStructurePreview.Frame.class);
-        verify(graphics).entity(frame.capture(), anyFloat(), any(), any(), isNull(), eq(220), eq(60), eq(420), eq(260));
+        verify(graphics).entity(frame.capture(), floatThat(scale -> Math.abs(scale - 27.424137F) < .0001F), any(), any(), isNull(), eq(220), eq(60), eq(420), eq(260));
         verify(client.level, never()).getBlockState(any(BlockPos.class));
         verify(dispatcher, never()).extractEntity(eq(player), anyFloat());
         final var pose = new PoseStack();
@@ -95,10 +95,18 @@ final class NativeStructurePreviewTest {
         final var camera = new CameraRenderState();
         frame.getValue().submit(dispatcher, camera, pose, collector);
         verify(dispatcher).submit(actor, camera, .5, -1, 0, pose, collector);
+
+        // A shorter screen and a partial scroll clip must not shrink or recenter the stage.
+        when(graphics.guiHeight()).thenReturn(120);
+        final var clipped = new NativeUiLayout.Box(node, new NativeUiLayout.Rect(-1555, -40, 3750, 200),
+                new NativeUiLayout.Rect(310, 0, 90, 120), null, null, 0, List.of());
+        new NativeStructurePreview().draw(client, graphics, clipped, .75F, .5F);
+        verify(graphics).entity(any(), floatThat(scale -> Math.abs(scale - 27.424137F) < .0001F),
+                any(), any(), isNull(), eq(220), eq(0), eq(420), eq(120));
     }
 
     @Test
-    void includesBothCornersButNeverReadsAnUnloadedNeighbor() {
+    void excludesTheUpperFaceAndNeverReadsAnUnloadedNeighbor() {
         final var client = mock(Minecraft.class);
         client.level = mock(ClientLevel.class);
         final var chunks = mock(ClientChunkCache.class);
@@ -107,7 +115,7 @@ final class NativeStructurePreviewTest {
         when(client.level.isInsideBuildHeight(any(BlockPos.class))).thenReturn(true);
         when(client.level.getBlockState(any(BlockPos.class))).thenReturn(Blocks.STONE.defaultBlockState());
         final var region = NativeStructurePreview.Region.read(JsonParser.parseString("""
-                {"#bottom_left_block":[0,252,4],"#top_right_block":[-2,252,4]}
+                {"#bottom_left_block":[1,253,5],"#top_right_block":[-2,252,4]}
                 """));
         try (final var resolver = mockConstruction(BlockModelResolver.class);
              final var models = mockConstruction(BlockModelRenderState.class)) {
@@ -124,11 +132,15 @@ final class NativeStructurePreviewTest {
             assertEquals(List.of(new Vector3f(-1.5F, -.5F, -.5F), new Vector3f(-.5F, -.5F, -.5F)), positions);
             verify(client.level, times(2)).getBlockState(any(BlockPos.class));
             verify(chunks).hasChunk(0, 0);
+            verify(chunks, times(3)).hasChunk(anyInt(), anyInt());
         }
     }
 
     @Test
     void skipsUnresolvedAndOversizedRegionsBeforeWorldAccess() {
+        assertNull(NativeStructurePreview.Region.read(JsonParser.parseString("""
+                {"#bottom_left_block":[-2,16,5],"#top_right_block":[4,16,7]}
+                """)));
         assertNull(NativeStructurePreview.Region.read(JsonParser.parseString("""
                 {"#bottom_left_block":"$stage_from","#top_right_block":[1,2,3]}
                 """)));
