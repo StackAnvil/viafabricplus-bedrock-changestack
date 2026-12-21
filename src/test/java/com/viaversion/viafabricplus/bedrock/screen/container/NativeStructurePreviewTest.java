@@ -159,6 +159,39 @@ final class NativeStructurePreviewTest {
     }
 
     @Test
+    void thumbnailsKeepSeparatePicturesAndTheNextFrameCanReuseThem() {
+        final var client = mock(Minecraft.class);
+        client.level = mock(ClientLevel.class);
+        final var dispatcher = mock(EntityRenderDispatcher.class);
+        when(client.getEntityRenderDispatcher()).thenReturn(dispatcher);
+        final var entity = mock(Entity.class);
+        when(client.level.getEntities((Entity) null, new AABB(0, 0, 0, 1, 1, 1))).thenReturn(List.of(entity));
+        when(dispatcher.extractEntity(entity, 0)).thenReturn(new EntityRenderState());
+        final var node = NativeUiScene.parse("""
+                {"format":1,"root":{"type":"custom","renderer":"3d_structure_renderer","property_bag":{
+                 "#bottom_left_block":[0,0,0],"#top_right_block":[1,1,1],"#include_entities":true,"#remove_blocks":true}}}
+                """, Set.of(NativeStructurePreview.RENDERER)).root();
+        final var graphics = mock(GuiGraphicsExtractor.class);
+        when(graphics.guiWidth()).thenReturn(320);
+        when(graphics.guiHeight()).thenReturn(320);
+        final var screen = new NativeUiLayout.Rect(0, 0, 320, 320);
+        final var stage = new NativeUiLayout.Box(node, screen, screen, null, null, 0, List.of());
+        final var previews = new NativeStructurePreview();
+        for (int i = 0; i < 6; i++) {
+            final var bounds = new NativeUiLayout.Rect(i * 48, 0, 48, 48);
+            previews.draw(client, graphics, new NativeUiLayout.Box(node, bounds, screen, null, null, 0, List.of()), 1, 0);
+        }
+        for (int i = 0; i < 4; i++) previews.draw(client, graphics, stage, 1, 0);
+        previews.beginFrame();
+        previews.draw(client, graphics, stage, 1, 0);
+        final var frames = ArgumentCaptor.forClass(NativeStructurePreview.Frame.class);
+        verify(graphics, times(10)).entity(frames.capture(), anyFloat(), any(), any(), isNull(), anyInt(), anyInt(), anyInt(), anyInt());
+        final var pictures = frames.getAllValues().stream().map(frame -> frame.picture).toList();
+        assertEquals(9, pictures.subList(0, 9).stream().distinct().count());
+        assertSame(pictures.getFirst(), pictures.getLast());
+    }
+
+    @Test
     void excludesTheUpperFaceAndNeverReadsAnUnloadedNeighbor() {
         final var client = mock(Minecraft.class);
         client.level = mock(ClientLevel.class);
@@ -172,7 +205,7 @@ final class NativeStructurePreviewTest {
                 """));
         try (final var resolver = mockConstruction(BlockModelResolver.class);
              final var models = mockConstruction(BlockModelRenderState.class)) {
-            final var frame = NativeStructurePreview.extract(client, region, new Object(), 1, 0);
+            final var frame = new NativeStructurePreview().extract(client, region, new Object(), 1, 0);
             final var pose = new PoseStack();
             final var collector = mock(SubmitNodeCollector.class);
             final var positions = new ArrayList<Vector3f>();
@@ -185,7 +218,28 @@ final class NativeStructurePreviewTest {
             assertEquals(List.of(new Vector3f(-1.5F, -.5F, -.5F), new Vector3f(-.5F, -.5F, -.5F)), positions);
             verify(client.level, times(2)).getBlockState(any(BlockPos.class));
             verify(chunks).hasChunk(0, 0);
-            verify(chunks, times(3)).hasChunk(anyInt(), anyInt());
+            verify(chunks).hasChunk(-1, 0);
+        }
+    }
+
+    @Test
+    void largeRegionReadsOnlyTheLoadedSliceAcrossAChunkBoundary() {
+        final var client = mock(Minecraft.class);
+        client.level = mock(ClientLevel.class);
+        final var chunks = mock(ClientChunkCache.class);
+        when(client.level.getChunkSource()).thenReturn(chunks);
+        when(chunks.hasChunk(1, 0)).thenReturn(true);
+        when(client.level.isInsideBuildHeight(any(BlockPos.class))).thenReturn(true);
+        when(client.level.getBlockState(any(BlockPos.class))).thenReturn(Blocks.AIR.defaultBlockState());
+        final var region = NativeStructurePreview.Region.read(JsonParser.parseString("""
+                {"#bottom_left_block":[0,0,0],"#top_right_block":[17,16,16]}
+                """));
+        try (final var resolver = mockConstruction(BlockModelResolver.class)) {
+            new NativeStructurePreview().extract(client, region, new Object(), 1, 0);
+            verify(client.level, times(256)).getBlockState(argThat(pos -> pos.getX() == 16));
+            verify(client.level, never()).getBlockState(argThat(pos -> pos.getX() < 16));
+            verify(chunks).hasChunk(0, 0);
+            verify(chunks).hasChunk(1, 0);
         }
     }
 

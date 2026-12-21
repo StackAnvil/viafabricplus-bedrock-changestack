@@ -58,11 +58,14 @@ import org.joml.Vector3f;
 /** Draws an authored structure from the client world without requesting chunks or changing the level. */
 public final class NativeStructurePreview {
     static final String RENDERER = "3d_structure_renderer";
-    // Pack controls can cover the entire screen and request arbitrary world regions.
-    private static final int MAX_BLOCKS = 4096;
-    private static final int MAX_ENTITIES = 64;
-    private final Object[] pictures = {new Object(), new Object(), new Object(), new Object()};
+    // Share the previous four full-screen targets' worst-case cost across all previews.
+    private static final int FRAME_VOLUME = 4 * 4096;
+    private static final int FRAME_ACTORS = 4 * 64;
+    private final List<Object> pictures = new ArrayList<>();
     private int used;
+    private int volume;
+    private int actors;
+    private long pixels;
 
     private static final float INITIAL_YAW = 95F;
     private static final float INITIAL_PITCH = 10F;
@@ -176,9 +179,12 @@ public final class NativeStructurePreview {
 
     void beginFrame() {
         this.used = 0;
+        this.volume = 0;
+        this.actors = 0;
+        this.pixels = 0;
     }
 
-    record Region(AABB bounds, boolean blocks, boolean entities, boolean players) {
+    record Region(AABB bounds, int volume, boolean blocks, boolean entities, boolean players) {
         static Region read(final JsonElement properties) {
             if (properties == null || !properties.isJsonObject()) return null;
             final var bag = properties.getAsJsonObject();
@@ -188,8 +194,8 @@ public final class NativeStructurePreview {
             // The upper corner is the far face of the region, not another block to include.
             final var bounds = new AABB(from.getX(), from.getY(), from.getZ(), to.getX(), to.getY(), to.getZ());
             final double volume = bounds.getXsize() * bounds.getYsize() * bounds.getZsize();
-            if (volume < 1 || volume > MAX_BLOCKS) return null;
-            return new Region(bounds, !flag(bag, "#remove_blocks"), flag(bag, "#include_entities"), flag(bag, "#include_players"));
+            if (volume < 1 || volume > FRAME_VOLUME) return null;
+            return new Region(bounds, (int) volume, !flag(bag, "#remove_blocks"), flag(bag, "#include_entities"), flag(bag, "#include_players"));
         }
 
         private static boolean flag(final JsonObject bag, final String key) {
@@ -246,7 +252,7 @@ public final class NativeStructurePreview {
         }
     }
 
-    static Frame extract(final Minecraft client, final Region region, final Object picture, final float alpha, final float delta) {
+    Frame extract(final Minecraft client, final Region region, final Object picture, final float alpha, final float delta) {
         final var level = client.level;
         final var bounds = region.bounds;
         final var frame = new Frame(picture, bounds.getCenter(), alpha);
@@ -255,21 +261,30 @@ public final class NativeStructurePreview {
             final var resolver = new BlockModelResolver(client.getModelManager());
             final var context = BlockDisplayContext.create();
             final var models = new HashMap<BlockState, BlockModelRenderState>();
-            for (final var pos : BlockPos.betweenClosed(BlockPos.containing(bounds.minX, bounds.minY, bounds.minZ),
-                    BlockPos.containing(bounds.maxX - 1, bounds.maxY - 1, bounds.maxZ - 1))) {
-                if (!level.isInsideBuildHeight(pos) || !level.getChunkSource().hasChunk(
-                        SectionPos.blockToSectionCoord(pos.getX()), SectionPos.blockToSectionCoord(pos.getZ()))) continue;
-                final var state = level.getBlockState(pos);
-                if (state.isAir()) continue;
-                final var model = models.computeIfAbsent(state, key -> {
-                    final var result = new BlockModelRenderState();
-                    resolver.update(result, key, context);
-                    return result;
-                });
-                if (!model.isEmpty()) frame.blocks.add(new Block(pos.immutable(), model));
+            final var lower = BlockPos.containing(bounds.minX, bounds.minY, bounds.minZ);
+            final var upper = BlockPos.containing(bounds.maxX - 1, bounds.maxY - 1, bounds.maxZ - 1);
+            for (int x = SectionPos.blockToSectionCoord(lower.getX()); x <= SectionPos.blockToSectionCoord(upper.getX()); x++) {
+                for (int z = SectionPos.blockToSectionCoord(lower.getZ()); z <= SectionPos.blockToSectionCoord(upper.getZ()); z++) {
+                    if (!level.getChunkSource().hasChunk(x, z)) continue;
+                    final int startX = SectionPos.sectionToBlockCoord(x);
+                    final int startZ = SectionPos.sectionToBlockCoord(z);
+                    for (final var pos : BlockPos.betweenClosed(
+                            Math.max(lower.getX(), startX), lower.getY(), Math.max(lower.getZ(), startZ),
+                            Math.min(upper.getX(), startX + 15), upper.getY(), Math.min(upper.getZ(), startZ + 15))) {
+                        if (!level.isInsideBuildHeight(pos)) continue;
+                        final var state = level.getBlockState(pos);
+                        if (state.isAir()) continue;
+                        final var model = models.computeIfAbsent(state, key -> {
+                            final var result = new BlockModelRenderState();
+                            resolver.update(result, key, context);
+                            return result;
+                        });
+                        if (!model.isEmpty()) frame.blocks.add(new Block(pos.immutable(), model));
+                    }
+                }
             }
         }
-        if (region.entities) {
+        if (region.entities && this.actors < FRAME_ACTORS) {
             for (final var entity : level.getEntities((Entity) null, bounds)) {
                 if ((entity instanceof Player && !region.players) || entity.isInvisible() || entity.isRemoved()) continue;
                 final var actor = client.getEntityRenderDispatcher().extractEntity(entity, delta);
@@ -279,7 +294,7 @@ public final class NativeStructurePreview {
                 actor.shadowPieces.clear();
                 actor.lightCoords = LightCoordsUtil.FULL_BRIGHT;
                 frame.actors.add(actor);
-                if (frame.actors.size() >= MAX_ENTITIES) break;
+                if (++this.actors == FRAME_ACTORS) break;
             }
         }
         return frame;
@@ -287,9 +302,8 @@ public final class NativeStructurePreview {
 
     void draw(final Minecraft client, final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box,
               final float alpha, final float delta) {
-        if (this.used == this.pictures.length) return;
         final var region = Region.read(box.node().properties().get("property_bag"));
-        if (region == null) return;
+        if (region == null || this.volume + region.volume > FRAME_VOLUME) return;
         // Keep the authored zoom even when a large stage needs a smaller render target.
         final var bounds = box.bounds();
         final float side = Math.min(bounds.width(), bounds.height());
@@ -300,8 +314,16 @@ public final class NativeStructurePreview {
         final int top = Math.round(bounds.y() + (bounds.height() - height) / 2);
         final var visible = new NativeUiLayout.Rect(left, top, width, height).intersect(box.clip());
         if (visible.width() <= 0 || visible.height() <= 0) return;
-        final var frame = extract(client, region, this.pictures[this.used++], alpha, delta);
+        // Each picture also owns a renderer and a depth target, even for one-pixel controls.
+        final long screen = (long) graphics.guiWidth() * graphics.guiHeight();
+        final long cost = Math.max((long) width * height, Math.ceilDiv(screen, 16L));
+        if (this.pixels + cost > 4 * screen) return;
+        this.volume += region.volume;
+        if (this.used == this.pictures.size()) this.pictures.add(new Object());
+        final var frame = this.extract(client, region, this.pictures.get(this.used), alpha, delta);
         if (frame.blocks.isEmpty() && frame.actors.isEmpty()) return;
+        this.pixels += cost;
+        this.used++;
         final float scale = 0.95F * side / (float) region.bounds.getMaxPosition().distanceTo(region.bounds.getMinPosition());
         graphics.entity(frame, scale, new Vector3f(), this.rotation(box.node()), null, left, top, left + width, top + height);
     }
