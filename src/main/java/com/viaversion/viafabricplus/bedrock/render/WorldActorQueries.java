@@ -140,6 +140,11 @@ final class WorldActorQueries {
     }
 
     static Map<String, Float> actorVariables(final Entity entity, final NativeActorMessage.Snapshot snapshot, final float partial) {
+        if (snapshot != null && "minecraft:goat".equals(snapshot.identifier())) {
+            final var metadata = snapshot.integerMetadata();
+            final int horns = metadata == null ? 2 : metadata.getOrDefault(ActorDataIds.GOAT_HORN_COUNT, 2);
+            return Map.of("goat_has_left_horn", horns > 0 ? 1F : 0F, "goat_has_right_horn", horns >= 2 ? 1F : 0F);
+        }
         if (snapshot != null && "minecraft:tropicalfish".equals(snapshot.identifier())) {
             // Native fish copy their variant and mark_variant into the two controller variables.
             return Map.of("tropicalfish.base", (float) snapshot.variant(),
