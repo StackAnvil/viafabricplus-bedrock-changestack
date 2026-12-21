@@ -21,13 +21,11 @@
 
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.misc;
 
-import com.viaversion.viafabricplus.bedrock.party.BedrockPartyPackets;
-import com.viaversion.viaversion.api.protocol.packet.Direction;
-import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
-import com.viaversion.viaversion.api.protocol.packet.State;
-import com.viaversion.viaversion.exception.CancelException;
+import com.viaversion.viafabricplus.bedrock.party.BedrockPartyDestinationProvider;
+import com.viaversion.viaversion.api.platform.providers.ViaProviders;
 
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.provider.PartyDestinationProvider;
 
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -36,14 +34,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(value = BedrockProtocol.class, remap = false)
 public abstract class MixinBedrockProtocol {
-    @Inject(method = "transform", at = @At("HEAD"))
-    private void handlePartyDestination(
-            final Direction direction,
-            final State state,
-            final PacketWrapper wrapper,
-            final CallbackInfo ci)
-            throws CancelException {
-        if (direction == Direction.CLIENTBOUND && BedrockPartyPackets.handle(wrapper))
-            throw CancelException.generate();
+    @Inject(method = "register", at = @At("TAIL"))
+    private void registerPartyDestination(
+            final ViaProviders providers, final CallbackInfo ci) {
+        providers.use(PartyDestinationProvider.class, new BedrockPartyDestinationProvider());
     }
 }

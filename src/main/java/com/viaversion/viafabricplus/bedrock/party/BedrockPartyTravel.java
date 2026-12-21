@@ -107,25 +107,19 @@ public final class BedrockPartyTravel {
     }
 
     public static boolean receiveCookie(
-            final String cookie, final String intent, final String name) {
+            final String cookie, final BedrockPartyDestination.Intent intent, final String name) {
         final var implementation = ViaFabricPlusBedrock.impl();
         final var active = implementation.account().get();
         final var party = BedrockPartyService.current(active);
         if (active == null || party == null || Minecraft.getInstance().level == null) return false;
         final var profile = active.getXboxUserProfile().getCached();
         if (profile == null || !profile.getId().equals(party.leaderXuid())) return false;
-        final BedrockPartyDestination.Intent parsed;
-        try {
-            parsed = BedrockPartyDestination.Intent.valueOf(intent);
-        } catch (IllegalArgumentException error) {
-            return false;
-        }
         // The cookie can arrive before the first client tick after a connection finishes.
         tick(Minecraft.getInstance());
         if (connected == null) return false;
         connected =
                 new BedrockPartyDestination(
-                        connected.type(), connected.id(), connected.port(), name, cookie, parsed);
+                        connected.type(), connected.id(), connected.port(), name, cookie, intent);
         nextPublish = 0;
         return true;
     }
