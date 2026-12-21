@@ -24,10 +24,14 @@ package com.viaversion.viafabricplus.bedrock.hud;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.util.Mth;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.HudElement;
 
@@ -62,6 +66,55 @@ public final class BedrockMobEffects {
         }
     }
 
+    private static final Motion MOTION = new Motion();
+
+    private static Effect iconEffect(final MobEffectInstance instance) {
+        if (!instance.showIcon()) return null;
+        final var key = instance.getEffect().unwrapKey();
+        return key.isEmpty() ? null : Registry.EFFECTS.get(key.get().identifier().toString());
+    }
+
+    public static void tick() {
+        final var player = Minecraft.getInstance().player;
+        if (player == null) {
+            clear();
+            return;
+        }
+        if (player.getActiveEffects().isEmpty() && MOTION.progress.isEmpty()) return;
+        final var active = new HashSet<Integer>();
+        for (final var instance : player.getActiveEffects()) {
+            final var effect = iconEffect(instance);
+            if (effect != null && instance.getDuration() != 0) active.add(effect.id);
+        }
+        MOTION.tick(active);
+    }
+
+    public static void clear() {
+        MOTION.progress.clear();
+    }
+
+    // One controller per session. A removed icon stops drawing but keeps its slot until it slides out.
+    static final class Motion {
+        private final TreeMap<Integer, Float> progress = new TreeMap<>();
+
+        void tick(final Set<Integer> active) {
+            for (final int id : active) this.progress.putIfAbsent(id, 0F);
+            this.progress.replaceAll((id, value) -> {
+                final float step = (1F - value) * .2F;
+                return active.contains(id) ? Math.min(1F, value + (step + .05F)) : value - (step + .01F);
+            });
+            this.progress.values().removeIf(value -> value <= 0F);
+        }
+
+        int slot(final int id) {
+            return this.progress.containsKey(id) ? this.progress.headMap(id).size() : -1;
+        }
+
+        float offset(final int id, final int column) {
+            return 2 * ICON * (1F - this.progress.get(id)) * (column + 1);
+        }
+    }
+
     /** Return false before drawing if the gameplay HUD needs to keep the Java icons. */
     public static boolean draw(final GuiGraphicsExtractor graphics, final float left, final float width,
                                final float height, final float alpha) {
@@ -71,10 +124,7 @@ public final class BedrockMobEffects {
         final var images = BedrockLocatorBar.IMAGES;
         final var entries = new ArrayList<Entry>();
         for (final var instance : player.getActiveEffects()) {
-            if (!instance.showIcon()) continue;
-            final var key = instance.getEffect().unwrapKey();
-            if (key.isEmpty()) continue;
-            final var effect = Registry.EFFECTS.get(key.get().identifier().toString());
+            final var effect = iconEffect(instance);
             if (effect == null) continue;
             final var icon = images.image(effect.texture);
             if (icon == null) return false;
@@ -87,10 +137,12 @@ public final class BedrockMobEffects {
         entries.sort(Comparator.comparingInt(Entry::id));
         final int rows = ((int) height - 3 * CELL) / CELL;
         if (rows <= 0) return true;
-        for (int i = 0; i < entries.size(); i++) {
-            final var entry = entries.get(i);
+        for (final var entry : entries) {
+            final int i = MOTION.slot(entry.id);
+            if (i < 0) continue;
+            final int column = i / rows;
             // The classic renderer uses the control's right edge and the screen's safe top.
-            final int x = (int) left + (int) width - 16 - ICON - i / rows * CELL;
+            final float x = (int) left + (int) width - 16 - ICON - column * CELL + MOTION.offset(entry.id, column);
             final int y = CELL + i % rows * CELL;
             (entry.ambient ? ambient : background).draw(graphics, x - 2, y - 2, CELL, CELL, color(alpha));
             entry.icon.draw(graphics, x, y, ICON, ICON, color(alpha * opacity(entry.duration, entry.ambient)));

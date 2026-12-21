@@ -46,6 +46,7 @@ public final class BedrockHudVisibility {
 
     public static void clear() {
         state = HudVisibilityState.DEFAULT;
+        BedrockMobEffects.clear();
     }
 
 }

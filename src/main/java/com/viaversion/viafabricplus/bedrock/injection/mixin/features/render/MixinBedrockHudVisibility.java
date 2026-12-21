@@ -101,6 +101,11 @@ public abstract class MixinBedrockHudVisibility {
         if (BedrockHudVisibility.hidden(HudElement.HorseHealth)) ci.cancel();
     }
 
+    @Inject(method = "tick()V", at = @At("TAIL"))
+    private void tickBedrockEffects(final CallbackInfo ci) {
+        if (BedrockInputPermissions.isBedrockConnection()) BedrockMobEffects.tick();
+    }
+
     @Inject(method = "extractEffects", at = @At("HEAD"), cancellable = true)
     private void hideEffects(final GuiGraphicsExtractor graphics, final CallbackInfo ci) {
         if (BedrockHudVisibility.hidden(HudElement.StatusEffects)

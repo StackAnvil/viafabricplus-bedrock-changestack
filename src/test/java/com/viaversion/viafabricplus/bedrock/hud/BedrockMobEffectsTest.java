@@ -21,11 +21,33 @@
 
 package com.viaversion.viafabricplus.bedrock.hud;
 
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 final class BedrockMobEffectsTest {
+    @Test
+    void reapplyingAnEffectReversesItsExitWithoutMovingTheNextIcon() {
+        final var motion = new BedrockMobEffects.Motion();
+        final var both = Set.of(17, 1);
+        motion.tick(both);
+        assertEquals(27F, motion.offset(1, 0));
+        assertEquals(54F, motion.offset(17, 1));
+        for (int tick = 1; tick < 8; tick++) motion.tick(both);
+        assertEquals(0F, motion.offset(1, 0));
+        motion.tick(Set.of(17));
+        assertEquals(1, motion.slot(17));
+        assertEquals(.36F, motion.offset(1, 0), .0001F);
+        motion.tick(both);
+        assertEquals(0F, motion.offset(1, 0));
+        for (int tick = 0; tick < 16; tick++) motion.tick(Set.of(17));
+        assertEquals(1, motion.slot(17));
+        motion.tick(Set.of(17));
+        assertEquals(-1, motion.slot(1));
+        assertEquals(0, motion.slot(17));
+    }
+
     @Test
     void shortEffectsPulseUnlessAmbientOrInfinite() {
         assertEquals(1F, BedrockMobEffects.opacity(200, false));
