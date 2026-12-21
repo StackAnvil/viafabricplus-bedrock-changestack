@@ -62,7 +62,7 @@ final class BedrockModelLocatorIndex {
                     for (final var entry : document.getAsJsonArray("minecraft:geometry")) {
                         final JsonObject model = entry.getAsJsonObject();
                         final String name = model.getAsJsonObject("description").get("identifier").getAsString();
-                        // BedrockModelLocators.read selects the first matching definition inside one document.
+                        // Keep the first matching definition inside one document.
                         definitions.putIfAbsent(name, model);
                     }
                     // A modern document takes precedence over any legacy keys in that same document.

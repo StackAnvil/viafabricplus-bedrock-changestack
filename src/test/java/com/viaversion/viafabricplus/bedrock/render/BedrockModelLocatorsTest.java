@@ -40,6 +40,22 @@ import java.nio.file.Path;
 import java.util.Map;
 
 final class BedrockModelLocatorsTest {
+    static Map<String, BedrockModelLocators.Locator> read(final JsonObject document, final String identifier) {
+        final JsonObject model = definition(document, identifier);
+        return model == null ? Map.of() : BedrockModelLocators.model(model, document.has("minecraft:geometry"));
+    }
+
+    private static JsonObject definition(final JsonObject document, final String identifier) {
+        if (document.has("minecraft:geometry")) {
+            for (final var entry : document.getAsJsonArray("minecraft:geometry")) {
+                final JsonObject model = entry.getAsJsonObject();
+                if (identifier.equals(model.getAsJsonObject("description").get("identifier").getAsString()))
+                    return model;
+            }
+        } else if (document.has(identifier)) return document.getAsJsonObject(identifier);
+        return null;
+    }
+
     @Test
     void tracksBoneTransformsAndCanDiscardInheritedScale() {
         final JsonObject document = new JsonObject(), geometry = new JsonObject(), description = new JsonObject();
@@ -52,7 +68,7 @@ final class BedrockModelLocatorsTest {
         final JsonObject unscaled = new JsonObject(); unscaled.add("offset", vector(4, 16, 0)); unscaled.addProperty("ignore_inherited_scale", true); locators.add("fixed", unscaled); hand.add("locators", locators);
         bones.add(root); bones.add(hand); geometry.add("bones", bones);
         final JsonArray geometries = new JsonArray(); geometries.add(geometry); document.add("minecraft:geometry", geometries);
-        final var parsed = BedrockModelLocators.read(document, description.get("identifier").getAsString());
+        final var parsed = read(document, description.get("identifier").getAsString());
         final var model = BedrockGeometry.animatedModel(BedrockGeometryModel.fromJson(document).getFirst(), Map.of());
         assertEquals(4, model.locator(parsed.get("tip")).x, .00001F);
         assertEquals(8, model.locator(parsed.get("tip")).y, .00001F);
@@ -104,16 +120,16 @@ final class BedrockModelLocatorsTest {
         final JsonArray geometries = new JsonArray(); geometries.add(geometry);
         final JsonObject modern = new JsonObject(); modern.add("minecraft:geometry", geometries);
         final var matrix = new Matrix4f().scaling(2, 3, 4);
-        final var rotated = BedrockModelLocators.transform(matrix, BedrockModelLocators.read(modern, "geometry.test").get("tip"));
+        final var rotated = BedrockModelLocators.transform(matrix, read(modern, "geometry.test").get("tip"));
         final var direction = rotated.transformDirection(new Vector3f(1, 0, 0));
         assertEquals(0, direction.x, .00001F); assertEquals(3, direction.y, .00001F);
         assertEquals(8, rotated.m30(), .00001F); assertEquals(-6, rotated.m31(), .00001F); assertEquals(12, rotated.m32(), .00001F);
         final JsonObject legacy = new JsonObject(); legacy.add("geometry.test", geometry);
-        final var unrotated = BedrockModelLocators.transform(matrix, BedrockModelLocators.read(legacy, "geometry.test").get("tip"));
+        final var unrotated = BedrockModelLocators.transform(matrix, read(legacy, "geometry.test").get("tip"));
         direction.set(1, 0, 0); unrotated.transformDirection(direction);
         assertEquals(2, direction.x, .00001F); assertEquals(0, direction.y, .00001F);
         properties.addProperty("ignore_inherited_scale", true);
-        final var fixed = BedrockModelLocators.transform(matrix, BedrockModelLocators.read(modern, "geometry.test").get("tip"));
+        final var fixed = BedrockModelLocators.transform(matrix, read(modern, "geometry.test").get("tip"));
         assertEquals(rotated.m30(), fixed.m30()); assertEquals(rotated.m31(), fixed.m31()); assertEquals(rotated.m32(), fixed.m32());
         assertEquals(1, fixed.transformDirection(new Vector3f(1, 0, 0)).length(), .00001F);
     }

@@ -172,7 +172,7 @@ final class BedrockModelLocatorIndexTest {
                             defines = true;
                     }
                 }
-                if (defines) locators = BedrockModelLocators.read(document, geometry);
+                if (defines) locators = BedrockModelLocatorsTest.read(document, geometry);
             } catch (RuntimeException ignored) {
             }
         }

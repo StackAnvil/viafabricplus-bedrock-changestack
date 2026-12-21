@@ -25,6 +25,9 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
 
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
+import org.cube.converter.model.element.BoneGeometry;
+import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
+import org.cube.converter.util.element.Position3V;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
@@ -35,50 +38,20 @@ import java.util.Map;
 final class BedrockModelLocators {
     private BedrockModelLocators() {}
 
-    static Map<String, Locator> read(final JsonObject document, final String identifier) {
-        final JsonObject model = definition(document, identifier);
-        return model == null ? Map.of() : model(model, document.has("minecraft:geometry"));
-    }
-
-    private static JsonObject definition(final JsonObject document, final String identifier) {
-        if (document.has("minecraft:geometry")) {
-            for (final var entry : document.getAsJsonArray("minecraft:geometry")) {
-                final JsonObject model = entry.getAsJsonObject();
-                if (identifier.equals(model.getAsJsonObject("description").get("identifier").getAsString()))
-                    return model;
-            }
-        } else if (document.has(identifier)) return document.getAsJsonObject(identifier);
-        return null;
-    }
-
     static Map<String, BedrockBoneAnimation.Vector> nativeOffsets(
-            final JsonObject document, final String identifier) {
-        final JsonObject model = definition(document, identifier);
-        return model == null ? Map.of() : nativeOffsets(model);
-    }
-
-    static Map<String, BedrockBoneAnimation.Vector> nativeOffsets(final JsonObject model) {
+            final Map<String, Locator> locators) {
+        // query.get_root_locator_offset uses the same pivot-relative position in Bedrock coordinates.
         final Map<String, BedrockBoneAnimation.Vector> offsets = new LinkedHashMap<>();
-        if (!model.has("bones")) return Map.of();
-        for (final var element : model.getAsJsonArray("bones")) {
-            final JsonObject bone = element.getAsJsonObject();
-            if (!bone.has("locators")) continue;
-            // Target 1.26.60.5 query.get_root_locator_offset (0x142cc4520) returns the locator position minus its owning
-            // bone's default pivot, the field query.get_default_bone_pivot reads.
-            final Vector3f pivot = vector(bone.get("pivot"));
-            for (final var locator : bone.getAsJsonObject("locators").entrySet()) {
-                final JsonElement value = locator.getValue();
-                final Vector3f offset = vector(value.isJsonObject() ? value.getAsJsonObject().get("offset") : value).sub(pivot);
-                if (locator.getKey().length() > 512 || offsets.size() >= 4096
-                        || offsets.putIfAbsent(locator.getKey(), new BedrockBoneAnimation.Vector(offset.x, offset.y, offset.z)) != null)
-                    throw new IllegalArgumentException("Invalid or ambiguous model locator");
-            }
-        }
+        locators.forEach((key, value) -> offsets.put(key, new BedrockBoneAnimation.Vector(value.x(), -value.y(), value.z())));
         return Map.copyOf(offsets);
     }
 
-    static Map<String, Locator> model(final JsonObject model) {
-        return model(model, true);
+    static Map<String, Locator> model(final BedrockGeometryModel model, final boolean modern) {
+        final Map<String, Locator> locators = new LinkedHashMap<>();
+        for (final var bone : model.getParents()) {
+            add(locators, bone.getName(), bone.getPivot(), bone.getGeometry(), modern);
+        }
+        return Map.copyOf(locators);
     }
 
     static Map<String, Locator> model(final JsonObject model, final boolean modern) {
@@ -87,30 +60,47 @@ final class BedrockModelLocators {
         for (final var entry : model.getAsJsonArray("bones")) {
             final JsonObject bone = entry.getAsJsonObject();
             if (!bone.has("locators")) continue;
-            final String name = bone.get("name").getAsString();
-            final Vector3f pivot = vector(bone.get("pivot"));
-            for (final var location : bone.getAsJsonObject("locators").entrySet()) {
-                final JsonElement value = location.getValue();
-                final JsonObject properties = value.isJsonObject() ? value.getAsJsonObject() : null;
-                final Vector3f offset = vector(properties == null ? value : properties.get("offset"));
-                offset.sub(pivot).mul(1, -1, 1);
-                final Vector3f rotation = vector(modern && properties != null ? properties.get("rotation") : null);
-                final boolean ignoreScale = properties != null && properties.has("ignore_inherited_scale")
-                        && properties.get("ignore_inherited_scale").getAsBoolean();
-                if (location.getKey().length() > 512 || locators.size() >= 4096
-                        || locators.putIfAbsent(location.getKey(), new Locator(name, offset.x, offset.y, offset.z, rotation.x, rotation.y, rotation.z, ignoreScale)) != null)
-                    throw new IllegalArgumentException("Invalid or ambiguous model locator");
+            // The pack index also accepts partial models without a texture description.
+            checkLength(bone.get("pivot"));
+            final var authored = bone.getAsJsonObject("locators");
+            if (authored.size() > 4096 - locators.size()) throw new IllegalArgumentException("Too many model locators");
+            for (final var value : authored.asMap().values()) {
+                if (value instanceof JsonObject locator) {
+                    checkLength(locator.get("offset"));
+                    if (modern) checkLength(locator.get("rotation"));
+                } else {
+                    checkLength(value);
+                }
             }
+            final JsonObject fields = new JsonObject();
+            fields.add("locators", authored);
+            final BoneGeometry geometry = new BoneGeometry();
+            geometry.read(fields);
+            add(locators, bone.get("name").getAsString(), new Position3V(bone.getAsJsonArray("pivot")), geometry, modern);
         }
         return Map.copyOf(locators);
     }
 
-    private static Vector3f vector(final JsonElement element) {
-        if (element == null || element.isJsonNull()) return new Vector3f();
-        if (!element.isJsonArray() || element.getAsJsonArray().size() != 3)
+    private static void add(final Map<String, Locator> locators, final String name, final Position3V pivot,
+                            final BoneGeometry geometry, final boolean modern) {
+        for (final var entry : geometry.locators().entrySet()) {
+            final var locator = entry.getValue();
+            final Vector3f offset = vector(locator.offset()).sub(vector(pivot));
+            final Vector3f rotation = modern ? vector(locator.rotation()) : new Vector3f();
+            if (entry.getKey().length() > 512 || locators.size() >= 4096
+                    || locators.putIfAbsent(entry.getKey(), new Locator(name, offset.x, -offset.y, offset.z,
+                    rotation.x, rotation.y, rotation.z, locator.ignoreInheritedScale())) != null)
+                throw new IllegalArgumentException("Invalid or ambiguous model locator");
+        }
+    }
+
+    private static void checkLength(final JsonElement value) {
+        if (value != null && (!value.isJsonArray() || value.getAsJsonArray().size() != 3))
             throw new IllegalArgumentException("Invalid model locator vector");
-        final var values = element.getAsJsonArray();
-        final Vector3f vector = new Vector3f(values.get(0).getAsFloat(), values.get(1).getAsFloat(), values.get(2).getAsFloat());
+    }
+
+    private static Vector3f vector(final Position3V position) {
+        final Vector3f vector = new Vector3f(position.getX(), position.getY(), position.getZ());
         if (!vector.isFinite() || Math.max(Math.max(Math.abs(vector.x), Math.abs(vector.y)), Math.abs(vector.z)) > 100000)
             throw new IllegalArgumentException("Model locator exceeds coordinate limits");
         return vector;

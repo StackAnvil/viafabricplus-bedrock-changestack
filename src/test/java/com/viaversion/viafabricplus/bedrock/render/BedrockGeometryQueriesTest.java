@@ -86,7 +86,7 @@ final class BedrockGeometryQueriesTest {
                     "locators":{"armor_offset.helmet":{"offset":[2,7,-3],"rotation":[0,90,0]}}}]}]}
                 """).getAsJsonObject();
         final var model = BedrockGeometryModel.fromJson(document.toString()).getFirst();
-        final var queries = BedrockGeometryQueries.of(model, BedrockModelLocators.nativeOffsets(document, model.getIdentifier()));
+        final var queries = BedrockGeometryQueries.of(model, BedrockModelLocators.nativeOffsets(BedrockModelLocators.model(model, true)));
         final var offset = (BedrockActorAnimation.Query) queries.get("get_root_locator_offset");
         final var animation = BedrockBoneAnimation.parse(JsonParser.parseString("""
                 {"bones":{"head":{"position":["q.get_root_locator_offset('armor_offset.helmet',0)",

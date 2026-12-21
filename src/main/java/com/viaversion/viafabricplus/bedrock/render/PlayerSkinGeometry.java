@@ -99,8 +99,7 @@ final class PlayerSkinGeometry {
                 .orElseGet(() -> models.isEmpty() ? null : models.getFirst());
             if (model == null) return null;
             final Map<String, JsonObject> meshes = normalized == null ? Map.of() : classicMeshes(normalized);
-            final Geometry geometry = new Geometry(model, meshes, List.of(), BedrockModelLocators.read(data, model.getIdentifier()),
-                    BedrockGeometryQueries.of(model, BedrockModelLocators.nativeOffsets(data, model.getIdentifier())));
+            final Geometry geometry = new Geometry(model, meshes, List.of(), BedrockModelLocators.model(model, data.has("minecraft:geometry")));
             // Build once so an invalid mesh falls back here instead of failing in the renderer.
             if (!meshes.isEmpty()) BedrockGeometry.playerModel(model, false, meshes);
             return geometry;
@@ -112,8 +111,7 @@ final class PlayerSkinGeometry {
 
     /**
      * Classic skins from packs and other players can store their whole surface in legacy
-     * poly_mesh buffers. CubeConverter reads only cubes, so resolve the selected model the same
-     * way as a pack import and pass its validated meshes to the renderer.
+     * poly_mesh buffers. Resolve inheritance and validate the buffers as for a pack import.
      */
     private static JsonObject normalizedClassicGeometry(final String name, final String geometryData) {
         try {
@@ -223,8 +221,7 @@ final class PlayerSkinGeometry {
                 return null;
             }
             BedrockGeometry.playerModel(parsedBody, false, bodyMeshes);
-            return new Geometry(parsedBody, Map.copyOf(bodyMeshes), List.copyOf(surfaces), BedrockModelLocators.model(body),
-                    BedrockGeometryQueries.of(parsedBody, BedrockModelLocators.nativeOffsets(body)));
+            return new Geometry(parsedBody, Map.copyOf(bodyMeshes), List.copyOf(surfaces), BedrockModelLocators.model(parsedBody, true));
         } catch (RuntimeException e) {
             LOGGER.warn("Failed to parse Bedrock persona geometry", e);
             return null;
@@ -301,7 +298,7 @@ final class PlayerSkinGeometry {
                     Map<String, BedrockModelLocators.Locator> locators, Map<String, Object> queries) {
         Geometry(final BedrockGeometryModel model, final Map<String, JsonObject> meshes, final List<Surface> surfaces,
                  final Map<String, BedrockModelLocators.Locator> locators) {
-            this(model, meshes, surfaces, locators, BedrockGeometryQueries.of(model));
+            this(model, meshes, surfaces, locators, BedrockGeometryQueries.of(model, BedrockModelLocators.nativeOffsets(locators)));
         }
 
         Surface face() {

@@ -79,6 +79,15 @@ final class BedrockTextureMeshesTest {
     }
 
     @Test
+    void uniformScaleAppliesToAllAxesWithPixelDepthDisabled() {
+        final var image = new BufferedImage(32, 16, BufferedImage.TYPE_INT_ARGB);
+        image.setRGB(0, 0, -1);
+        final var source = geometry("{\"texture\":\"default\",\"scale\":2,\"use_pixel_depth\":false}");
+        final var size = materialize(source, image).getParents().getFirst().getCubes().get(0).getSize();
+        assertArrayEquals(new float[]{1F, 2F, 2F}, size.toArray());
+    }
+
+    @Test
     void textureAndVoxelBoundsPreventUnboundedPackGeometry() {
         final var source = geometry("{\"texture\":\"default\"}");
         assertThrows(IllegalArgumentException.class, () -> materialize(source,

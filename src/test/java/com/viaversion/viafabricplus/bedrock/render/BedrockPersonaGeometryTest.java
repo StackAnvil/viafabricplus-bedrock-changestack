@@ -41,6 +41,9 @@ final class BedrockPersonaGeometryTest {
     void buildsIndexedMeshFacesWithBedrockPivotsAndNormalizedUvs() {
         final JsonObject mesh = mesh();
         final var bone = new Parent("head", new Position3V(2, 24, 0), Position3V.zero());
+        final JsonObject source = new JsonObject();
+        source.add("poly_mesh", mesh);
+        bone.getGeometry().read(source);
         final var part = BedrockGeometry.meshPart(mesh, bone, 256, 256);
         final var face = part.getRandomCube(RandomSource.create()).polygons[0];
 

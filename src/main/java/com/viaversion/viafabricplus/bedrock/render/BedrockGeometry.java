@@ -39,6 +39,7 @@ import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.core.Direction;
+import org.cube.converter.model.element.BoneGeometry;
 import org.cube.converter.model.element.Cube;
 import org.cube.converter.model.element.Parent;
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
@@ -241,70 +242,41 @@ public final class BedrockGeometry {
         if (positions == null || normals == null || uvs == null || faces == null) {
             throw new IllegalArgumentException("Incomplete Bedrock poly mesh");
         }
-        final boolean normalized = mesh.has("normalized_uvs") && mesh.get("normalized_uvs").getAsBoolean();
-        final List<ModelPart.Cube> cubes = new ArrayList<>();
+        // Bound allocations before CubeConverter expands the indexed vertex buffers.
+        final int count;
         if (faces.isJsonArray()) {
-            if (faces.getAsJsonArray().size() > MAX_MESH_FACES) {
-                throw new IllegalArgumentException("Bedrock poly mesh exceeds face limit");
-            }
-            for (var face : faces.getAsJsonArray()) {
-                addFace(cubes, meshFace(face.getAsJsonArray(), positions, normals, uvs, bone,
-                    normalized ? 1F : textureWidth, normalized ? 1F : textureHeight));
-            }
+            count = faces.getAsJsonArray().size();
         } else {
-            final int corners = switch (faces.getAsString()) {
-                case "tri_list" -> 3;
-                case "quad_list" -> 4;
-                default -> throw new IllegalArgumentException("Unknown Bedrock poly mesh layout");
-            };
-            if (positions.size() != normals.size() || positions.size() != uvs.size() || positions.size() % corners != 0) {
+            if (positions.size() != normals.size() || positions.size() != uvs.size()) {
                 throw new IllegalArgumentException("Invalid Bedrock poly mesh vertex lists");
             }
-            if (positions.size() / corners > MAX_MESH_FACES) {
-                throw new IllegalArgumentException("Bedrock poly mesh exceeds face limit");
-            }
-            for (int start = 0; start < positions.size(); start += corners) {
-                final JsonArray face = new JsonArray();
-                for (int i = 0; i < corners; i++) {
-                    final JsonArray indices = new JsonArray();
-                    indices.add(start + i);
-                    indices.add(start + i);
-                    indices.add(start + i);
-                    face.add(indices);
-                }
-                addFace(cubes, meshFace(face, positions, normals, uvs, bone,
-                    normalized ? 1F : textureWidth, normalized ? 1F : textureHeight));
-            }
+            count = positions.size() / ("quad_list".equals(faces.getAsString()) ? 4 : 3);
+        }
+        if (count > MAX_MESH_FACES) {
+            throw new IllegalArgumentException("Bedrock poly mesh exceeds face limit");
+        }
+        final List<ModelPart.Cube> cubes = new ArrayList<>(count);
+        for (final var face : bone.getGeometry().polygons(textureWidth, textureHeight)) {
+            final ModelPart.Cube cube = meshFace(face, bone);
+            if (cube != null) cubes.add(cube);
         }
         return new ModelPart(cubes, Map.of());
     }
 
-    private static void addFace(final List<ModelPart.Cube> cubes, final ModelPart.Cube face) {
-        if (face != null) cubes.add(face);
-    }
-
-    private static ModelPart.Cube meshFace(final JsonArray face, final JsonArray positions, final JsonArray normals,
-                                           final JsonArray uvs, final Parent bone, final float width, final float height) {
-        if (face.size() != 3 && face.size() != 4) {
-            throw new IllegalArgumentException("Bedrock poly mesh face must have three or four vertices");
-        }
+    private static ModelPart.Cube meshFace(final List<BoneGeometry.Vertex> face, final Parent bone) {
         final ModelPart.Vertex[] vertices = new ModelPart.Vertex[4];
         final Vector3f normal = new Vector3f();
         for (int i = 0; i < face.size(); i++) {
-            final JsonArray indices = face.get(i).getAsJsonArray();
-            if (indices.size() != 3) {
-                throw new IllegalArgumentException("Invalid Bedrock poly mesh indices");
-            }
-            final JsonArray position = positions.get(indices.get(0).getAsInt()).getAsJsonArray();
-            final JsonArray direction = normals.get(indices.get(1).getAsInt()).getAsJsonArray();
-            final JsonArray uv = uvs.get(indices.get(2).getAsInt()).getAsJsonArray();
+            final var vertex = face.get(i);
+            final var position = vertex.position();
+            final var direction = vertex.normal();
             vertices[i] = new ModelPart.Vertex(
-                position.get(0).getAsFloat() - bone.getPivot().getX(),
-                bone.getPivot().getY() - position.get(1).getAsFloat(),
-                position.get(2).getAsFloat() - bone.getPivot().getZ(),
-                uv.get(0).getAsFloat() / width, 1F - uv.get(1).getAsFloat() / height
+                position.getX() - bone.getPivot().getX(),
+                bone.getPivot().getY() - position.getY(),
+                position.getZ() - bone.getPivot().getZ(),
+                vertex.u(), 1F - vertex.v()
             );
-            normal.add(direction.get(0).getAsFloat(), -direction.get(1).getAsFloat(), direction.get(2).getAsFloat());
+            normal.add(direction.getX(), -direction.getY(), direction.getZ());
         }
         if (face.size() == 3) {
             vertices[3] = vertices[2];

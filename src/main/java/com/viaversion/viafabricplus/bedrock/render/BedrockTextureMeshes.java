@@ -25,6 +25,7 @@ import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import java.awt.image.BufferedImage;
 import java.util.Map;
+import org.cube.converter.model.element.BoneGeometry;
 import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
 import org.cube.converter.parser.bedrock.geometry.BedrockGeometryParser;
 
@@ -56,17 +57,27 @@ final class BedrockTextureMeshes {
             final var cubes = bone.has("cubes") ? bone.getAsJsonArray("cubes") : new JsonArray();
             for (final var element : meshes) {
                 final var mesh = element.getAsJsonObject();
-                if (!mesh.has("texture") || !selectedTexture.equals(textures.get(mesh.get("texture").getAsString()))) {
+                // The native sprite renderer enables pixel depth when the pack omits the flag.
+                if (!mesh.has("use_pixel_depth")) mesh.addProperty("use_pixel_depth", true);
+                for (final String key : new String[]{"position", "local_pivot", "scale", "rotation"}) {
+                    if (mesh.get(key) instanceof JsonArray values && values.size() != 3)
+                        throw new IllegalArgumentException("Invalid native texture mesh vector");
+                }
+            }
+            final var fields = new BoneGeometry();
+            fields.read(bone);
+            for (final var mesh : fields.textureMeshes()) {
+                if (!selectedTexture.equals(textures.get(mesh.texture()))) {
                     throw new IllegalArgumentException("Texture mesh requires a separate material texture");
                 }
-                final float[] position = vector(mesh, "position", 0);
-                final float[] pivot = vector(mesh, "local_pivot", 0);
-                final float[] scale = vector(mesh, "scale", 1);
-                final JsonArray rotation = array(vector(mesh, "rotation", 0));
+                final float[] position = checked(mesh.position().toArray());
+                final float[] pivot = checked(mesh.localPivot().toArray());
+                final float[] scale = checked(mesh.scale().toArray());
+                final JsonArray rotation = array(checked(mesh.rotation().toArray()));
                 final float sx = width / texture.getWidth() * scale[0];
                 final float sy = Math.max(width / texture.getWidth(), height / texture.getHeight()) * scale[1];
                 final float sz = height / texture.getHeight() * scale[2];
-                final float depth = !mesh.has("use_pixel_depth") || mesh.get("use_pixel_depth").getAsBoolean()
+                final float depth = mesh.usePixelDepth()
                         ? Math.max(texture.getWidth(), texture.getHeight()) / 16F : 1F;
                 if (sx <= 0 || sy <= 0 || sz <= 0) throw new IllegalArgumentException("Unsupported texture mesh scale");
                 for (int x = 0; x < texture.getWidth(); x++) {
@@ -105,16 +116,11 @@ final class BedrockTextureMeshes {
         return BedrockGeometryParser.parse(document).getFirst();
     }
 
-    private static float[] vector(final JsonObject object, final String name, final float fallback) {
-        if (!object.has(name)) return new float[]{fallback, fallback, fallback};
-        final var values = object.getAsJsonArray(name);
-        if (values.size() != 3) throw new IllegalArgumentException("Invalid native texture mesh vector");
-        final float[] result = new float[3];
-        for (int axis = 0; axis < 3; axis++) {
-            result[axis] = values.get(axis).getAsFloat();
-            if (!Float.isFinite(result[axis])) throw new IllegalArgumentException("Invalid native texture mesh vector");
+    private static float[] checked(final float[] values) {
+        for (final float value : values) {
+            if (!Float.isFinite(value)) throw new IllegalArgumentException("Invalid native texture mesh vector");
         }
-        return result;
+        return values;
     }
 
     private static JsonArray array(final float... values) {

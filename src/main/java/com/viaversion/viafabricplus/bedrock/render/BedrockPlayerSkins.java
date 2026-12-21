@@ -640,7 +640,7 @@ public final class BedrockPlayerSkins {
                 .filter(value -> value.getIdentifier().equals(name))
                 .findFirst().orElse(null);
         return model == null ? null : new Geometry(model, Map.of(), List.of(),
-                BedrockModelLocators.read(definitions, name));
+                BedrockModelLocators.model(model, definitions.has("minecraft:geometry")));
     }
 
     private static BedrockActorAnimation.Playback actor(final Appearance appearance) {
