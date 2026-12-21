@@ -35,6 +35,8 @@ final class NativeHudOverlayState {
     private NativeUiAnimationLifecycle lifecycle;
     private long elapsed;
     private int lifetime;
+    private int pickedSlot = -1;
+    private boolean pickedSlotSelected;
     private NativeUiLayout.Box layout;
     private List<NativeUiPresentation.Draw> draws;
     private NativeUiLayout.Box drawsLayout;
@@ -67,6 +69,22 @@ final class NativeHudOverlayState {
         this.layout = null;
         if (!active() && !this.retainExpired) clear();
         return true;
+    }
+
+    void setPickedSlot(final int slot) {
+        this.pickedSlot = slot;
+        this.pickedSlotSelected = false;
+    }
+
+    boolean selectItem(final int slot) {
+        if (slot < 0 || this.pickedSlot < 0 || !active()) return false;
+        // The pick can arrive before its equipment update. Retire it only after leaving that slot.
+        if (slot == this.pickedSlot) {
+            this.pickedSlotSelected = true;
+            return true;
+        }
+        if (this.pickedSlotSelected) clear();
+        return false;
     }
 
     boolean active() { return this.scene != null && (this.lifetime == NativeHudMessage.ANIMATION_LIFETIME ? this.lifecycle.active() : this.elapsed < this.lifetime); }
@@ -105,5 +123,5 @@ final class NativeHudOverlayState {
         this.lifecycle.advance(time(0));
         if (!active() && !this.retainExpired) clear();
     }
-    void clear() { this.scene = null; this.animations = null; this.lifecycle = null; this.layout = null; this.draws = null; this.drawsLayout = null; this.metrics = null; this.elapsed = 0; this.lifetime = 0; }
+    void clear() { setPickedSlot(-1); this.scene = null; this.animations = null; this.lifecycle = null; this.layout = null; this.draws = null; this.drawsLayout = null; this.metrics = null; this.elapsed = 0; this.lifetime = 0; }
 }

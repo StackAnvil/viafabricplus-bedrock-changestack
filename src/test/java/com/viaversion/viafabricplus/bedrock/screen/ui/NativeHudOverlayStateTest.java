@@ -42,6 +42,23 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class NativeHudOverlayStateTest {
     @Test
+    void leavingThePickedSlotRetiresItsPopupBeforeTheNextLabel() {
+        final var popup = new NativeHudOverlayState();
+        final var message = new NativeHudMessage(notifications(1), true, 40);
+        popup.accept(message);
+        popup.setPickedSlot(4);
+        assertFalse(popup.selectItem(0));
+        assertTrue(popup.selectItem(4));
+        assertFalse(popup.selectItem(5));
+        assertFalse(popup.active());
+        assertFalse(popup.selectItem(4));
+
+        popup.accept(message);
+        assertFalse(popup.selectItem(4));
+        assertTrue(popup.active());
+    }
+
+    @Test
     void addingChatNotificationsAfterExpirationDoesNotReviveCompletedCreations() {
         final var state = new NativeHudOverlayState(true);
         state.accept(new NativeHudMessage(notifications(1), false, NativeHudMessage.ANIMATION_LIFETIME));
