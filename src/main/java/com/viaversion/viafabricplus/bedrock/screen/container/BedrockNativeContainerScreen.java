@@ -167,6 +167,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     private NativeUiAnimationLifecycle lifecycle;
     private long animationStarted;
     private boolean exitFinished;
+    private boolean serverClosing;
     private long layoutRevision;
     private long nativeInputRevision;
     private NativeUiLayout.Box root;
@@ -1020,10 +1021,15 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
 
     public boolean closing() { return this.lifecycle != null && this.lifecycle.exiting(); }
 
+    void requestVirtualClose() {
+        this.serverClosing = true;
+        this.onClose();
+    }
+
     @Override
     public void onClose() {
         if (!this.current() || this.closing() || this.exitFinished) return;
-        if (this.help() != null && this.help().close()) {
+        if (!this.serverClosing && this.help() != null && this.help().close()) {
             this.refreshSafely();
             return;
         }
@@ -2848,8 +2854,10 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             // Controller retirement must not prevent restoring the still-displayed menu.
             final var client = Minecraft.getInstance();
             if (client.gui.screen() == this && client.getConnection() == this.owner
-                    && this.owner.getConnection().isConnected() && client.player != null && client.player.containerMenu == this.menu)
-                BedrockNativeContainers.replace(this.ordinary);
+                    && this.owner.getConnection().isConnected() && client.player != null && client.player.containerMenu == this.menu) {
+                if (this.serverClosing) client.player.closeContainer();
+                else BedrockNativeContainers.replace(this.ordinary);
+            }
         }
     }
 

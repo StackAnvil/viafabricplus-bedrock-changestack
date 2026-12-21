@@ -601,6 +601,20 @@ final class BedrockNativeContainerScreenTest {
             assertTrue(screen.nativeIsHovering(firstPlayerSlot, 141, 123));
             screen.slotClicked(firstPlayerSlot, firstPlayerSlot.index, 0, ContainerInput.PICKUP);
             verify(game.gameMode).handleContainerInput(7, 18, 0, ContainerInput.PICKUP, player);
+
+            final var gui = mock(Gui.class);
+            final var field = Minecraft.class.getField("gui");
+            field.setAccessible(true);
+            field.set(game, gui);
+            when(gui.screen()).thenReturn(screen);
+            BedrockNativeContainers.requestVirtualClose(game, listener, new NativeVirtualClosePayload(7, 2));
+            assertFalse(screen.closing());
+            BedrockNativeContainers.requestVirtualClose(game, listener, new NativeVirtualClosePayload(7, 1));
+            assertTrue(screen.closing());
+            verify(player, never()).closeContainer();
+            clock.set(2_000_000_000L);
+            screen.containerTick();
+            verify(player).closeContainer();
             screen.discard();
         } finally { session.clear(); }
     }

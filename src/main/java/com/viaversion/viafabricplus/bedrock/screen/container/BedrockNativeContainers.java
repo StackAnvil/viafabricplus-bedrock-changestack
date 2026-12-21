@@ -94,6 +94,8 @@ public final class BedrockNativeContainers {
                 NativeContainerFamiliesPayload.class, FeelFeature.NATIVE_INVENTORY_SCREENS::enabled);
         OptionalPayload.register(NativeVirtualContainerPayload.TYPE, NativeVirtualContainerPayload.CODEC,
                 NativeVirtualContainerPayload.class, FeelFeature.NATIVE_INVENTORY_SCREENS::enabled);
+        OptionalPayload.register(NativeVirtualClosePayload.TYPE, NativeVirtualClosePayload.CODEC,
+                NativeVirtualClosePayload.class, FeelFeature.NATIVE_INVENTORY_SCREENS::enabled);
         OptionalPayload.register(NativeContainerStatusPayload.TYPE, NativeContainerStatusPayload.CODEC,
                 NativeContainerStatusPayload.class, FeelFeature.NATIVE_INVENTORY_SCREENS::enabled);
         OptionalPayload.register(NativeContainerWorkstationsPayload.TYPE, NativeContainerWorkstationsPayload.CODEC,
@@ -161,6 +163,9 @@ public final class BedrockNativeContainers {
                                                                 listener,
                                                                 payload.status());
                                                 })));
+        FeelFeature.NATIVE_INVENTORY_SCREENS.onInit((listener, client) ->
+                ClientPlayNetworking.registerReceiver(NativeVirtualClosePayload.TYPE, (payload, context) ->
+                        client.execute(() -> requestVirtualClose(client, listener, payload))));
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> {
             PRESENTATIONS.clear(listener);
             logical = null;
@@ -176,6 +181,18 @@ public final class BedrockNativeContainers {
                             menu == null ? -1 : menu.containerId,
                             ticks);
                 });
+    }
+
+    static void requestVirtualClose(final Minecraft client, final ClientPacketListener owner, final NativeVirtualClosePayload request) {
+        if (!connected(owner) || client.player == null) return;
+        final var menu = client.player.containerMenu;
+        if (menu.containerId != request.menuId() || !PRESENTATIONS.requestClose(owner, menu, menu.containerId, request.sequence())) return;
+        if (client.gui.screen() instanceof BedrockNativeContainerScreen screen && screen.getMenu() == menu) {
+            screen.requestVirtualClose();
+        } else {
+            // Presentation may still be waiting for contents, or the ordinary screen survived a layout failure.
+            client.player.closeContainer();
+        }
     }
 
     static AbstractContainerScreen<?> claimScreen(final Minecraft client, final ClientPacketListener owner,

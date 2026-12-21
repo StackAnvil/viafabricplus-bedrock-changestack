@@ -100,6 +100,12 @@ final class NativeContainerPresentationController<C, M, P> {
         }
     }
 
+    boolean requestClose(final C owner, final M menu, final int menuId, final long sequence) {
+        if (!this.current(owner, menu, menuId) || this.session.sequence() != sequence) return false;
+        this.pending = null;
+        return true;
+    }
+
     boolean current(final C owner, final M menu, final int menuId) {
         return owner != null && this.owner == owner && this.session.current(owner, menu, menuId);
     }
