@@ -35,6 +35,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.WeakHashMap;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.AABB;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import com.mojang.math.Axis;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
@@ -69,6 +70,8 @@ import org.joml.Matrix4f;
 /** Renders ViaBedrock custom actors while leaving ordinary interactions invisible. */
 public final class BedrockEntityRenderer extends EntityRenderer<Interaction, EntityRenderState> {
 
+    private final Set<Interaction> offscreen = Collections.newSetFromMap(new WeakHashMap<>());
+    private final BedrockRenderSnapshotCache<UUID, RenderData, List<Bounds>> bounds = new BedrockRenderSnapshotCache<>(1024);
     private final Map<ModelKey, Model<EntityRenderState>> models = new HashMap<>();
     private final BedrockRenderSnapshotCache<UUID, RenderData, List<RenderedModel>> resolvedModels = new BedrockRenderSnapshotCache<>(1024);
     private final Map<BedrockRenderController.UvAnimation, BedrockActorUvAnimation> uvAnimations = new HashMap<>();
@@ -99,11 +102,81 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
 
     @Override
     public boolean shouldRender(final Interaction entity, final Frustum frustum, final double x, final double y, final double z, final float partialTicks) {
-        if (CustomEntityRenderStore.get(entity.getUUID()) != null) {
-            // The renderer supplies camera world coordinates, not entity-relative offsets.
-            return entity.distanceToSqr(x, y, z) <= 96D * 96D;
+        this.offscreen.remove(entity);
+        final RenderData data = CustomEntityRenderStore.get(entity.getUUID());
+        if (data == null) return super.shouldRender(entity, frustum, x, y, z, partialTicks);
+        final ResourcePackStorage packs = BedrockActorResources.get();
+        final boolean nearby = entity.distanceToSqr(x, y, z) <= 96D * 96D;
+        if (packs == null) return nearby;
+        final List<Bounds> boxes = this.bounds.resolve(entity.getUUID(), data, packs, false, () -> {
+            final List<Bounds> result = new ArrayList<>();
+            for (final var model : data.models()) {
+                final var geometry = packs.getModels().entityModels().get(model.geometryValue());
+                final Bounds box = geometry == null ? null : Bounds.read(geometry);
+                // One unknown layer must not disappear behind a sibling's smaller box.
+                if (box == null) return List.of();
+                result.add(box);
+            }
+            return List.copyOf(result);
+        });
+        if (boxes.isEmpty()) return nearby || suspend(this.actors.get(entity));
+        final Vec3 origin = entity.getPosition(partialTicks);
+        final Vec3 camera = new Vec3(x, y, z);
+        final ActorPlayback actor = this.actors.get(entity);
+        final var script = actor == null || packs != this.currentPacks ? UNIT_SCALE : actor.scriptScale;
+        final float yaw = SpawnBodyYawPayload.customYaw(entity);
+        boolean inRange = false;
+        for (Bounds bounds : boxes) {
+            final AABB box = bounds.world(origin, data.scale(), script, yaw);
+            if (box.distanceToSqr(camera) > 96D * 96D) continue;
+            inRange = true;
+            if (frustum.isVisible(box)) return true;
         }
-        return super.shouldRender(entity, frustum, x, y, z, partialTicks);
+        if (!inRange) return suspend(actor);
+        final var definition = packs.getEntities().get(data.identifier());
+        if (definition == null) return suspend(actor);
+        final var scripts = definition.entityData().getScripts();
+        if (scripts.shouldUpdateBonesAndEffectsOffscreen() == null && scripts.shouldUpdateEffectsOffscreen() == null) return suspend(actor);
+        // Extract a state for animation and event submission, never for a hidden model draw.
+        this.offscreen.add(entity);
+        return true;
+    }
+
+    private static boolean suspend(final ActorPlayback actor) {
+        if (actor != null) actor.playback.suspend();
+        return false;
+    }
+
+    record Bounds(double width, double height, Vec3 offset) {
+        static Bounds read(final BedrockGeometryModel geometry) {
+            final var fields = geometry.getVisibleBounds();
+            if (!fields.has("visible_bounds_width") || !fields.has("visible_bounds_height")) return null;
+            try {
+                final double width = fields.get("visible_bounds_width").getAsDouble();
+                final double height = fields.get("visible_bounds_height").getAsDouble();
+                if (!(width > 0 && height > 0 && Double.isFinite(width) && Double.isFinite(height))) return null;
+                if (!fields.has("visible_bounds_offset")) return new Bounds(width, height, Vec3.ZERO);
+                final var xyz = fields.getAsJsonArray("visible_bounds_offset");
+                if (xyz.size() != 3) return null;
+                final Vec3 offset = new Vec3(xyz.get(0).getAsDouble(), xyz.get(1).getAsDouble(), xyz.get(2).getAsDouble());
+                return Double.isFinite(offset.lengthSqr()) ? new Bounds(width, height, offset) : null;
+            } catch (ClassCastException | IllegalStateException | UnsupportedOperationException | NumberFormatException invalid) {
+                return null;
+            }
+        }
+
+        AABB world(final Vec3 origin, final float scale, final BedrockBoneAnimation.Vector script, final float yaw) {
+            // A script can shrink a hidden actor to zero and later bring it back. Never cull below its authored extent.
+            final double sx = Math.abs(scale) * Math.max(1, Math.abs(script.x()));
+            final double sy = Math.abs(scale) * Math.max(1, Math.abs(script.y()));
+            final double sz = Math.abs(scale) * Math.max(1, Math.abs(script.z()));
+            final double angle = Math.toRadians(yaw), cos = Math.cos(angle), sin = Math.sin(angle);
+            final Vec3 center = origin.add(cos * offset.x * sx + sin * offset.z * sz, offset.y * sy,
+                    sin * offset.x * sx - cos * offset.z * sz);
+            final double dx = width * .5 * (Math.abs(cos) * sx + Math.abs(sin) * sz);
+            final double dz = width * .5 * (Math.abs(sin) * sx + Math.abs(cos) * sz);
+            return new AABB(center, center).inflate(dx, height * sy * .5, dz);
+        }
     }
 
     @Override
@@ -112,7 +185,9 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
         if (!(renderState instanceof State state)) {
             return;
         }
+        state.offscreen = this.offscreen.remove(entity);
         state.models = List.of();
+        state.layers = List.of();
         state.partialTick = partialTicks;
         state.scale = 1F;
         state.actor = null;
@@ -122,6 +197,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
         state.scriptScale = UNIT_SCALE;
         final ResourcePackStorage packs = BedrockActorResources.get();
         if (packs == null) {
+            this.bounds.clear();
             this.currentPacks = null;
             this.materialDefinitions = null;
             this.models.clear();
@@ -136,6 +212,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
         }
         final RenderData renderData = CustomEntityRenderStore.get(entity.getUUID());
         if (renderData == null) {
+            this.bounds.remove(entity.getUUID());
             this.resolvedModels.remove(entity.getUUID());
             this.actors.remove(entity);
             return;
@@ -187,7 +264,9 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
         final boolean netherLighting
     ) {
         final List<RenderedModel> resolved = new ArrayList<>();
+        int layer = -1;
         for (var evaluated : renderData.models()) {
+            layer++;
             final BedrockGeometryModel geometry = packs.getModels().entityModels().get(evaluated.geometryValue());
             if (geometry == null) {
                 ViaFabricPlusBedrock.impl().logger().warn("Unresolved native entity geometry {} for {}", evaluated.geometryValue(), renderData.identifier());
@@ -219,7 +298,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
                     uv = null;
                     type = RenderTypes.entityTranslucent(texture);
                 }
-                resolved.add(new RenderedModel(model, type, key, uv, evaluated.geometryValue()));
+                resolved.add(new RenderedModel(model, type, key, uv, evaluated.geometryValue(), layer));
             }
         }
         return List.copyOf(resolved);
@@ -252,7 +331,9 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
             state.pose = sample.pose;
             actor.pose = state.pose;
             state.visibility = sample.visibility;
+            state.layers = sample.layers;
             state.scriptScale = sample.scale;
+            if (!state.offscreen) actor.scriptScale = sample.scale;
             final Vec3 origin = new Vec3(state.x, state.y, state.z);
             for (final var sound : sounds) sound.play(this.effectPosition(actor, sound.locator(), origin, state.yaw));
             final var owner = new WeakReference<>(state.actor);
@@ -276,6 +357,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
                 });
             }
         }
+        if (state.offscreen) return;
         int order = 0;
         for (RenderedModel rendered : state.models) {
             poseStack.pushPose();
@@ -289,10 +371,37 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
                 type = rendered.renderType;
             }
             // Draw render controllers in order: a later layer covers an earlier one at equal depth.
-            nodes.order(order++).submitModel(rendered.model, state, poseStack, type, state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);
+            nodes.order(order++).submitModel(rendered.model, state, poseStack, type, state.lightCoords, this.overlay(state, rendered), state.outlineColor);
             poseStack.popPose();
         }
         super.submit(renderState, poseStack, nodes, camera);
+    }
+
+    private int overlay(final State state, final RenderedModel model) {
+        if (model.material == null || !model.material.material.overlay() || model.layer >= state.layers.size()) {
+            return OverlayTexture.NO_OVERLAY;
+        }
+        final var layer = state.layers.get(model.layer);
+        if (!model.geometry.equals(layer.geometry())) return OverlayTexture.NO_OVERLAY;
+        final var controller = this.currentPacks.getRenderControllers().get(layer.controller());
+        return controller == null ? OverlayTexture.NO_OVERLAY
+                : overlay(controller.colors().get("overlay_color"), state.playback.playback);
+    }
+
+    // UV1 normally indexes the 16x16 Java overlay. Its unused high bit marks an inline RGB8/A7
+    // value so animated controller colors can share a render type without changing draw order.
+    static int overlay(final BedrockRenderController.Color color, final BedrockActorAnimation.Playback playback) {
+        if (color == null) return OverlayTexture.NO_OVERLAY;
+        final int red = channel(color.red(), playback, 255);
+        final int green = channel(color.green(), playback, 255);
+        final int blue = channel(color.blue(), playback, 255);
+        final int alpha = channel(color.alpha(), playback, 127);
+        return alpha == 0 ? OverlayTexture.NO_OVERLAY : Integer.MIN_VALUE | alpha << 24 | blue << 16 | green << 8 | red;
+    }
+
+    private static int channel(final String expression, final BedrockActorAnimation.Playback playback, final int max) {
+        if (expression == null) return max;
+        return Math.round(Math.clamp(playback.expression(expression, 1F), 0F, 1F) * max);
     }
 
     /** Prepares an actor frame on the render thread. Its {@link Sample#run} only touches this actor's playback. */
@@ -317,7 +426,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
         actor.playback.commands(BedrockActorState.animations(state.actor.getUUID()));
         actor.playback.prepareCommands();
         return new Sample(actor.playback, state.ageInTicks / 20F, new BedrockActorAnimation.Frame(queries, Map.of()),
-                !Minecraft.getInstance().isPaused());
+                !Minecraft.getInstance().isPaused(), state.offscreen);
     }
 
     /**
@@ -347,6 +456,8 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
         private final float time;
         private final BedrockActorAnimation.Frame frame;
         private final boolean eventsEnabled;
+        private final boolean offscreen;
+        private final List<BedrockActorAnimation.Layer> layers = new ArrayList<>();
         private final List<BedrockActorAnimation.SoundCue> sounds = new ArrayList<>();
         private final List<BedrockActorAnimation.ParticleCue> particles = new ArrayList<>();
         private Map<String, BedrockBoneAnimation.Transform> pose = Map.of();
@@ -355,18 +466,20 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
         private RuntimeException failure;
 
         private Sample(final BedrockActorAnimation.Playback playback, final float time,
-                       final BedrockActorAnimation.Frame frame, final boolean eventsEnabled) {
+                       final BedrockActorAnimation.Frame frame, final boolean eventsEnabled, final boolean offscreen) {
             this.playback = playback;
             this.time = time;
             this.frame = frame;
             this.eventsEnabled = eventsEnabled;
+            this.offscreen = offscreen;
         }
 
         @Override
         public void run() {
             try {
-                this.pose = this.playback.sample(this.time, this.frame, this.eventsEnabled, this.sounds::add, this.particles::add);
-                this.visibility = this.playback.visibility();
+                this.pose = this.playback.sample(this.time, this.frame, this.eventsEnabled, this.sounds::add, this.particles::add, this.offscreen);
+                if (this.offscreen) return;
+                this.visibility = this.playback.visibility(this.layers);
                 this.scale = this.playback.scale();
             } catch (final RuntimeException error) {
                 this.failure = error;
@@ -430,8 +543,10 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
 
     public static final class State extends EntityRenderState implements BedrockAnimatedEntityState {
         private List<RenderedModel> models = List.of();
+        private List<BedrockActorAnimation.Layer> layers = List.of();
         private Map<String, BedrockBoneAnimation.Transform> pose = Map.of();
         private BedrockActorAnimation.Visibility visibility = BedrockActorAnimation.Visibility.UNSPECIFIED;
+        private boolean offscreen;
         private Interaction actor;
         private ActorPlayback playback;
         private NativeActorMessage.Snapshot nativeState;
@@ -452,6 +567,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
         private Map<String, Object> queries = Map.of();
         private List<String> models = List.of();
         private List<RenderedModel> modelSource;
+        private BedrockBoneAnimation.Vector scriptScale = UNIT_SCALE;
         private float scale = 1;
         private ActorPlayback(final BedrockActorAnimation graph, final BedrockActorAnimation.Playback playback, final UUID lifetime) {
             this.graph = graph;
@@ -466,7 +582,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
     private record MaterialKey(List<Identifier> textures, BedrockActorMaterialDefinitions.Material material, boolean ignoreLighting, float multiplier, boolean netherLighting, BedrockActorUvTransform uv) {
     }
 
-    private record RenderedModel(Model<EntityRenderState> model, RenderType renderType, MaterialKey material, BedrockActorUvAnimation uv, String geometry) {
+    private record RenderedModel(Model<EntityRenderState> model, RenderType renderType, MaterialKey material, BedrockActorUvAnimation uv, String geometry, int layer) {
     }
 
 }

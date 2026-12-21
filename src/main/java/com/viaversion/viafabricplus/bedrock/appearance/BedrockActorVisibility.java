@@ -107,7 +107,7 @@ final class BedrockActorVisibility {
                                 List.copyOf(values));
                     }
                 }
-                controllers.add(new Controller(expression(condition),
+                controllers.add(new Controller(name, expression(condition),
                         definition.has("geometry") ? expression(definition.get("geometry")) : null,
                         Map.copyOf(geometryArrays), List.copyOf(rules)));
                 if (controllers.size() > 256) throw new IOException("Too many actor render controllers");
@@ -127,6 +127,10 @@ final class BedrockActorVisibility {
     }
 
     BedrockActorAnimation.Visibility sample(final BedrockMolang molang) {
+        return this.sample(molang, null);
+    }
+
+    BedrockActorAnimation.Visibility sample(final BedrockMolang molang, final List<BedrockActorAnimation.Layer> layers) {
         if (this.controllers.isEmpty()) return BedrockActorAnimation.Visibility.UNSPECIFIED;
         molang.binding("geometry", this.geometries);
         final String primary = this.geometries.get("default");
@@ -139,8 +143,11 @@ final class BedrockActorVisibility {
                         values.stream().map(value -> molang.value(value).getAsString()).toArray(String[]::new)));
                 molang.binding("array", arrays);
             }
-            if (primary != null && controller.geometry != null
-                    && !primary.equals(molang.value(controller.geometry).getAsString())) continue;
+            final String geometry = controller.geometry == null || (layers == null && primary == null)
+                    ? null : molang.value(controller.geometry).getAsString();
+            // The body visibility filter must not discard a secondary controller's overlay.
+            if (layers != null) layers.add(new BedrockActorAnimation.Layer(controller.name, geometry));
+            if (primary != null && geometry != null && !primary.equals(geometry)) continue;
             final List<BedrockActorAnimation.PartVisibility> parts = new ArrayList<>();
             for (final Rule rule : controller.rules)
                 parts.add(new BedrockActorAnimation.PartVisibility(rule.pattern, molang.evaluate(rule.expression, 0) != 0));
@@ -149,7 +156,7 @@ final class BedrockActorVisibility {
         return new BedrockActorAnimation.Visibility(true, List.copyOf(selected));
     }
 
-    private record Controller(BedrockMolang.Program condition, BedrockMolang.Program geometry,
+    private record Controller(String name, BedrockMolang.Program condition, BedrockMolang.Program geometry,
                               Map<String, List<BedrockMolang.Program>> geometryArrays, List<Rule> rules) {}
     private record Rule(BedrockBonePattern pattern, BedrockMolang.Program expression) {}
 }

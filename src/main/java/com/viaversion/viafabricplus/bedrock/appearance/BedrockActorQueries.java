@@ -125,6 +125,43 @@ public final class BedrockActorQueries {
         final Map<String, Object> queries = HashMap.newHashMap(48);
         // query.has_rider (0x142cb80d0) tests whether the actor carries passengers.
         queries.put("has_rider", actor.isVehicle());
+        final Vec3 position = actor.position();
+        queries.put("position", (BedrockActorAnimation.Query) args -> switch (headIndex(args)) {
+            case 0 -> (float) position.x;
+            case 1 -> (float) position.y;
+            case 2 -> (float) position.z;
+            default -> 0F;
+        });
+        // Capture passenger order and angles before animation sampling moves to a worker.
+        final List<Entity> riders = actor.getPassengers();
+        if (riders.isEmpty()) {
+            queries.put("rider_head_x_rotation", 0F);
+            queries.put("rider_head_y_rotation", 0F);
+        } else {
+            final float[] pitches = new float[riders.size()], yaws = new float[riders.size()];
+            for (int i = 0; i < riders.size(); i++) {
+                final Entity rider = riders.get(i);
+                pitches[i] = Mth.rotLerp(partial, rider.xRotO, rider.getXRot());
+                yaws[i] = rider instanceof LivingEntity living ? Mth.rotLerp(partial, living.yHeadRotO, living.yHeadRot)
+                        : Mth.rotLerp(partial, rider.yRotO, rider.getYRot());
+            }
+            final boolean horse = equine(actor);
+            final float body = horse && actor instanceof LivingEntity living
+                    ? Mth.rotLerp(partial, living.yBodyRotO, living.yBodyRot) : 0F;
+            queries.put("rider_head_x_rotation", (BedrockActorAnimation.Query) args -> {
+                final int index = headIndex(args);
+                return index >= 0 && index < pitches.length ? pitches[index] : 0F;
+            });
+            queries.put("rider_head_y_rotation", (BedrockActorAnimation.Query) args -> {
+                if (args.size() != (horse ? 2 : 1) || !(args.getFirst() instanceof Number seat)) return 0F;
+                final int index = seat.intValue();
+                if (index < 0 || index >= yaws.length) return 0F;
+                if (!horse) return yaws[index];
+                if (!(args.getLast() instanceof Number limit)) return 0F;
+                final float clamp = Math.abs(limit.floatValue());
+                return Math.clamp(Mth.wrapDegrees(yaws[index] - body), -clamp, clamp);
+            });
+        }
         // query.time_of_day (0x142cc8b80) is fmod(time + 6000, 24000) / 24000, so midnight is 0 and noon 0.5.
         if (actor.level() != null) queries.put("time_of_day", (actor.level().getOverworldClockTime() + 6000L) % 24000L / 24000F);
         // query.yaw_speed (Actor vtable +0x80, 0x142c300c0) is the wrapped per-tick body yaw change times 20, in degrees

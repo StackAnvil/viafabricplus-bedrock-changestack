@@ -36,8 +36,16 @@ public record BedrockActorFrame(float seconds, float bodyYaw, double cameraOffse
         queries.put("body_y_rotation", this.bodyYaw);
         queries.put("life_time", this.seconds);
         // Target 1.26.60.5 query.distance_from_camera (0x142cbfd40) reads the render context's camera distance.
-        queries.put("distance_from_camera", (float) Math.sqrt(this.cameraOffsetX * this.cameraOffsetX
-            + this.cameraOffsetY * this.cameraOffsetY + this.cameraOffsetZ * this.cameraOffsetZ));
+        final float distance = (float) Math.sqrt(this.cameraOffsetX * this.cameraOffsetX
+            + this.cameraOffsetY * this.cameraOffsetY + this.cameraOffsetZ * this.cameraOffsetZ);
+        queries.put("distance_from_camera", distance);
+        queries.put("camera_distance_range_lerp", (BedrockActorAnimation.Query) args -> {
+            if (args.size() != 2 || !(args.getFirst() instanceof Number a) || !(args.getLast() instanceof Number b)) return 0F;
+            final float start = a.floatValue(), end = b.floatValue();
+            final float low = Math.min(start, end), high = Math.max(start, end);
+            final float fraction = distance <= low ? 0F : distance >= high ? 1F : (distance - low) / (high - low);
+            return start < end ? fraction : 1F - fraction;
+        });
         queries.put("rotation_to_camera", (BedrockActorAnimation.Query) args ->
                 args.size() == 1 && args.getFirst() instanceof Number axis ? this.rotationToCamera(axis.intValue()) : 0F);
         if (actor == null) return new BedrockActorAnimation.Frame(queries, Map.of());

@@ -69,6 +69,41 @@ final class BedrockActorQueriesTest {
     }
 
     @Test
+    void bannerPhaseUsesTheAbsoluteActorPosition() {
+        final Entity actor = mock(Entity.class);
+        when(actor.position()).thenReturn(new Vec3(-12, 72, 15));
+        final var position = (BedrockActorAnimation.Query) BedrockActorQueries.actorMotion(actor, 1F).get("position");
+        assertEquals(-12F, position.evaluate(List.of(0)));
+        assertEquals(72F, position.evaluate(List.of(1)));
+        assertEquals(15F, position.evaluate(List.of(2)));
+        assertEquals(0F, position.evaluate(List.of(3)));
+    }
+
+    @Test
+    void mountSamplesTheRequestedPassengerBeforeTheWorkerRuns() {
+        final Entity mount = mock(Entity.class);
+        final var rider = mock(LivingEntity.class);
+        rider.yHeadRotO = 170;
+        rider.yHeadRot = -170;
+        when(rider.getXRot()).thenReturn(50F);
+        when(mount.getPassengers()).thenReturn(List.of(mock(Entity.class), rider));
+        final var queries = BedrockActorQueries.actorMotion(mount, .5F);
+        rider.yHeadRot = 0;
+        final var pitch = (BedrockActorAnimation.Query) queries.get("rider_head_x_rotation");
+        final var yaw = (BedrockActorAnimation.Query) queries.get("rider_head_y_rotation");
+        assertEquals(25F, pitch.evaluate(List.of(1)));
+        assertEquals(180F, yaw.evaluate(List.of(1)));
+        assertEquals(0F, yaw.evaluate(List.of(2)));
+        assertEquals(0F, pitch.evaluate(List.of(-1)));
+        final Horse horse = mock(Horse.class);
+        when(horse.getPassengers()).thenReturn(List.of(rider));
+        when(horse.getItemBySlot(any())).thenReturn(ItemStack.EMPTY);
+        horse.yBodyRot = 45;
+        final var horseYaw = (BedrockActorAnimation.Query) BedrockActorQueries.actorMotion(horse, 1F).get("rider_head_y_rotation");
+        assertEquals(-20F, horseYaw.evaluate(List.of(0, 20)));
+    }
+
+    @Test
     void samplesHeadEquipmentWithoutRetainingStacksOrStaleCarrierValues() throws Exception {
         final var actor = mock(LivingEntity.class);
         when(actor.getDeltaMovement()).thenReturn(Vec3.ZERO);

@@ -46,7 +46,12 @@ void main() {
 #endif
     sphericalVertexDistance = fog_spherical_distance(Position);
     cylindricalVertexDistance = fog_cylindrical_distance(Position);
-    overlayColor = texelFetch(Sampler1, UV1, 0);
+    if ((UV1.y & 32768) != 0) {
+        vec3 rgb = vec3(UV1.x & 255, (UV1.x >> 8) & 255, UV1.y & 255) / 255.0;
+        overlayColor = vec4(rgb, 1.0 - float((UV1.y >> 8) & 127) / 127.0);
+    } else {
+        overlayColor = texelFetch(Sampler1, UV1, 0);
+    }
     // Native ENTITY shades world-space normals before the camera transform.
     vec3 normal = normalize(Normal);
     float verticalNormal = normal.y;

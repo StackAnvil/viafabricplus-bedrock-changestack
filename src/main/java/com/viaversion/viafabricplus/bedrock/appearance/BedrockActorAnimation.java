@@ -245,6 +245,7 @@ public final class BedrockActorAnimation {
     private final List<Reference> roots;
     private final BedrockActorVisibility visibility;
     private final BedrockActorScale scale;
+    private final String offscreenBones, offscreenEffects;
     private final Map<String, MutableObjectBinding> boneBounds;
     private final Map<String, BedrockControllerColor> controllerColors;
 
@@ -285,6 +286,8 @@ public final class BedrockActorAnimation {
         // A scalar initializer is also valid in the runtime. Compile it from the original tree.
         if (authored != null) authored.remove("initialize");
         final Scripts parsed = authored == null ? Scripts.emptyScript() : Scripts.parse(authored);
+        this.offscreenBones = parsed.shouldUpdateBonesAndEffectsOffscreen();
+        this.offscreenEffects = parsed.shouldUpdateEffectsOffscreen();
         this.scale = BedrockActorScale.read(parsed.scale(), authored != null && authored.has("scale"));
         this.initialize = programs(scripts == null ? null : scripts.get("initialize"));
         this.preAnimation = scriptLines(parsed.pre_animation());
@@ -490,6 +493,8 @@ public final class BedrockActorAnimation {
         }
     }
 
+    public record Layer(String controller, String geometry) {}
+
     public record Visibility(boolean specified, List<List<PartVisibility>> controllers) {
         public static final Visibility UNSPECIFIED = new Visibility(false, List.of());
 
@@ -522,6 +527,11 @@ public final class BedrockActorAnimation {
         private final Map<String, Long> selections = new HashMap<>();
         private StatePlayback queryState;
         private float previousTime = Float.NaN;
+
+        /** Skip elapsed time while the renderer omits this actor entirely. */
+        public void suspend() {
+            this.previousTime = Float.NaN;
+        }
         private float delta;
         private int allocated;
         private Map<String, BedrockBoneAnimation.Transform> pose = Map.of();
@@ -699,6 +709,14 @@ public final class BedrockActorAnimation {
         public Map<String, BedrockBoneAnimation.Transform> sample(
                 final float time, final Frame input, final boolean eventsEnabled,
                 final Consumer<SoundCue> soundOutput, final Consumer<ParticleCue> particleOutput) {
+            return this.sample(time, input, eventsEnabled, soundOutput, particleOutput, false);
+        }
+
+        /** Hidden actors can keep effects running without replacing their last visible bone pose. */
+        public Map<String, BedrockBoneAnimation.Transform> sample(
+                final float time, final Frame input, final boolean eventsEnabled,
+                final Consumer<SoundCue> soundOutput, final Consumer<ParticleCue> particleOutput,
+                final boolean offscreen) {
             if (!Float.isFinite(time)) return Map.of();
             if (time == this.previousTime) return this.pose;
             this.eventsEnabled = eventsEnabled;
@@ -712,7 +730,7 @@ public final class BedrockActorAnimation {
                 this.selections.clear();
                 this.commandRevision = 0;
             }
-            this.delta = this.active == null ? 0 : Math.max(0, time - this.previousTime);
+            this.delta = this.active == null || Float.isNaN(this.previousTime) ? 0 : Math.max(0, time - this.previousTime);
             this.previousTime = time;
             this.queryState = null;
             final Map<String, Object> queries = BedrockQueryLayer.of(input.queries, this.playbackQueries);
@@ -723,6 +741,8 @@ public final class BedrockActorAnimation {
                 this.run(initialize);
             }
             this.molang.variables(input.variables);
+            final boolean bones = !offscreen || offscreenBones != null && this.expression(offscreenBones, 0) != 0;
+            if (!bones && (offscreenEffects == null || this.expression(offscreenEffects, 0) == 0)) return this.pose;
             this.updateCommands();
             this.run(preAnimation);
             for (final var setup : input.parentSetup()) {
@@ -734,7 +754,7 @@ public final class BedrockActorAnimation {
             for (final Active value : this.active) value.apply(time, 1, queries, result);
             for (final Active value : this.commandSlots.values())
                 if (!this.active.contains(value)) value.apply(time, 1, queries, result);
-            this.pose = Map.copyOf(result);
+            if (bones) this.pose = Map.copyOf(result);
             return this.pose;
         }
 
@@ -778,6 +798,10 @@ public final class BedrockActorAnimation {
         /** Uses the variables left by the sampled graph, without rerunning actor scripts. */
         public Visibility visibility() {
             return BedrockActorAnimation.this.visibility.sample(this.molang);
+        }
+
+        public Visibility visibility(final List<Layer> layers) {
+            return BedrockActorAnimation.this.visibility.sample(this.molang, layers);
         }
 
         /** Resolves complete render-controller draws in this perspective's sampled variable scope. */

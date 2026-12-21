@@ -22,6 +22,7 @@
 package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorFrame;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -37,6 +38,51 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class BedrockServerEntityAnimationTest {
+    @Test
+    void hiddenActorsUseCurrentQueriesToGatePoseAndEffectsSeparately() throws Exception {
+        final var content = content();
+        content.putString("entity/actor.json", """
+            {"minecraft:client_entity":{"description":{"identifier":"fixture:actor",
+             "animations":{"idle":"animation.idle"},"sound_effects":{"step":"mob.step"},
+             "scripts":{"animate":["idle"],"should_update_bones_and_effects_offscreen":"q.mark_variant == 206",
+             "should_update_effects_offscreen":"q.variant == 5"}}}}
+            """);
+        content.putString("animations/actor.json", """
+            {"animations":{"animation.idle":{"loop":true,"animation_length":4,
+             "bones":{"root":{"position":[0,"q.anim_time",0]}},"sound_effects":{"0.5":{"effect":"step"}}}}}
+            """);
+        final var graph = BedrockActorAnimation.serverEntity(stack(content), "fixture:actor");
+        for (int mode : new int[]{0, 5, 206}) {
+            final var playback = graph.playback();
+            final var sounds = new ArrayList<BedrockActorAnimation.SoundCue>();
+            playback.sample(0, new BedrockActorAnimation.Frame(Map.of(), Map.of()));
+            final var frame = new BedrockActorAnimation.Frame(Map.of("mark_variant", mode, "variant", mode), Map.of());
+            final var hidden = playback.sample(1, frame, true, sounds::add, null, true);
+            assertEquals(mode == 206 ? 1F : 0F, hidden.get("root").position().y());
+            assertEquals(mode == 0 ? 0 : 1, sounds.size());
+            final float resumed = playback.sample(2, frame).get("root").position().y();
+            assertEquals(mode == 0 ? 1F : 2F, resumed);
+            playback.suspend();
+            assertEquals(resumed, playback.sample(15, frame).get("root").position().y());
+        }
+    }
+
+    @Test
+    void bannerScaleFollowsTheCameraRangeInBothDirections() throws Exception {
+        final var content = content();
+        content.putString("entity/actor.json", """
+            {"minecraft:client_entity":{"description":{"identifier":"fixture:actor","scripts":{
+              "scale":"1 - q.camera_distance_range_lerp(16, 40)"}}}}
+            """);
+        final var playback = BedrockActorAnimation.serverEntity(stack(content), "fixture:actor").playback();
+        for (int distance : new int[]{8, 16, 22, 40, 65}) {
+            playback.sample(distance, new BedrockActorFrame(distance, 0, 0, distance, 0).input(null));
+            final float scale = distance <= 16 ? 1F : distance == 22 ? .75F : 0F;
+            assertEquals(scale, playback.scale().x());
+            assertEquals(scale, playback.expression("q.camera_distance_range_lerp(40,16)", -1));
+        }
+    }
+
     @Test
     void preservesLegacyControllerOrderAndEvaluatesScriptVariablesAndWeightedEntries() throws Exception {
         final var content = content();
