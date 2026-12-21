@@ -41,7 +41,6 @@ public final class BedrockMobEffects {
     private static final String BACKGROUND = "textures/ui/hud_mob_effect_background";
     private static final String AMBIENT = "textures/ui/hud_mob_ambient_effect_background";
     private static final int ICON = 18;
-    private static final int CELL = ICON + 4;
 
     private BedrockMobEffects() {}
 
@@ -115,9 +114,28 @@ public final class BedrockMobEffects {
         }
     }
 
+    // Bedrock sizes the icon in GUI units but adds four physical pixels to the cell.
+    record Columns(float right, float top, float cell, float border, int rows) {
+        static Columns layout(final float left, final float width, final float height, final int scale) {
+            final int pitch = ICON * scale + 4;
+            final int rows = Math.max(0, (int) (height * scale) / pitch - 3);
+            // Default safe area with a single health row above the classic HUD.
+            final float top = (20 * scale + 2 * pitch - 2) / (float) scale;
+            return new Columns(left + width - 12F / scale, top, (float) pitch / scale, 2F / scale, rows);
+        }
+
+        float x(final int slot) {
+            return this.right - (slot / this.rows + 1) * this.cell;
+        }
+
+        float y(final int slot) {
+            return this.top + slot % this.rows * this.cell;
+        }
+    }
+
     /** Return false before drawing if the gameplay HUD needs to keep the Java icons. */
     public static boolean draw(final GuiGraphicsExtractor graphics, final float left, final float width,
-                               final float height, final float alpha) {
+                               final float height, final float alpha, final int scale) {
         if (BedrockHudVisibility.hidden(HudElement.StatusEffects)) return true;
         final var player = Minecraft.getInstance().player;
         if (player == null || player.getActiveEffects().isEmpty()) return false;
@@ -135,17 +153,16 @@ public final class BedrockMobEffects {
         final var ambient = images.image(AMBIENT);
         if (background == null || ambient == null) return false;
         entries.sort(Comparator.comparingInt(Entry::id));
-        final int rows = ((int) height - 3 * CELL) / CELL;
-        if (rows <= 0) return true;
+        final Columns columns = Columns.layout(left, width, height, scale);
+        if (columns.rows == 0) return true;
         for (final var entry : entries) {
-            final int i = MOTION.slot(entry.id);
-            if (i < 0) continue;
-            final int column = i / rows;
-            // The classic renderer uses the control's right edge and the screen's safe top.
-            final float x = (int) left + (int) width - 16 - ICON - column * CELL + MOTION.offset(entry.id, column);
-            final int y = CELL + i % rows * CELL;
-            (entry.ambient ? ambient : background).draw(graphics, x - 2, y - 2, CELL, CELL, color(alpha));
-            entry.icon.draw(graphics, x, y, ICON, ICON, color(alpha * opacity(entry.duration, entry.ambient)));
+            final int slot = MOTION.slot(entry.id);
+            if (slot < 0) continue;
+            final float x = columns.x(slot) + MOTION.offset(entry.id, slot / columns.rows);
+            final float y = columns.y(slot);
+            (entry.ambient ? ambient : background).draw(graphics, x, y, columns.cell, columns.cell, color(alpha));
+            entry.icon.draw(graphics, x + columns.border, y + columns.border, ICON, ICON,
+                    color(alpha * opacity(entry.duration, entry.ambient)));
         }
         return true;
     }

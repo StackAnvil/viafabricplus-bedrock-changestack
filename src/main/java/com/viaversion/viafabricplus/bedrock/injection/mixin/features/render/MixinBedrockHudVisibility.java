@@ -110,7 +110,8 @@ public abstract class MixinBedrockHudVisibility {
     private void hideEffects(final GuiGraphicsExtractor graphics, final CallbackInfo ci) {
         if (BedrockHudVisibility.hidden(HudElement.StatusEffects)
                 || BedrockInputPermissions.isBedrockConnection() && FeelFeature.NATIVE_STATUS_EFFECTS.enabled()
-                && BedrockMobEffects.draw(graphics, 0, graphics.guiWidth(), graphics.guiHeight() * .75F, 1F)) ci.cancel();
+                && BedrockMobEffects.draw(graphics, 0, graphics.guiWidth(), graphics.guiHeight() * .75F, 1F,
+                        this.minecraft.getWindow().getGuiScale())) ci.cancel();
     }
 
     @Inject(method = "extractSelectedItemName", at = @At("HEAD"), cancellable = true)

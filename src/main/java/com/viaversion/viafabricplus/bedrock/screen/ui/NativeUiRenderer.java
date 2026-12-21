@@ -164,7 +164,8 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
                     .draw(graphics, draw.box(), draw.alpha());
                 case BedrockMobEffects.RENDERER -> {
                     final var bounds = draw.box().bounds();
-                    BedrockMobEffects.draw(graphics, bounds.x(), bounds.width(), bounds.height(), draw.alpha());
+                    BedrockMobEffects.draw(graphics, bounds.x(), bounds.width(), bounds.height(), draw.alpha(),
+                            NativeUiViewport.current().scale());
                 }
                 case BUBBLES_RENDERER -> bubbles(graphics, draw.box(), draw.alpha());
                 case ARMOR_RENDERER -> armor(graphics, draw.box(), draw.alpha());

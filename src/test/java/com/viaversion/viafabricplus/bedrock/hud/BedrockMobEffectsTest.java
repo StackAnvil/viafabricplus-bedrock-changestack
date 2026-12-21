@@ -28,6 +28,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 final class BedrockMobEffectsTest {
     @Test
+    void classicHudWrapsAfterTenEffectsAtTheCapturedDesktopSize() {
+        // 1.26.70.3 at 1280 by 694 content pixels, GUI scale 2, full safe area.
+        final var columns = BedrockMobEffects.Columns.layout(0, 640, 347 * .75F, 2);
+        assertEquals(1228F, columns.x(0) * 2);
+        assertEquals(118F, columns.y(0) * 2);
+        assertEquals(478F, columns.y(9) * 2);
+        assertEquals(1188F, columns.x(10) * 2);
+        assertEquals(118F, columns.y(10) * 2);
+    }
+
+    @Test
     void reapplyingAnEffectReversesItsExitWithoutMovingTheNextIcon() {
         final var motion = new BedrockMobEffects.Motion();
         final var both = Set.of(17, 1);
