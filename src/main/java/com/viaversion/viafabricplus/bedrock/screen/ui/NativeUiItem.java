@@ -22,15 +22,22 @@
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import com.google.gson.JsonElement;
+import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockGuiItemStyle;
 import com.viaversion.viafabricplus.bedrock.screen.container.NativeInventoryItemStyle;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ChargedProjectiles;
+import net.minecraft.world.item.component.DyedItemColor;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.BedrockMappingData;
 import net.raphimc.viabedrock.protocol.model.SavedItemStack;
+import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 
 /** Static item controls can appear anywhere. Live stacks still belong to their host. */
 public final class NativeUiItem {
@@ -40,6 +47,10 @@ public final class NativeUiItem {
 
     static Integer packed(final JsonElement bound, final JsonElement bag) {
         final var value = bound != null ? bound : bag != null && bag.isJsonObject() ? bag.getAsJsonObject().get("#item_id_aux") : null;
+        return integer(value);
+    }
+
+    private static Integer integer(final JsonElement value) {
         if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) return null;
         try {
             return Integer.valueOf(value.getAsString());
@@ -50,12 +61,11 @@ public final class NativeUiItem {
 
     static BedrockMappingData.JavaItemMapping mapping(final BedrockMappingData mappings, final int packed) {
         final int id = packed >> 16;
-        // The high bit of the low word is a separate render flag.
+        // The high bit of the low word marks an enchantment list.
         final int auxiliary = packed & 0x7FFF;
         if (id > 255) {
             final String name = SavedItemStack.legacyIdentifier((short) id);
-            final var variants = name == null ? null : mappings.getBedrockToJavaMetaItems().get(name);
-            return variants == null ? null : variants.getOrDefault(auxiliary, variants.get(null));
+            return variant(mappings, name, auxiliary);
         }
 
         // Block IDs above 255 use negative item IDs. Resolve state before choosing an item variant.
@@ -72,13 +82,47 @@ public final class NativeUiItem {
         return variants.values().stream().allMatch(first::equals) ? first : null;
     }
 
+    private static BedrockMappingData.JavaItemMapping variant(final BedrockMappingData mappings, final String name, final int auxiliary) {
+        final var variants = name == null ? null : mappings.getBedrockToJavaMetaItems().get(name);
+        if (variants == null) return null;
+        final var exact = variants.get(auxiliary);
+        return exact != null ? exact : variants.get(null);
+    }
+
+    private static String projectileName(final int id) {
+        final var connection = ViaFabricPlus.api().userConnection();
+        final var rewriter = connection == null ? null : connection.get(ItemRewriter.class);
+        return rewriter == null ? null : rewriter.itemIdentifier(id);
+    }
+
+    private static ItemStack stack(final BedrockMappingData.JavaItemMapping mapping) {
+        return new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(mapping.identifier())));
+    }
+
+    static ItemStack preview(final BedrockMappingData mappings, final int packed, final JsonElement bag) {
+        if (packed == -1 || packed == 0) return ItemStack.EMPTY;
+        final var mapping = mapping(mappings, packed);
+        if (mapping == null) throw new IllegalArgumentException("Unknown inventory_item_renderer ID " + (packed >> 16) + " aux " + (packed & 0x7FFF));
+        final var preview = stack(mapping);
+        if ((packed & 0x8000) != 0) preview.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
+        if (bag == null || !bag.isJsonObject()) return preview;
+        final var properties = bag.getAsJsonObject();
+        final Integer color = integer(properties.get("#item_custom_color"));
+        if (color != null && color != -1) preview.set(DataComponents.DYED_COLOR, new DyedItemColor(color & 0xFFFFFF));
+        final Integer charged = integer(properties.get("#charged_item"));
+        if (charged != null && charged > 0 && preview.is(Items.CROSSBOW)) {
+            // Bits 8..23 select the current registry entry. Bit 24 is independent of the item ID.
+            final var projectile = variant(mappings, projectileName((short) (charged >> 8)), charged & 0xFF);
+            if (projectile != null) preview.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.of(ItemStackTemplate.fromNonEmptyStack(stack(projectile))));
+        }
+        return preview;
+    }
+
     public static boolean drawAuthored(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box, final float alpha) {
         final Integer packed = packed(box.node().get("item_id_aux"), box.node().get("property_bag"));
         if (packed == null) return false;
-        if (packed == -1 || packed == 0) return true;
-        final var mapping = mapping(BedrockProtocol.MAPPINGS, packed);
-        if (mapping == null) throw new IllegalArgumentException("Unknown inventory_item_renderer ID " + (packed >> 16) + " aux " + (packed & 0x7FFF));
-        draw(graphics, box, new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(mapping.identifier()))), alpha);
+        final var preview = preview(BedrockProtocol.MAPPINGS, packed, box.node().get("property_bag"));
+        if (!preview.isEmpty()) draw(graphics, box, preview, alpha);
         return true;
     }
 
