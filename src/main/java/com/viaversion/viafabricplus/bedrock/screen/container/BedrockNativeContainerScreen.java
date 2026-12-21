@@ -1581,12 +1581,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         try {
             graphics.pose().translate(box.bounds().x(), box.bounds().y());
             graphics.pose().scale(box.bounds().width() / 16, box.bounds().height() / 16);
-            final float scale = this.pickups.scale(slot, box.node(), this.clock.getAsLong());
-            if (scale != 1F) {
-                graphics.pose().translate(8F, 8F);
-                graphics.pose().scale(scale, scale);
-                graphics.pose().translate(-8F, -8F);
-            }
+            this.pickups.transform(slot, box.node(), this.clock.getAsLong()).apply(graphics.pose());
             graphics.pose().translate(-slot.x, -slot.y);
             NativeInventoryItemStyle.extract((IBedrockGuiItemStyle) graphics, NativeInventoryItemStyle.from(box.node(), alpha),
                     () -> this.widget(slot).extractRenderState(graphics));

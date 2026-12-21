@@ -29,6 +29,7 @@ import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import org.joml.Matrix3x2f;
 import org.junit.jupiter.api.Test;
 
 import java.util.Set;
@@ -36,6 +37,22 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 final class NativeInventoryPickupTest {
+    @Test
+    void blockPickupKeepsTheBottomCenterFixedWhileSpritesExpandFromTheCenter() {
+        final var pose = new Matrix3x2f();
+        NativeInventoryPickup.transform(0.5F, true).apply(pose);
+        assertEquals(8F, pose.m20() + 8F * pose.m00(), 0.00001F);
+        assertEquals(16F, pose.m21() + 16F * pose.m11());
+        assertEquals(16F / 1.5F, 16F * pose.m00());
+        assertEquals(-4F, pose.m21());
+
+        NativeInventoryPickup.transform(0.5F, false).apply(pose.identity());
+        assertEquals(-2F, pose.m20());
+        assertEquals(-2F, pose.m21());
+        assertEquals(1.25F, pose.m00());
+        assertEquals(1.25F, pose.m11());
+    }
+
     @Test
     void replacementCancelsPickupEvenWhenTheNewStackLooksIdentical() {
         SharedConstants.tryDetectVersion();
@@ -49,15 +66,15 @@ final class NativeInventoryPickupTest {
                 {"format":1,"root":{"type":"custom","renderer":"inventory_item_renderer","property_bag":{"#show_item_pickup":true}}}
                 """, Set.of("inventory_item_renderer")).root();
         animation.received(slot, 0);
-        assertEquals(1.5F, animation.scale(slot, node, 0));
-        assertEquals(1.25F, animation.scale(slot, node, 100_999_999));
+        assertEquals(1.5F, animation.transform(slot, node, 0).height());
+        assertEquals(1.25F, animation.transform(slot, node, 100_999_999).height());
         node.get("property_bag").getAsJsonObject().addProperty("#show_item_pickup", false);
-        assertEquals(1F, animation.scale(slot, node, 101_000_000));
+        assertEquals(1F, animation.transform(slot, node, 101_000_000).height());
         node.get("property_bag").getAsJsonObject().remove("#show_item_pickup");
         slot.set(new ItemStack(Items.APPLE));
-        assertEquals(1F, animation.scale(slot, node, 120_000_000));
+        assertEquals(1F, animation.transform(slot, node, 120_000_000).height());
         animation.received(slot, 120_000_000);
-        assertEquals(1.25F, animation.scale(slot, node, 220_000_000));
-        assertEquals(1F, animation.scale(slot, node, 320_000_000));
+        assertEquals(1.25F, animation.transform(slot, node, 220_000_000).height());
+        assertEquals(1F, animation.transform(slot, node, 320_000_000).height());
     }
 }
