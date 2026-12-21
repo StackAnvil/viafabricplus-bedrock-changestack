@@ -88,7 +88,8 @@ final class BedrockFormController implements NativeUiController {
 
     @Override
     public void validateResponseControls(final List<NativeUiScene.Node> controls) {
-        if (!this.scene.fallback().buttons().isEmpty() && controls.stream().noneMatch(node -> node.action() >= 0))
+        if (!this.root().flag("empty_action_collection", false) && !this.scene.fallback().buttons().isEmpty()
+                && controls.stream().noneMatch(node -> node.action() >= 0))
             throw new IllegalArgumentException("Native form has no usable response controls");
     }
 

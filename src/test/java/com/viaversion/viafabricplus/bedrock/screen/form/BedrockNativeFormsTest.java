@@ -96,6 +96,31 @@ final class BedrockNativeFormsTest {
     }
 
     @Test
+    void emptySelectionKeepsTheOverlayButLostResponseControlsTriggerFallback() {
+        final String ui = """
+                {"namespace":"server_form","third_party_server_screen":{"$screen_content":"server_form.body"},
+                 "body":{"type":"collection_panel","collection_name":"form_buttons",
+                   "property_bag":{"#none":[],"#collection_length":"#none"},
+                   "factory":{"name":"rows","control_ids":{"button":"server_form.choice"}}},
+                 "choice":{"type":"button","$pressed_button_name":"button.form_button_click"}}
+                """;
+        final var request = JsonParser.parseString("""
+                {"type":"form","title":"Selection","content":"","elements":[{"type":"button","text":"Select"}]}
+                """).getAsJsonObject();
+        final var resolver = new ServerFormUi(List.of(Map.of("ui/server_form.json", ui.getBytes(StandardCharsets.UTF_8))));
+        final var resolved = resolver.resolve(request);
+        final var scene = BedrockFormScene.parse(resolved.toString());
+        assertEquals(1, scene.fallback().sourceButtonCount());
+        new BedrockFormController(null, 7, scene, null).validateResponseControls(List.of());
+
+        final String active = ui.replace("[]", "[\"button\"]");
+        final var other = new ServerFormUi(List.of(Map.of("ui/server_form.json", active.getBytes(StandardCharsets.UTF_8))));
+        final var shown = BedrockFormScene.parse(other.resolve(request).toString());
+        final var controller = new BedrockFormController(null, 8, shown, null);
+        assertThrows(IllegalArgumentException.class, () -> controller.validateResponseControls(List.of()));
+    }
+
+    @Test
     void resolvedHostPolicyControlsTheHudForAuthoredAndFallbackForms() throws Exception {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
