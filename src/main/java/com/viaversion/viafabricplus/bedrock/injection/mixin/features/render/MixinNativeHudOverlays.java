@@ -22,6 +22,8 @@
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
 import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
+import com.viaversion.viafabricplus.bedrock.hud.BedrockHudVisibility;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.HudElement;
 import com.viaversion.viafabricplus.bedrock.hud.BedrockStatusLines;
 import com.viaversion.viafabricplus.bedrock.hud.BedrockScreenEffects;
 import com.viaversion.viafabricplus.bedrock.screen.death.BedrockDeathScreenView;
@@ -48,7 +50,9 @@ public abstract class MixinNativeHudOverlays {
         if (!((Hud) (Object) this).isHidden()) {
             if (FeelFeature.NATIVE_STATUS_LINES.enabled()) BedrockStatusLines.draw(graphics);
             BedrockHudOverlays.draw(Kind.ROOT, graphics, graphics.deltaTracker());
-            BedrockHudOverlays.draw(Kind.POPUP, graphics, graphics.deltaTracker());
+            if (!BedrockHudVisibility.hidden(HudElement.ItemText)) {
+                BedrockHudOverlays.draw(Kind.POPUP, graphics, graphics.deltaTracker());
+            }
             BedrockHudOverlays.draw(Kind.JUKEBOX, graphics, graphics.deltaTracker());
             BedrockHudOverlays.draw(Kind.TIP, graphics, graphics.deltaTracker());
             BedrockScreenEffects.HUD.draw(graphics);
@@ -65,6 +69,12 @@ public abstract class MixinNativeHudOverlays {
     private void nativeTitle(final GuiGraphicsExtractor graphics, final CallbackInfo ci) {
         if (BedrockHudOverlays.draw(Kind.TITLE, graphics, graphics.deltaTracker())) ci.cancel();
     }
+    @Inject(method = "extractSelectedItemName", at = @At("HEAD"), cancellable = true)
+    private void pickedItemName(final CallbackInfo ci) {
+        final var player = Minecraft.getInstance().player;
+        if (player != null && BedrockHudOverlays.replacesItemName(player.getInventory().getSelectedSlot())) ci.cancel();
+    }
+
     @Inject(method = "extractOverlayMessage", at = @At("HEAD"), cancellable = true)
     private void nativeActionbar(final GuiGraphicsExtractor graphics, final CallbackInfo ci) {
         if (BedrockHudOverlays.draw(Kind.ACTIONBAR, graphics, graphics.deltaTracker())) ci.cancel();

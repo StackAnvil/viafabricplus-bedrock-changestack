@@ -40,6 +40,7 @@ import com.viaversion.viafabricplus.bedrock.screen.ui.NativeHudPayload.Kind;
 
 /** Independent native HUD factories share layout, image and font rendering with server forms. */
 public final class BedrockHudOverlays {
+    private static int pickedSlot = -1;
     private static final String ITEM_RENDERER = "inventory_item_renderer";
     private static final Map<Kind, NativeHudOverlayState> states = new EnumMap<>(Kind.class);
     // Chat keeps completed notifications. An authored sidebar keeps its scene while it has no rows.
@@ -85,7 +86,8 @@ public final class BedrockHudOverlays {
                 if (!state.accept(payload.inputs().resolve(program))) return;
                 retainTextCaches();
                 switch (payload.kind()) {
-                    case ROOT, CHAT, SCOREBOARD, TOAST, MATCHMAKING, JUKEBOX, POPUP, TIP -> {}
+                    case ROOT, CHAT, SCOREBOARD, TOAST, MATCHMAKING, JUKEBOX, TIP -> {}
+                    case POPUP -> pickedSlot = payload.inputs().pickedSlot();
                     case TITLE -> client.gui.hud.clearTitles();
                     case ACTIONBAR -> client.gui.hud.setOverlayMessage(Component.empty(), false);
                 }
@@ -110,6 +112,10 @@ public final class BedrockHudOverlays {
 
     /** True while the kind's scene is on screen. */
     public static boolean shown(final Kind kind) { return states.get(kind).active(); }
+
+    public static boolean replacesItemName(final int slot) {
+        return slot >= 0 && slot == pickedSlot && shown(Kind.POPUP);
+    }
 
     private static void retainTextCaches() {
         if (renderer != null) renderer.retain(states.values().stream().filter(NativeHudOverlayState::active)
@@ -195,6 +201,7 @@ public final class BedrockHudOverlays {
     }
     public static void resourcesReloaded() { closeResources(); }
     public static void clear() {
+        pickedSlot = -1;
         for (final var state : states.values()) state.clear();
         closeResources();
     }
