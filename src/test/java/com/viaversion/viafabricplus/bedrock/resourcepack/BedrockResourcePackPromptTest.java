@@ -47,4 +47,16 @@ class BedrockResourcePackPromptTest {
         assertEquals(List.of(Choice.DOWNLOAD_ALL, Choice.LEAVE),
                 BedrockResourcePackPrompt.of(new Offer(true, List.of(TEXTURES))).buttons());
     }
+
+    @Test
+    void downloadLabelsFollowBedrockPrecisionAndUnits() {
+        assertEquals("0.00MB", BedrockResourcePackPrompt.formatSize(0));
+        assertEquals("0.50MB", BedrockResourcePackPrompt.formatSize(512 * 1024));
+        assertEquals("1.00MB", BedrockResourcePackPrompt.formatSize((1 << 20) - 1));
+        assertEquals("1.0MB", BedrockResourcePackPrompt.formatSize(1 << 20));
+        assertEquals("1024.0MB", BedrockResourcePackPrompt.formatSize((1 << 30) - 64));
+        assertEquals("1.0GB", BedrockResourcePackPrompt.formatSize((1 << 30) - 1));
+        assertEquals("1.5GB", BedrockResourcePackPrompt.formatSize(1536L << 20));
+        assertEquals("17179869184.0GB", BedrockResourcePackPrompt.formatSize(-1L));
+    }
 }

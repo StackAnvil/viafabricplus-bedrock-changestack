@@ -21,8 +21,9 @@
 
 package com.viaversion.viafabricplus.bedrock.resourcepack;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
-import java.util.Locale;
 import net.raphimc.viabedrock.protocol.provider.ResourcePackDownloadProvider.Choice;
 import net.raphimc.viabedrock.protocol.provider.ResourcePackDownloadProvider.Offer;
 
@@ -62,8 +63,12 @@ public enum BedrockResourcePackPrompt {
         return this.buttons;
     }
 
-    /** The dialog names download sizes. Bedrock's own size format is not known, so this uses one decimal of MiB. */
     public static String formatSize(final long bytes) {
-        return String.format(Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0));
+        // Bedrock converts the unsigned count to a float before choosing GB, but tests the exact count for precision.
+        final float count = bytes >= 0 ? bytes : (float) ((bytes >>> 1) | (bytes & 1)) * 2;
+        final boolean gigabytes = count >= (1 << 30);
+        final int precision = Long.compareUnsigned(bytes, 1 << 20) < 0 ? 2 : 1;
+        final float size = count / (gigabytes ? 1 << 30 : 1 << 20);
+        return BigDecimal.valueOf(size).setScale(precision, RoundingMode.HALF_EVEN).toPlainString() + (gigabytes ? "GB" : "MB");
     }
 }
