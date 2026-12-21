@@ -44,6 +44,25 @@ final class NativeUiHeartsTest {
     }
 
     @Test
+    void mountHealthWrapsFromTheRightAndNeverCarriesDamageAcrossVehicles() {
+        final var hearts = new NativeUiHearts();
+        final var row = hearts.updateMount(7, 10, 0, 25, 23, false);
+        assertEquals(12, row.slots());
+        assertEquals(-80, row.x(9));
+        assertEquals(-8, row.x(10));
+        assertEquals(-10, row.y(10));
+        hearts.updateMount(7, 11, 1, 25, 9, false);
+        final var damage = hearts.updateMount(7, 14, 4, 25, 9, false);
+        assertTrue(damage.flash());
+        assertEquals(23, damage.stable());
+        assertFalse(hearts.updateMount(7, 22, 12, 25, 9, false).flash());
+        final var next = hearts.updateMount(8, 1, 13, 100, 4, true);
+        assertFalse(next.flash());
+        assertEquals(4, next.stable());
+        assertEquals(40, next.slots());
+    }
+
+    @Test
     void damageFlashesAgainstStableHealthAndRespawnClearsTheFlash() {
         final var hearts = new NativeUiHearts();
         hearts.update(0, 20, 20, 0, false);

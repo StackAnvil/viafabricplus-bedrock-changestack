@@ -22,19 +22,30 @@
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import com.viaversion.viafabricplus.bedrock.hud.BedrockHudVisibility;
+import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Util;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.levelgen.XoroshiroRandomSource;
+import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.HudElement;
 
 /** Health changes flash against the last stable value, independently for each control. */
 final class NativeUiHearts {
     private static final Identifier EMPTY = sprite("container");
     private static final Identifier BLINK = sprite("container_blinking");
+    private static final String MOUNT_EMPTY = JsonUiProgram.textureId("textures/ui/heart_background.png");
+    private static final String MOUNT_BLINK = JsonUiProgram.textureId("textures/ui/heart_blink.png");
+    private static final String MOUNT_FULL = JsonUiProgram.textureId("textures/ui/horse_heart.png");
+    private static final String MOUNT_HALF = JsonUiProgram.textureId("textures/ui/horse_heart_half.png");
+    private static final String MOUNT_FLASH = JsonUiProgram.textureId("textures/ui/horse_heart_flash.png");
+    private static final String MOUNT_FLASH_HALF = JsonUiProgram.textureId("textures/ui/horse_heart_flash_half.png");
+    private int vehicleId;
     private int previous = -1;
     private int stable;
     private long changed;
@@ -52,15 +63,65 @@ final class NativeUiHearts {
         final Sprites health = style.sprites(hardcore);
         final Sprites absorption = (style == Style.WITHER ? style : Style.ABSORPTION).sprites(hardcore);
         if (BedrockHudVisibility.hidden(HudElement.Health)) return;
+        paint(graphics, box, alpha, tick, frame, health, absorption, null, 0);
+    }
+
+    void drawMount(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box, final float alpha, final NativeUiImages images) {
+        final var client = Minecraft.getInstance();
+        final var player = client.player;
+        if (player == null || client.gameMode == null || !(player.getVehicle() instanceof LivingEntity mount)) {
+            this.previous = -1;
+            return;
+        }
+        final var actor = BedrockActorState.state(player.getUUID());
+        final var data = actor == null ? null : actor.numericMetadata();
+        final boolean lowAir = data != null && data.get(ActorDataIds.AIR_SUPPLY_MAX) instanceof Short max
+            && (data.get(ActorDataIds.AIR_SUPPLY) instanceof Short air ? air : 0) < max;
+        final long tick = Util.getMillis() / 50;
+        final var frame = updateMount(mount.getId(), mount.tickCount, tick, mount.getMaxHealth(), mount.getHealth(),
+            mount.hasEffect(MobEffects.REGENERATION));
+        // Classic HUD anchors the row above hunger, leaving room for bubbles when air is depleted.
+        final int offset = client.gameMode.getPlayerMode().isCreative() ? 16 : lowAir ? -10 : 0;
+        paint(graphics, box, alpha, tick, frame, null, null, images, offset);
+    }
+
+    Frame updateMount(final int id, final int age, final long tick, final float maxHealth, final float current, final boolean regenerating) {
+        final int maximum = points(maxHealth);
+        final int health = Math.min(points(current), maximum);
+        if (this.previous < 0 || this.vehicleId != id) {
+            this.vehicleId = id;
+            this.stable = health;
+            this.flashUntil = age;
+        } else if (health < this.previous) {
+            this.stable = this.previous;
+            this.flashUntil = (long) age + 20;
+        }
+        this.previous = health;
+        final long remaining = this.flashUntil - age;
+        return new Frame(maximum / 2, true, health, 0, Math.min(maximum, this.stable),
+            remaining >= 10 && remaining / 3 % 2 == 1, regenerating ? (int) tick % (maximum + 5) : -1);
+    }
+
+    private static void paint(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box, final float alpha,
+                              final long tick, final Frame frame, final Sprites health, final Sprites absorption,
+                              final NativeUiImages images, final int offset) {
         final int color = NativeUiColor.WHITE.argb(alpha);
         final var random = frame.health() <= 4 ? new XoroshiroRandomSource((long) (int) tick * 0x4c627L) : null;
         graphics.pose().pushMatrix();
         try {
-            graphics.pose().translate(box.bounds().x(), box.bounds().y());
+            graphics.pose().translate(box.bounds().x(), box.bounds().y() + offset);
             // Bedrock consumes the seeded shake offsets from the last slot back to the first.
             for (int i = frame.slots() - 1; i >= 0; i--) {
-                final int x = i % 10 * 8;
+                final int x = frame.x(i);
                 final int y = frame.y(i) + (random == null ? 0 : (random.nextInt() >>> 31) - 1);
+                if (frame.mounted()) {
+                    mountIcon(graphics, images, frame.flash() ? MOUNT_BLINK : MOUNT_EMPTY, x, y, color);
+                    final int old = frame.stable() - i * 2;
+                    if (frame.flash() && old > 0) mountIcon(graphics, images, old == 1 ? MOUNT_FLASH_HALF : MOUNT_FLASH, x, y, color);
+                    final int points = frame.health() - i * 2;
+                    if (points > 0) mountIcon(graphics, images, points == 1 ? MOUNT_HALF : MOUNT_FULL, x, y, color);
+                    continue;
+                }
                 graphics.blitSprite(GuiPipeline.TEXTURED, frame.flash() ? BLINK : EMPTY, x, y, 9, 9, color);
                 if (i >= frame.baseSlots()) {
                     absorption.draw(graphics, frame.absorption() - (i - frame.baseSlots()) * 2, false, x, y, color);
@@ -72,6 +133,12 @@ final class NativeUiHearts {
         } finally {
             graphics.pose().popMatrix();
         }
+    }
+
+    private static void mountIcon(final GuiGraphicsExtractor graphics, final NativeUiImages images, final String texture,
+                                  final int x, final int y, final int color) {
+        final var image = images.image(texture);
+        graphics.innerBlit(GuiPipeline.TEXTURED, image.id(), x, x + 9, y, y + 9, 0, 1, 0, 1, color);
     }
 
     Frame update(final long tick, final float maxHealth, final float current, final float extra, final boolean regenerating) {
@@ -88,7 +155,7 @@ final class NativeUiHearts {
         }
         this.previous = health;
         final long remaining = this.flashUntil - tick;
-        return new Frame((maximum + 1) / 2, health, points(extra), Math.min(maximum, this.stable),
+        return new Frame((maximum + 1) / 2, false, health, points(extra), Math.min(maximum, this.stable),
             remaining > 0 && remaining / 3 % 2 == 1, regenerating ? (int) tick % (maximum + 5) : -1);
     }
 
@@ -96,8 +163,12 @@ final class NativeUiHearts {
         return Math.clamp((int) Math.ceil(value), 0, 80);
     }
 
-    record Frame(int baseSlots, int health, int absorption, int stable, boolean flash, int regenerationSlot) {
+    record Frame(int baseSlots, boolean mounted, int health, int absorption, int stable, boolean flash, int regenerationSlot) {
         int slots() { return this.baseSlots + (this.absorption + 1) / 2; }
+        int x(final int index) {
+            final int x = index % 10 * 8;
+            return mounted ? -8 - x : x;
+        }
         int y(final int index) { return -10 * (index / 10) + (index == this.regenerationSlot ? 2 : 0); }
     }
 

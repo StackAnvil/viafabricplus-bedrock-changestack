@@ -46,6 +46,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 public final class NativeUiRenderer implements NativeUiLayout.Metrics {
     /** Bedrock's two-color fill, used by vanilla screen backgrounds and The Hive's form panels. */
     public static final String GRADIENT_RENDERER = "gradient_renderer";
+    private static final String MOUNT_HEART_RENDERER = "horse_heart_renderer";
     private static final String HEART_RENDERER = "heart_renderer";
     private static final String HUNGER_RENDERER = "hunger_renderer";
     private static final String BUBBLES_RENDERER = "bubbles_renderer";
@@ -58,7 +59,8 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
     private static final Identifier ARMOR_EMPTY = Identifier.withDefaultNamespace("hud/armor_empty");
 
     static boolean shared(final String renderer) {
-        return renderer.equals(HEART_RENDERER) || renderer.equals(HUNGER_RENDERER) || renderer.equals(BUBBLES_RENDERER)
+        return renderer.equals(HEART_RENDERER) || renderer.equals(MOUNT_HEART_RENDERER)
+            || renderer.equals(HUNGER_RENDERER) || renderer.equals(BUBBLES_RENDERER)
             || renderer.equals(ARMOR_RENDERER) || renderer.equals(GRADIENT_RENDERER);
     }
 
@@ -129,6 +131,8 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
         else if (node.type().equals("custom")) {
             switch (node.string("renderer", "")) {
                 case GRADIENT_RENDERER -> gradient(graphics, draw.box(), draw.alpha());
+                case MOUNT_HEART_RENDERER -> this.hearts.computeIfAbsent(node, ignored -> new NativeUiHearts())
+                    .drawMount(graphics, draw.box(), draw.alpha(), this.images);
                 case HEART_RENDERER -> this.hearts.computeIfAbsent(node, ignored -> new NativeUiHearts())
                     .draw(graphics, draw.box(), draw.alpha());
                 case HUNGER_RENDERER -> this.hunger.computeIfAbsent(node, ignored -> new NativeUiHunger())
