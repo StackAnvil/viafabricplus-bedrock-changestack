@@ -1505,9 +1505,10 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                         this.count(graphics, box, draw.alpha());
                     else if (countSource.equals("cursor")) {
                         /* Vanilla carried decorations remain authoritative. */
-                    } else if (box.node().type().equals("custom") && custom.equals(NativeStructurePreview.RENDERER))
+                    } else if (box.node().type().equals("custom") && custom.equals(NativeStructurePreview.RENDERER)) {
+                        this.structures.drawAxes(graphics, this.root, box, draw.alpha(), this.nativeViewport().scale());
                         this.structures.draw(this.minecraft, graphics, box, draw.alpha(), delta);
-                    else if (custom.equals(NativeUiItem.RENDERER))
+                    } else if (custom.equals(NativeUiItem.RENDERER))
                         this.item(graphics, box, mouseX, mouseY, draw.alpha());
                     else if (custom.equals(NativeUiProgress.RENDERER))
                         this.progress(graphics, box, draw.alpha());

@@ -47,7 +47,9 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
+import org.joml.Matrix3x2fStack;
 import org.joml.Quaternionf;
+import org.joml.Vector2f;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -61,6 +63,34 @@ final class NativeStructurePreviewTest {
     static void bootstrap() {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
+    }
+
+    @Test
+    void stageAxesFollowTheParentWidthAndKeepOnePixelStrokesAtJavaScaleTwo() {
+        final var panel = NativeUiScene.parse("""
+                {"format":1,"root":{"type":"panel","children":[{"type":"custom","renderer":"3d_structure_renderer"}]}}
+                """, Set.of(NativeStructurePreview.RENDERER)).root();
+        final var screen = new NativeUiLayout.Rect(0, 0, 640, 360);
+        final var stage = new NativeUiLayout.Box(panel.children().getFirst(), new NativeUiLayout.Rect(15, 20, 66, 96),
+                screen, null, null, 0, List.of());
+        final var root = new NativeUiLayout.Box(panel, new NativeUiLayout.Rect(0, 0, 213, 140), screen, null, null, 0, List.of(stage));
+        final var graphics = mock(GuiGraphicsExtractor.class);
+        final var pose = new Matrix3x2fStack(4);
+        when(graphics.pose()).thenReturn(pose);
+        final List<Vector2f> endpoints = new ArrayList<>();
+        doAnswer(call -> {
+            endpoints.add(pose.transformPosition(new Vector2f(1, .5F)));
+            assertEquals(.5F, pose.transformDirection(new Vector2f(0, 1)).length(), .001F);
+            return null;
+        }).when(graphics).fill(eq(0), eq(0), eq(1), eq(1), anyInt());
+
+        new NativeStructurePreview().drawAxes(graphics, root, stage, 1, 2);
+        // The shifted Bedrock fixture projects green up, red slightly up and left, and blue to the right.
+        assertEquals(3, endpoints.size());
+        assertTrue(endpoints.get(0).equals(new Vector2f(75.89F, 20.54F), .02F));
+        assertTrue(endpoints.get(1).equals(new Vector2f(75.48F, 24.31F), .02F));
+        assertTrue(endpoints.get(2).equals(new Vector2f(80.52F, 25.04F), .02F));
+        assertEquals(new Vector2f(), pose.transformPosition(new Vector2f()));
     }
 
     @Test

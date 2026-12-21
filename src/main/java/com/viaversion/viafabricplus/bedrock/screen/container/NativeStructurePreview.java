@@ -62,6 +62,8 @@ public final class NativeStructurePreview {
     private static final int FRAME_VOLUME = 4 * 4096;
     private static final int FRAME_ACTORS = 4 * 64;
     private final List<Object> pictures = new ArrayList<>();
+    private NativeUiLayout.Box axesRoot;
+    private final Map<NativeUiScene.Node, Float> parentWidths = new IdentityHashMap<>();
     private int used;
     private int volume;
     private int actors;
@@ -107,6 +109,8 @@ public final class NativeStructurePreview {
     }
 
     void prepare(final NativeUiScene.Node root, final Map<NativeUiScene.Node, NativeUiScene.Node> replacements) {
+        this.axesRoot = null;
+        this.parentWidths.clear();
         final var previous = new IdentityHashMap<>(this.cameras);
         final var held = this.heldPanel;
         this.heldPanel = null;
@@ -175,6 +179,54 @@ public final class NativeStructurePreview {
         return new Quaternionf().rotationX((float) Math.PI)
                 .rotateX((float) Math.toRadians(camera == null ? INITIAL_PITCH : camera.pitch))
                 .rotateY((float) Math.toRadians(camera == null ? INITIAL_YAW : camera.yaw));
+    }
+
+    private void indexParents(final NativeUiLayout.Box parent) {
+        for (final var child : parent.children()) {
+            if (RENDERER.equals(child.node().string("renderer", ""))) this.parentWidths.put(child.node(), parent.bounds().width());
+            this.indexParents(child);
+        }
+    }
+
+    // Bedrock sizes the orientation marker against the parent width, independently of the world camera fit.
+    void drawAxes(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box root, final NativeUiLayout.Box box,
+                  final float alpha, final int guiScale) {
+        if (this.axesRoot != root) {
+            this.axesRoot = root;
+            this.parentWidths.clear();
+            this.indexParents(root);
+        }
+        final float parentWidth = this.parentWidths.getOrDefault(box.node(), 0F);
+        final var bounds = box.bounds();
+        if (parentWidth <= 0 || bounds.width() <= 0 || bounds.height() <= 0) return;
+        final float size = 15F * bounds.width() / parentWidth;
+        final float x = bounds.x() + bounds.width() - 1.1F * size;
+        final float y = bounds.y() + 1.1F * size;
+        if (!Float.isFinite(size)) return;
+        final var visible = new NativeUiLayout.Rect(x - size, y - size, 2 * size, 2 * size).intersect(box.clip());
+        if (visible.width() <= 0 || visible.height() <= 0) return;
+        final var rotation = this.rotation(box.node());
+        final int opacity = (int) (255 * alpha) << 24;
+        axis(graphics, x, y, rotation.transformPositiveY(new Vector3f()), size, guiScale, opacity | 0x00FF00);
+        axis(graphics, x, y, rotation.transformPositiveX(new Vector3f()), size, guiScale, opacity | 0xFF0000);
+        axis(graphics, x, y, rotation.transformPositiveZ(new Vector3f()), size, guiScale, opacity | 0x00A2FF);
+    }
+
+    private static void axis(final GuiGraphicsExtractor graphics, final float x, final float y, final Vector3f direction,
+                             final float size, final int scale, final int color) {
+        final float length = size * (float) Math.hypot(direction.x, direction.y);
+        if (length <= 0) return;
+        final var pose = graphics.pose();
+        pose.pushMatrix();
+        try {
+            pose.translate(x, y);
+            pose.rotate((float) Math.atan2(direction.y, direction.x));
+            pose.scale(length, 1F / scale);
+            pose.translate(0, -.5F);
+            graphics.fill(0, 0, 1, 1, color);
+        } finally {
+            pose.popMatrix();
+        }
     }
 
     void beginFrame() {
