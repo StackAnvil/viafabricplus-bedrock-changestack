@@ -48,6 +48,7 @@ import java.util.Set;
 import net.pistonmaster.cubeconverter.animation.AnimationController;
 import net.pistonmaster.cubeconverter.animation.AnimationEvents;
 import net.pistonmaster.cubeconverter.animation.Expression;
+import net.pistonmaster.cubeconverter.codec.JsonDecoder;
 import java.util.WeakHashMap;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -1065,17 +1066,20 @@ public final class BedrockActorAnimation {
             Map<String, State> states,
             Set<String> variables,
             boolean deferredEntry) {
+        private static final JsonDecoder<AnimationController> CONTROLLER = AnimationController.decoder(128, 256);
+        private static final JsonDecoder<AnimationEvents> EVENTS = AnimationEvents.decoder(true, 4096, 600);
+
         static Controller read(final JsonObject definition, final boolean deferredEntry)
                 throws IOException {
             try {
                 final var source = AnimationInput.document(definition);
-                final var controller = AnimationController.decoder(128, 256).decode(source, "animation_controller");
+                final var controller = CONTROLLER.decode(source, "animation_controller");
                 final Map<String, State> states = new LinkedHashMap<>();
                 final Set<String> names = new HashSet<>();
                 for (final var entry : controller.states().entrySet()) {
                     final var state = entry.getValue();
-                    final var events = AnimationEvents.read(source.getAsJsonObject("states")
-                            .getAsJsonObject(entry.getKey()), true, 4096, 600);
+                    final var events = EVENTS.decode(source.getAsJsonObject("states").get(entry.getKey()),
+                            "animation_controller.states." + entry.getKey());
                     final List<Reference> animations = new ArrayList<>();
                     for (final var ref : state.animations())
                         animations.add(new Reference(ref.name(), AnimationInput.compile(ref.weight())));

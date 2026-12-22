@@ -28,6 +28,7 @@ import net.pistonmaster.cubeconverter.animation.AnimationTiming;
 import net.pistonmaster.cubeconverter.animation.BoneTrack;
 import net.pistonmaster.cubeconverter.animation.ChannelSampler;
 import net.pistonmaster.cubeconverter.animation.Expression;
+import net.pistonmaster.cubeconverter.codec.JsonDecoder;
 import com.google.gson.JsonObject;
 
 import java.io.IOException;
@@ -101,12 +102,13 @@ public final class BedrockBoneAnimation {
         return this.overridePose;
     }
 
+    private static final JsonDecoder<AnimationClip> CLIP = AnimationClip.decoder(new AnimationClip.Limits(256, 4096, 4096, 600));
     private static final Vector ZERO = new Vector(0, 0, 0);
     private static final Vector ONE = new Vector(1, 1, 1);
 
     public static BedrockBoneAnimation parse(final JsonObject animation) throws IOException {
         try {
-            final var clip = AnimationClip.read(AnimationInput.document(animation), 256, 4096, 4096, 600);
+            final var clip = CLIP.decode(AnimationInput.document(animation), "animation");
             final var timing = clip.timing();
             final float length = timing.duration() == null && clip.length() == 0 ? 1 : clip.length();
             if (length <= 0) throw new IOException("Invalid animation length");
