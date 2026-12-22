@@ -46,7 +46,7 @@ record BedrockParticleLifetimeEvents(List<String> creation, List<String> expirat
         if (value.has("timeline") && !value.get("timeline").isJsonObject())
             throw new IOException("Invalid particle event timeline");
         try {
-            final var events = ParticleEvents.lifetime(GsonTrees.toViaVersion(value).getAsJsonObject());
+            final var events = ParticleEvents.LIFETIME.decode(GsonTrees.toViaVersion(value), "particle_lifetime_events");
             // The client dispatches crossed keys in lexical order, including "10" before "2".
             final var ordered = new ArrayList<>(events.timeline());
             ordered.sort(Comparator.comparing(ParticleEvents.Timed::key));

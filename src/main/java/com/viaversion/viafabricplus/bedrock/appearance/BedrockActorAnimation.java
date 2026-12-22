@@ -1069,7 +1069,7 @@ public final class BedrockActorAnimation {
                 throws IOException {
             try {
                 final var source = AnimationInput.document(definition);
-                final var controller = AnimationController.read(source, 128, 256);
+                final var controller = AnimationController.decoder(128, 256).decode(source, "animation_controller");
                 final Map<String, State> states = new LinkedHashMap<>();
                 final Set<String> names = new HashSet<>();
                 for (final var entry : controller.states().entrySet()) {
