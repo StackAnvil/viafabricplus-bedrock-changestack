@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.cubeconverter.molang.runtime.value.MolangColor;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import net.minecraft.world.phys.Vec3;
@@ -48,7 +49,7 @@ final class BedrockMolangColorTest {
             final var row = raw.getAsJsonObject();
             final boolean present = row.get("actor").getAsBoolean() && row.get("metadata").getAsBoolean()
                     && row.get("span_bytes").getAsInt() >= 0x270 && row.get("type").getAsInt() == 2;
-            final var color = present ? BedrockMolangColor.fromArgb((int) row.get("argb").getAsLong()) : BedrockMolangColor.ZERO;
+            final var color = present ? MolangColor.fromArgb((int) row.get("argb").getAsLong()) : MolangColor.ZERO;
             final var environment = new BedrockMolang();
             environment.queries(Map.of("spellcolor", (BedrockActorAnimation.Query) _ -> color));
             evaluate(environment, "v.color=q.spellcolor;");
@@ -72,7 +73,7 @@ final class BedrockMolangColorTest {
             final var row = raw.getAsJsonObject();
             final boolean actor = row.get("actor_bound").getAsBoolean();
             final var color = row.get("metadata").getAsBoolean() && row.get("type").getAsInt() == 2
-                    ? BedrockMolangColor.fromArgb((int) row.get("argb").getAsLong()) : BedrockMolangColor.ZERO;
+                    ? MolangColor.fromArgb((int) row.get("argb").getAsLong()) : MolangColor.ZERO;
             final var attachment = actor
                     ? new BedrockParticleAttachment(Vec3.ZERO, 180, null, null, Map.of("spellcolor", color))
                     : row.get("binding").getAsString().equals("none") ? null
@@ -99,7 +100,7 @@ final class BedrockMolangColorTest {
                 """));
         final var color = new AtomicInteger(0x40102030);
         final var attachment = new BedrockParticleAttachment(Vec3.ZERO, 180, null, null,
-                Map.of("spellcolor", (BedrockActorAnimation.Query) _ -> BedrockMolangColor.fromArgb(color.get())));
+                Map.of("spellcolor", (BedrockActorAnimation.Query) _ -> MolangColor.fromArgb(color.get())));
         final var environment = new BedrockMolang();
         environment.variable("retained", 7);
         environment.queries(attachment.queries());

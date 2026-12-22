@@ -21,14 +21,14 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
+import net.pistonmaster.cubeconverter.particle.ParticleComponents;
 import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
 import net.minecraft.world.phys.AABB;
 import org.joml.Vector3f;
 
 import java.io.IOException;
 import java.util.List;
-import java.util.Locale;
 import java.util.random.RandomGenerator;
 
 import static com.viaversion.viafabricplus.bedrock.appearance.BedrockParticleEffect.evaluated;
@@ -43,33 +43,16 @@ record BedrockParticleShape(Kind kind, List<BedrockMolang.Program> offset,
     enum Direction { CUSTOM, INWARDS, OUTWARDS }
     record Sample(Vector3f position, Vector3f direction) {}
 
-    static BedrockParticleShape read(final JsonObject components) throws IOException {
-        Kind kind = Kind.POINT;
-        JsonObject value = new JsonObject();
-        boolean found = false;
-        for (final Kind candidate : Kind.values()) {
-            final String name = "minecraft:emitter_shape_" + candidate.name().toLowerCase(Locale.ROOT);
-            if (!components.has(name)) continue;
-            if (found) throw new IOException("Ambiguous particle shape");
-            found = true;
-            kind = candidate;
-            value = components.getAsJsonObject(name);
+    static BedrockParticleShape read(final ParticleComponents components) throws IOException {
+        final ParticleComponents.Shape shape;
+        try {
+            shape = components.shape();
+        } catch (RuntimeException invalid) {
+            throw new IOException("Invalid particle shape", invalid);
         }
-        final boolean point = kind == Kind.POINT || kind == Kind.CUSTOM;
-        final JsonElement direction = value.get("direction");
-        final Direction mode;
-        if (direction == null) mode = point ? Direction.CUSTOM : Direction.OUTWARDS;
-        else if (direction.isJsonArray()) mode = Direction.CUSTOM;
-        else if (!point && direction.isJsonPrimitive() && direction.getAsJsonPrimitive().isString()) {
-            mode = switch (direction.getAsString()) {
-                case "inwards" -> Direction.INWARDS;
-                case "outwards" -> Direction.OUTWARDS;
-                default -> throw new IOException("Invalid particle shape direction");
-            };
-        } else throw new IOException("Invalid particle shape direction");
-        if (kind == Kind.BOX && !value.has("half_dimensions"))
-            throw new IOException("The box emitter needs half dimensions");
-        final JsonElement normal = value.get("plane_normal");
+        final Kind kind = Kind.valueOf(shape.kind().name());
+        final Direction mode = Direction.valueOf(shape.direction().name());
+        final JsonElement normal = GsonTrees.toMinecraft(shape.planeNormal());
         final List<BedrockMolang.Program> plane;
         if (normal == null) plane = axis(1);
         else if (normal.isJsonPrimitive() && normal.getAsJsonPrimitive().isString()) {
@@ -80,10 +63,10 @@ record BedrockParticleShape(Kind kind, List<BedrockMolang.Program> offset,
                 default -> throw new IOException("Invalid particle disc plane");
             });
         } else plane = vector(normal, 3, 0);
-        return new BedrockParticleShape(kind, vector(value.get("offset"), 3, 0),
-                vector(value.get("half_dimensions"), 3, 0), BedrockMolang.Program.parse(value.get("radius"), 1),
-                plane, mode, vector(mode == Direction.CUSTOM ? direction : null, 3, 0),
-                value.has("surface_only") && value.get("surface_only").getAsBoolean());
+        return new BedrockParticleShape(kind, vector(GsonTrees.toMinecraft(shape.offset()), 3, 0),
+                vector(GsonTrees.toMinecraft(shape.halfDimensions()), 3, 0),
+                BedrockMolang.Program.parse(GsonTrees.toMinecraft(shape.radius()), 1),
+                plane, mode, vector(GsonTrees.toMinecraft(shape.vector()), 3, 0), shape.surfaceOnly());
     }
 
     private static List<BedrockMolang.Program> axis(final int axis) {

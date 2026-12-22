@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.cubeconverter.molang.runtime.value.MolangColor;
 import com.google.common.collect.MapMaker;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import java.lang.ref.WeakReference;
@@ -568,8 +569,8 @@ public final class BedrockActorQueries {
                 ? 0F : properties.getOrDefault(name, 0F));
         queries.put("has_property", (BedrockActorAnimation.Query) args -> !args.isEmpty()
                 && properties.containsKey(String.valueOf(args.getFirst())));
-        queries.put("spellcolor", state == null || state.spellColor() == null ? BedrockMolangColor.ZERO
-                : BedrockMolangColor.fromArgb(state.spellColor()));
+        queries.put("spellcolor", state == null || state.spellColor() == null ? MolangColor.ZERO
+                : MolangColor.fromArgb(state.spellColor()));
         return Map.copyOf(queries);
     }
 

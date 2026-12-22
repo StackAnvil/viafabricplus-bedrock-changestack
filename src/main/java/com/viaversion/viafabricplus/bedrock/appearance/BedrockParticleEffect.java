@@ -21,6 +21,9 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.cubeconverter.molang.runtime.value.MolangColor;
+import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
+import net.pistonmaster.cubeconverter.particle.ParticleComponents;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.minecraft.world.phys.Vec3;
@@ -29,7 +32,6 @@ import net.pistonmaster.cubeconverter.molang.parser.ParseException;
 
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -115,14 +117,15 @@ final class BedrockParticleEffect {
         this.particleCreation = program(particleInit, "creation_expression", 0);
         this.particleUpdate = program(particleInit, "per_update_expression", 0);
         this.particleRender = program(particleInit, "per_render_expression", 0);
-        this.emitterLifetime = BedrockParticleLifetime.read(components);
-        this.space = BedrockParticleSpace.read(components);
-        this.shape = BedrockParticleShape.read(components);
+        final var emitter = new ParticleComponents(GsonTrees.toViaVersion(components).getAsJsonObject());
+        this.emitterLifetime = BedrockParticleLifetime.read(emitter);
+        this.space = BedrockParticleSpace.read(emitter);
+        this.shape = BedrockParticleShape.read(emitter);
         final JsonElement speed = components.get("minecraft:particle_initial_speed");
         this.speed = InitialSpeed.read(speed);
-        final JsonObject life = object(components, "particle_lifetime_expression");
-        this.lifetime = program(life, "max_lifetime", 1);
-        this.expiration = program(life, "expiration_expression", 0);
+        final var life = emitter.particleLifetime();
+        this.lifetime = BedrockMolang.Program.parse(GsonTrees.toMinecraft(life.maximum()), 1);
+        this.expiration = BedrockMolang.Program.parse(GsonTrees.toMinecraft(life.expiration()), 0);
         final JsonObject spin = object(components, "particle_initial_spin");
         this.rotation = program(spin, "rotation", 0);
         this.rotationRate = program(spin, "rotation_rate", 0);
@@ -431,7 +434,7 @@ final class BedrockParticleEffect {
         private final Vector3f previousPosition = new Vector3f(), previousFacing = new Vector3f();
         private boolean hadDynamics;
         private View appearance, previousAppearance;
-        private BedrockMolangColor color, previousColor;
+        private MolangColor color, previousColor;
 
         private Particle(final BedrockMolang environment, final RandomGenerator random, final BedrockParticleAttachment attachment,
                          final Vector3f inheritedVelocity, final Vector3f offset, final Vector3f initialVelocity) {
@@ -656,16 +659,19 @@ final class BedrockParticleEffect {
                     ? value.get("facing_camera_mode").getAsString() : "lookat_xyz");
             final Direction direction = Direction.read(value.get("direction"));
             final List<String> diagnostics = new ArrayList<>(direction.diagnostics);
-            final JsonObject uv = direction.readUv && value.has("uv") ? value.getAsJsonObject("uv") : new JsonObject();
-            final float inverseWidth = inverseDimension(uv.get("texture_width"), diagnostics);
-            final float inverseHeight = inverseDimension(uv.get("texture_height"), diagnostics);
-            // Presence selects the flipbook branch even when its section has the wrong type.
-            // That branch never reads the ordinary UV expressions.
-            final boolean declaresFlipbook = uv.has("flipbook");
-            final Flipbook flipbook = declaresFlipbook ? Flipbook.read(uv.get("flipbook"), diagnostics) : null;
+            final var uv = ParticleComponents.billboard(GsonTrees.toViaVersion(
+                    direction.readUv ? value : new JsonObject()).getAsJsonObject());
+            final float inverseWidth = inverseDimension(GsonTrees.toMinecraft(uv.textureWidth()), diagnostics);
+            final float inverseHeight = inverseDimension(GsonTrees.toMinecraft(uv.textureHeight()), diagnostics);
+            final boolean declaresFlipbook = uv.flipbook() != null;
+            final Flipbook flipbook;
+            if (declaresFlipbook && (uv.flipbook().isJsonObject() || uv.flipbook().isJsonNull())) {
+                final var fields = uv.flipbook().isJsonNull() ? GsonTrees.toViaVersion(new JsonObject()) : uv.flipbook();
+                flipbook = Flipbook.read(ParticleComponents.Flipbook.read(fields.getAsJsonObject()), diagnostics);
+            } else flipbook = null;
             return new Billboard(vector(value.get("size"), 2, 1),
-                    vector(declaresFlipbook ? null : uv.get("uv"), 2, 0),
-                    vector(declaresFlipbook ? null : uv.get("uv_size"), 2, 1),
+                    vector(declaresFlipbook ? null : GsonTrees.toMinecraft(uv.uv()), 2, 0),
+                    vector(declaresFlipbook ? null : GsonTrees.toMinecraft(uv.uvSize()), 2, 1),
                     inverseWidth, inverseHeight, flipbook, mode, direction, List.copyOf(diagnostics));
         }
 
@@ -706,11 +712,9 @@ final class BedrockParticleEffect {
 
     record Flipbook(List<BedrockMolang.Program> base, float sizeU, float sizeV, float stepU, float stepV,
                     BedrockMolang.Program frames, float fps, boolean stretch, boolean loop) {
-        static Flipbook read(final JsonElement value, final List<String> diagnostics) throws IOException {
-            if (!value.isJsonNull() && !value.isJsonObject()) return null;
-            final JsonObject object = value.isJsonNull() ? new JsonObject() : value.getAsJsonObject();
+        static Flipbook read(final ParticleComponents.Flipbook animation, final List<String> diagnostics) throws IOException {
             final List<BedrockMolang.Program> base;
-            final JsonElement declaredBase = object.get("base_UV");
+            final JsonElement declaredBase = GsonTrees.toMinecraft(animation.base());
             if (declaredBase == null || declaredBase.isJsonNull()) {
                 diagnostics.add("Particle flipbook base UV is missing. Used zero.");
                 base = vector(null, 2, 0);
@@ -723,12 +727,12 @@ final class BedrockParticleEffect {
                     programs.add(expression(axis, 0, false, diagnostics));
                 base = List.copyOf(programs);
             }
-            final float[] size = constantVector(object.get("size_UV"), 1, diagnostics);
-            final float[] step = constantVector(object.get("step_UV"), 0, diagnostics);
+            final float[] size = constantVector(GsonTrees.toMinecraft(animation.size()), 1, diagnostics);
+            final float[] step = constantVector(GsonTrees.toMinecraft(animation.step()), 0, diagnostics);
             return new Flipbook(base, size[0], size[1], step[0], step[1],
-                    expression(object.get("max_frame"), 1, true, diagnostics),
-                    constant(object.get("frames_per_second"), 0, diagnostics),
-                    flag(object.get("stretch_to_lifetime"), diagnostics), flag(object.get("loop"), diagnostics));
+                    expression(GsonTrees.toMinecraft(animation.maxFrame()), 1, true, diagnostics),
+                    constant(GsonTrees.toMinecraft(animation.framesPerSecond()), 0, diagnostics),
+                    flag(GsonTrees.toMinecraft(animation.stretch()), diagnostics), flag(GsonTrees.toMinecraft(animation.loop()), diagnostics));
         }
 
         private static BedrockMolang.Program expression(final JsonElement value, final float fallback,
@@ -855,31 +859,18 @@ final class BedrockParticleEffect {
     private record Stop(float time, List<BedrockMolang.Program> color) {}
     private record Tint(List<Stop> stops, BedrockMolang.Program interpolant) {
         static Tint read(final JsonElement color) throws IOException {
+            if (color == null || !color.isJsonObject()) return new Tint(List.of(new Stop(0, color(color))), null);
+            final var gradient = color.getAsJsonObject().get("gradient");
+            if (gradient != null && (gradient.isJsonArray() && gradient.getAsJsonArray().size() > 256
+                    || gradient.isJsonObject() && gradient.getAsJsonObject().size() > 256))
+                throw new IOException("Too many particle tint stops");
+            final var tint = ParticleComponents.Tint.read(GsonTrees.toViaVersion(color));
             final List<Stop> stops = new ArrayList<>();
-            if (color != null && color.isJsonObject()) {
-                final var object = color.getAsJsonObject();
-                final var gradient = object.get("gradient");
-                if (gradient == null) throw new IOException("Missing particle tint gradient");
-                if (gradient.isJsonArray()) {
-                    final var array = gradient.getAsJsonArray();
-                    if (array.isEmpty() || array.size() > 256) throw new IOException("Invalid particle tint gradient");
-                    for (int index = 0; index < array.size(); index++)
-                        stops.add(new Stop(array.size() == 1 ? 0 : (float) index / (array.size() - 1), color(array.get(index))));
-                } else {
-                    for (final var entry : gradient.getAsJsonObject().entrySet()) {
-                        final float time = Float.parseFloat(entry.getKey());
-                        if (!Float.isFinite(time) || stops.size() >= 256) throw new IOException("Invalid particle tint stop");
-                        stops.add(new Stop(time, color(entry.getValue())));
-                    }
-                }
-                if (stops.isEmpty()) throw new IOException("Empty particle tint gradient");
-                stops.sort(Comparator.comparingDouble(Stop::time));
-                return new Tint(List.copyOf(stops), program(object, "interpolant", 0));
-            }
-            return new Tint(List.of(new Stop(0, color(color))), null);
+            for (var stop : tint.stops()) stops.add(new Stop(stop.time(), color(GsonTrees.toMinecraft(stop.color()))));
+            return new Tint(List.copyOf(stops), BedrockMolang.Program.parse(GsonTrees.toMinecraft(tint.interpolant()), 0));
         }
 
-        BedrockMolangColor sample(final BedrockMolang environment) {
+        MolangColor sample(final BedrockMolang environment) {
             final float time = environment.evaluate(this.interpolant, 0);
             Stop before = this.stops.getFirst(), after = before;
             for (final Stop stop : this.stops) {
@@ -894,7 +885,7 @@ final class BedrockParticleEffect {
                 final float to = before == after ? from : environment.evaluate(after.color.get(channel), 1);
                 channels[channel] = from + (to - from) * blend;
             }
-            return new BedrockMolangColor(channels[0], channels[1], channels[2], channels[3]);
+            return new MolangColor(channels[0], channels[1], channels[2], channels[3]);
         }
 
         private static List<BedrockMolang.Program> color(final JsonElement value) throws IOException {

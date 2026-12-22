@@ -21,7 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
-import com.google.gson.JsonObject;
+import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
+import net.pistonmaster.cubeconverter.particle.ParticleComponents;
 
 import java.io.IOException;
 
@@ -30,19 +31,18 @@ record BedrockParticleLifetime(Kind kind, BedrockMolang.Program activeTime, Bedr
                                BedrockMolang.Program activation, BedrockMolang.Program expiration) {
     enum Kind { ONCE, LOOPING, DEFAULT }
 
-    static BedrockParticleLifetime read(final JsonObject components) throws IOException {
-        final boolean once = components.has("minecraft:emitter_lifetime_once");
-        final boolean looping = components.has("minecraft:emitter_lifetime_looping");
-        if (once && looping) throw new IOException("Ambiguous emitter duration");
-        final Kind kind = once ? Kind.ONCE : looping ? Kind.LOOPING : Kind.DEFAULT;
-        final JsonObject duration = once ? components.getAsJsonObject("minecraft:emitter_lifetime_once")
-                : looping ? components.getAsJsonObject("minecraft:emitter_lifetime_looping") : null;
-        final JsonObject expression = components.getAsJsonObject("minecraft:emitter_lifetime_expression");
-        return new BedrockParticleLifetime(kind,
-                duration == null ? null : BedrockParticleEffect.program(duration, "active_time", 0),
-                duration == null ? null : BedrockParticleEffect.program(duration, "sleep_time", 0),
-                expression == null ? null : BedrockParticleEffect.program(expression, "activation_expression", 1),
-                expression == null ? null : BedrockParticleEffect.program(expression, "expiration_expression", 0));
+    static BedrockParticleLifetime read(final ParticleComponents components) throws IOException {
+        final ParticleComponents.EmitterLifetime lifetime;
+        try {
+            lifetime = components.emitterLifetime();
+        } catch (RuntimeException invalid) {
+            throw new IOException("Invalid particle lifetime", invalid);
+        }
+        return new BedrockParticleLifetime(Kind.valueOf(lifetime.kind().name()),
+                BedrockMolang.Program.parse(GsonTrees.toMinecraft(lifetime.activeTime()), 0),
+                BedrockMolang.Program.parse(GsonTrees.toMinecraft(lifetime.sleepTime()), 0),
+                !lifetime.hasExpression() ? null : BedrockMolang.Program.parse(GsonTrees.toMinecraft(lifetime.activation()), 1),
+                !lifetime.hasExpression() ? null : BedrockMolang.Program.parse(GsonTrees.toMinecraft(lifetime.expiration()), 0));
     }
 
     Clock clock(final BedrockMolang environment) { return new Clock(environment); }

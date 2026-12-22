@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
+import net.pistonmaster.cubeconverter.particle.ParticleComponents;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -62,7 +64,7 @@ final class BedrockParticleShapeTest {
             components.add("minecraft:emitter_shape_" + config.get("kind").getAsString(), value);
             final var random = new RecordedRandom(config);
             final var bounds = config.has("bounds") ? config.getAsJsonArray("bounds") : JsonParser.parseString("[-0.3,0,-0.4,0.3,1.8,0.4]").getAsJsonArray();
-            final var sample = BedrockParticleShape.read(components).sample(new BedrockMolang(), random,
+            final var sample = BedrockParticleShape.read(new ParticleComponents(GsonTrees.toViaVersion(components).getAsJsonObject())).sample(new BedrockMolang(), random,
                     new AABB(bounds.get(0).getAsDouble(), bounds.get(1).getAsDouble(), bounds.get(2).getAsDouble(),
                             bounds.get(3).getAsDouble(), bounds.get(4).getAsDouble(), bounds.get(5).getAsDouble()));
             assertVector(expected.getAsJsonArray("position"), sample.position(), "position case " + index);
@@ -83,7 +85,7 @@ final class BedrockParticleShapeTest {
             components.add("minecraft:emitter_shape_" + kind, value);
             final var environment = new BedrockMolang();
             environment.variable("step", 0);
-            final var sample = BedrockParticleShape.read(components).sample(environment, new Random(1), null);
+            final var sample = BedrockParticleShape.read(new ParticleComponents(GsonTrees.toViaVersion(components).getAsJsonObject())).sample(environment, new Random(1), null);
             assertEquals(new Vector3f(1, 3, 5), sample.position());
             final float length = (float) Math.sqrt(56);
             assertEquals(new Vector3f(2 / length, 4 / length, 6 / length), sample.direction());
@@ -151,12 +153,12 @@ final class BedrockParticleShapeTest {
     void rejectsAmbiguousShapesAndMalformedDirections() throws Exception {
         final var components = new JsonObject();
         components.add("minecraft:emitter_shape_box", new JsonObject());
-        assertThrows(IOException.class, () -> BedrockParticleShape.read(components));
+        assertThrows(IOException.class, () -> BedrockParticleShape.read(new ParticleComponents(GsonTrees.toViaVersion(components).getAsJsonObject())));
         components.remove("minecraft:emitter_shape_box");
         components.add("minecraft:emitter_shape_sphere", JsonParser.parseString("{\"direction\":\"sideways\"}"));
-        assertThrows(IOException.class, () -> BedrockParticleShape.read(components));
+        assertThrows(IOException.class, () -> BedrockParticleShape.read(new ParticleComponents(GsonTrees.toViaVersion(components).getAsJsonObject())));
         components.add("minecraft:emitter_shape_point", new JsonObject());
-        assertThrows(IOException.class, () -> BedrockParticleShape.read(components));
+        assertThrows(IOException.class, () -> BedrockParticleShape.read(new ParticleComponents(GsonTrees.toViaVersion(components).getAsJsonObject())));
     }
 
     private static void assertVector(final JsonArray expected, final Vector3f actual, final String message) {

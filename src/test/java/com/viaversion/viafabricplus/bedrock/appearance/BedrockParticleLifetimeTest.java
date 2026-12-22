@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
+import net.pistonmaster.cubeconverter.particle.ParticleComponents;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.minecraft.world.phys.AABB;
@@ -99,7 +101,7 @@ final class BedrockParticleLifetimeTest {
             final var components = new JsonObject();
             components.add("minecraft:emitter_lifetime_" + kind, new JsonObject());
             final var environment = new BedrockMolang();
-            final var clock = BedrockParticleLifetime.read(components).clock(environment);
+            final var clock = BedrockParticleLifetime.read(new ParticleComponents(GsonTrees.toViaVersion(components).getAsJsonObject())).clock(environment);
             final int[] restarts = {0};
             final var first = clock.advance(50_000_000, true, true, environment, () -> {}, () -> restarts[0]++, () -> {});
             assertEquals(0, first.lifetime());
@@ -116,7 +118,7 @@ final class BedrockParticleLifetimeTest {
                 {"activation_expression":"v.on", "expiration_expression":"v.stop"}
                 """));
         final var environment = new BedrockMolang();
-        final var clock = BedrockParticleLifetime.read(components).clock(environment);
+        final var clock = BedrockParticleLifetime.read(new ParticleComponents(GsonTrees.toViaVersion(components).getAsJsonObject())).clock(environment);
         environment.variable("on", 0);
         final var first = clock.advance(50_000_000, true, true, environment, () -> environment.variable("on", 1), () -> fail(), () -> {});
         assertFalse(first.emitting());
@@ -134,7 +136,7 @@ final class BedrockParticleLifetimeTest {
                 """));
         final var environment = new BedrockMolang();
         environment.variable("duration", .05F);
-        final var clock = BedrockParticleLifetime.read(components).clock(environment);
+        final var clock = BedrockParticleLifetime.read(new ParticleComponents(GsonTrees.toViaVersion(components).getAsJsonObject())).clock(environment);
         final int[] creations = {0};
         final var frame = clock.advance(100_000_000, true, true, environment,
                 () -> { environment.variable("duration", .1F); environment.variable("pause", .05F); },

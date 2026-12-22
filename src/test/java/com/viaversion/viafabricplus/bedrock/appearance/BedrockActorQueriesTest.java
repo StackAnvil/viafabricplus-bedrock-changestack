@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.cubeconverter.molang.runtime.value.MolangUv;
 import com.google.gson.JsonParser;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
@@ -577,7 +578,7 @@ final class BedrockActorQueriesTest {
     @Test
     void exposesSurfaceParticleTextureMembersToPackExpressions() throws Exception {
         final var environment = new BedrockMolang();
-        environment.resetQueries(Map.of("surface_particle_texture_size", new BedrockMolangUv(2F, 3F)));
+        environment.resetQueries(Map.of("surface_particle_texture_size", new MolangUv(2F, 3F)));
         final var expression = BedrockMolang.Program.parse(JsonParser.parseString(
                 "\"v.size = q.surface_particle_texture_size; return v.size.u * 10 + v.size.v;\""), 0);
         assertEquals(23F, environment.evaluate(expression, 0));

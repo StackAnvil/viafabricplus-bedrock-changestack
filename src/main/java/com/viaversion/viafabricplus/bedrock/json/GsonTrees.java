@@ -40,7 +40,7 @@ public final class GsonTrees {
     }
 
     public static JsonElement toMinecraft(final com.viaversion.viaversion.libs.gson.JsonElement value) {
-        return toMinecraft(value, 0);
+        return value == null ? null : toMinecraft(value, 0);
     }
 
     public static com.viaversion.viaversion.libs.gson.JsonElement toViaVersion(final JsonElement value) {

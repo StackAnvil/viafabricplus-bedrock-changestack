@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.cubeconverter.molang.runtime.value.MolangColor;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -66,7 +67,7 @@ final class BedrockParticleQueriesTest {
         final var first = snapshot(2, 3, 0xff204060, Map.of("growth", 4F, "enabled", true, "style", "wide"));
         final Map<String, Object> rendered = Map.of("ground_speed", 99F, "is_in_water", false,
                 "variant", 99F, "mark_variant", 99F, "geometry_scale", 2F,
-                "property", (BedrockActorAnimation.Query) _ -> 99F, "spellcolor", BedrockMolangColor.ZERO);
+                "property", (BedrockActorAnimation.Query) _ -> 99F, "spellcolor", MolangColor.ZERO);
         final var document = BedrockParticleEffectTest.burst();
         final var components = document.getAsJsonObject("particle_effect").getAsJsonObject("components");
         components.add("minecraft:particle_initialization", JsonParser.parseString("{\"creation_expression\":\"v.local=7;\"}"));

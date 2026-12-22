@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.cubeconverter.molang.runtime.value.MolangColor;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -68,7 +69,7 @@ final class BedrockMolangVariablesTest {
         assertEquals(.25F, evaluate(environment, "v.color.r"));
         assertEquals(.25F, evaluate(environment, "v.alias=v.color; v.alias.r=3; return v.color.r;"));
         assertEquals(3, evaluate(environment, "v.alias.r"));
-        environment.queries(Map.of("spellcolor", new BedrockMolangColor(.5F, .25F, .125F, 1)));
+        environment.queries(Map.of("spellcolor", new MolangColor(.5F, .25F, .125F, 1)));
         assertEquals(.5F, evaluate(environment, "v.color=q.spellcolor; return v.color.r;"));
         assertEquals(7, evaluate(environment, "v.color.r=7; return v.color.r;"));
         assertEquals(.5F, evaluate(environment, "q.spellcolor.r"));

@@ -21,15 +21,14 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
-import com.google.gson.JsonObject;
+import net.pistonmaster.cubeconverter.particle.ParticleComponents;
 import org.joml.Vector3f;
 
 /** Attached birth transforms precede initialization and inherited velocity. */
 record BedrockParticleSpace(boolean position, boolean rotation, boolean velocity) {
-    static BedrockParticleSpace read(final JsonObject components) {
-        final JsonObject value = BedrockParticleEffect.object(components, "emitter_local_space");
-        return new BedrockParticleSpace(BedrockParticleEffect.bool(value, "position"),
-                BedrockParticleEffect.bool(value, "rotation"), BedrockParticleEffect.bool(value, "velocity"));
+    static BedrockParticleSpace read(final ParticleComponents components) {
+        final var space = components.localSpace();
+        return new BedrockParticleSpace(space.position(), space.rotation(), space.velocity());
     }
 
     record EventPoint(Vector3f position, Vector3f velocity) {}

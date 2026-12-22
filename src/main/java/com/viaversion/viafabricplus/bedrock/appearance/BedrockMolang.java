@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.cubeconverter.molang.runtime.value.MolangColor;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonPrimitive;
@@ -139,7 +140,7 @@ final class BedrockMolang {
                 case "life_time" -> supplied == null ? this.elapsed : supplied;
                 case "delta_time" -> this.delta;
                 case "key_frame_lerp_time" -> this.keyFrameLerpTime;
-                case "spellcolor" -> supplied == null ? BedrockMolangColor.ZERO : supplied;
+                case "spellcolor" -> supplied == null ? MolangColor.ZERO : supplied;
                 default -> supplied == null ? 0F : supplied;
             });
         }, true);

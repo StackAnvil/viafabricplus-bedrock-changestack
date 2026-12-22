@@ -21,14 +21,13 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
-import static com.google.gson.JsonParser.parseString;
 
+import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 import com.google.common.base.Ascii;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
-import com.viaversion.viaversion.libs.gson.JsonParser;
 
 import net.pistonmaster.cubeconverter.parser.bedrock.geometry.LegacyGeometry;
 
@@ -52,18 +51,18 @@ final class BedrockLegacyGeometry {
         final JsonObject selected;
         try {
             // Resource packs use Minecraft Gson, while CubeConverter uses ViaVersion Gson.
-            final var resolved = LegacyGeometry.resolve(JsonParser.parseString(document.toString()).getAsJsonObject(),
+            final var resolved = LegacyGeometry.resolve(GsonTrees.toViaVersion(document).getAsJsonObject(),
                     identifier, name -> {
                         try {
                             final var library = identifier.equals(name) ? external : source.find(name);
                             if (library == null) return null;
                             validate(library);
-                            return JsonParser.parseString(library.toString()).getAsJsonObject();
+                            return GsonTrees.toViaVersion(library).getAsJsonObject();
                         } catch (IOException failure) {
                             throw new UncheckedIOException(failure);
                         }
                     }, new LegacyGeometry.Limits(32, 256, 2048, 65536, 65536));
-            selected = parseString(resolved.toString()).getAsJsonObject();
+            selected = GsonTrees.toMinecraft(resolved).getAsJsonObject();
         } catch (UncheckedIOException failure) {
             throw failure.getCause();
         } catch (IllegalArgumentException failure) {

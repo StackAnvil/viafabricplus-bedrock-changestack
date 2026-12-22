@@ -21,15 +21,13 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.cubeconverter.resource.TgaTexture;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import java.awt.image.BufferedImage;
 import java.io.IOException;
-import java.nio.BufferUnderflowException;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -181,55 +179,18 @@ final class BedrockPersonaSources {
     static BufferedImage tga(final byte[] bytes) throws IOException {
         if (bytes == null || bytes.length < 18 || bytes.length > 8 * 1024 * 1024)
             throw new IOException("The persona tint mask is missing or too large");
-        final ByteBuffer input = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
-        final int id = Byte.toUnsignedInt(input.get(0));
-        final int width = Short.toUnsignedInt(input.getShort(12)),
-                height = Short.toUnsignedInt(input.getShort(14));
-        final int depth = Byte.toUnsignedInt(input.get(16)),
-                descriptor = Byte.toUnsignedInt(input.get(17));
-        final long pixels = (long) width * height;
-        final int type = Byte.toUnsignedInt(input.get(2));
-        if (input.get(1) != 0
-                || (type != 2 && type != 10)
-                || (depth != 24 && depth != 32)
-                || width < 1
-                || height < 1
-                || pixels > 4 * 1024 * 1024
-                || (descriptor & 0xC0) != 0
-                || 18L + id > bytes.length)
-            throw new IOException("Unsupported or truncated persona texture map");
-        input.position(18 + id);
-        final BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        final int type = Byte.toUnsignedInt(bytes[2]);
+        final int depth = Byte.toUnsignedInt(bytes[16]);
+        if (bytes[1] != 0 || (type != 2 && type != 10) || (depth != 24 && depth != 32))
+            throw new IOException("Unsupported persona texture map");
         try {
-            int written = 0;
-            while (written < pixels) {
-                final int packet = type == 10 ? Byte.toUnsignedInt(input.get()) : 0;
-                final int count = type == 10 ? (packet & 127) + 1 : (int) pixels - written;
-                if (count > pixels - written)
-                    throw new IOException("A persona texture map has an oversized run");
-                final boolean repeated = type == 10 && (packet & 128) != 0;
-                final int shared = repeated ? tgaPixel(input, depth) : 0;
-                for (int index = 0; index < count; index++) {
-                    final int value = repeated ? shared : tgaPixel(input, depth);
-                    final int column = written % width, row = written / width;
-                    final int x = (descriptor & 0x10) != 0 ? width - column - 1 : column;
-                    final int y = (descriptor & 0x20) != 0 ? row : height - row - 1;
-                    image.setRGB(x, y, value);
-                    written++;
-                }
-            }
-        } catch (BufferUnderflowException truncated) {
-            throw new IOException("A persona texture map is truncated", truncated);
+            final var texture = TgaTexture.read(bytes, 4L * 1024 * 1024);
+            final var image = new BufferedImage(texture.width(), texture.height(), BufferedImage.TYPE_INT_ARGB);
+            image.setRGB(0, 0, texture.width(), texture.height(), texture.argb(), 0, texture.width());
+            return image;
+        } catch (IllegalArgumentException invalid) {
+            throw new IOException("Invalid persona texture map", invalid);
         }
-        return image;
-    }
-
-    private static int tgaPixel(final ByteBuffer input, final int depth) {
-        final int blue = Byte.toUnsignedInt(input.get()),
-                green = Byte.toUnsignedInt(input.get()),
-                red = Byte.toUnsignedInt(input.get());
-        final int alpha = depth == 32 ? Byte.toUnsignedInt(input.get()) : 255;
-        return alpha << 24 | red << 16 | green << 8 | blue;
     }
 
     record Texture(

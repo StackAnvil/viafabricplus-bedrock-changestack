@@ -21,13 +21,13 @@
 
 package com.viaversion.viafabricplus.bedrock.render;
 
+import net.pistonmaster.cubeconverter.molang.runtime.value.MolangColor;
 import com.google.gson.JsonParser;
 import com.viaversion.viafabricplus.bedrock.input.BedrockPlayerModes;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.phys.Vec3;
-import com.viaversion.viafabricplus.bedrock.appearance.BedrockMolangColor;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
@@ -130,11 +130,11 @@ final class BedrockActorStateTest {
             final UUID replacement = UUID.randomUUID();
             BedrockActorState.apply(snapshot(player, replacement, true, 0xFFABCDEF), null);
             BedrockActorState.apply(new NativeActorMessage.Remove(player, lifetime, false), null);
-            assertEquals(BedrockMolangColor.ZERO, BedrockActorState.spellColor(player, lifetime));
+            assertEquals(MolangColor.ZERO, BedrockActorState.spellColor(player, lifetime));
             assertEquals(0xAB / 255F, BedrockActorState.spellColor(player, replacement).r());
             BedrockActorState.apply(new NativeActorMessage.Remove(player, replacement, false), null);
             assertNull(BedrockActorState.lifetime(player));
-            assertEquals(BedrockMolangColor.ZERO, BedrockActorState.spellColor(player, replacement));
+            assertEquals(MolangColor.ZERO, BedrockActorState.spellColor(player, replacement));
         } finally {
             BedrockActorState.clear();
         }

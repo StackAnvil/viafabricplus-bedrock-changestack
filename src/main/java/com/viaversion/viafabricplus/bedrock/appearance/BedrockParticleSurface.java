@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.cubeconverter.molang.runtime.value.MolangUv;
+import net.pistonmaster.cubeconverter.molang.runtime.value.MolangColor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
@@ -30,8 +32,8 @@ import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.Map;
 
-record BedrockParticleSurface(BedrockMolangUv origin, BedrockMolangUv size, BedrockMolangColor color) {
-    static final BedrockParticleSurface EMPTY = new BedrockParticleSurface(BedrockMolangUv.ZERO, BedrockMolangUv.ZERO, BedrockMolangColor.ZERO);
+record BedrockParticleSurface(MolangUv origin, MolangUv size, MolangColor color) {
+    static final BedrockParticleSurface EMPTY = new BedrockParticleSurface(MolangUv.ZERO, MolangUv.ZERO, MolangColor.ZERO);
 
     static BedrockParticleSurface sample(final Vec3 feet) {
         final var level = Minecraft.getInstance().level;
@@ -60,9 +62,9 @@ record BedrockParticleSurface(BedrockMolangUv origin, BedrockMolangUv size, Bedr
     }
 
     static BedrockParticleSurface from(final TextureAtlasSprite sprite, final int tint) {
-        return new BedrockParticleSurface(new BedrockMolangUv(sprite.getU0(), sprite.getV0()),
-                new BedrockMolangUv(sprite.getU1() - sprite.getU0(), sprite.getV1() - sprite.getV0()),
-                BedrockMolangColor.fromArgb(0xFF000000 | tint));
+        return new BedrockParticleSurface(new MolangUv(sprite.getU0(), sprite.getV0()),
+                new MolangUv(sprite.getU1() - sprite.getU0(), sprite.getV1() - sprite.getV0()),
+                MolangColor.fromArgb(0xFF000000 | tint));
     }
 
     void bind(final BedrockMolang environment) {

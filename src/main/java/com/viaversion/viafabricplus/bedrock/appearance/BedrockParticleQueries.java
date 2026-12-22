@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.cubeconverter.molang.runtime.value.MolangColor;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 
@@ -48,7 +49,7 @@ public final class BedrockParticleQueries {
         queries.put("frame_alpha", 0F);
         queries.put("life_time", 0F);
         queries.putAll(BedrockParticleCounts.UNBOUND);
-        if (!actor.containsKey("spellcolor")) queries.putIfAbsent("spellcolor", BedrockMolangColor.ZERO);
+        if (!actor.containsKey("spellcolor")) queries.putIfAbsent("spellcolor", MolangColor.ZERO);
         return BedrockQueryLayer.owning(actor, queries);
     }
 

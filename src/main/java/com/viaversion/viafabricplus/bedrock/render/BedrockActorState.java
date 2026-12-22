@@ -21,8 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.render;
 
+import net.pistonmaster.cubeconverter.molang.runtime.value.MolangColor;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockEntityResources;
-import com.viaversion.viafabricplus.bedrock.appearance.BedrockMolangColor;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayContext;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockItemMetadata;
 import net.minecraft.client.Minecraft;
@@ -199,10 +199,10 @@ public final class BedrockActorState {
         return ACTORS.shieldBlockingBob(uuid, frameAlpha);
     }
 
-    public static BedrockMolangColor spellColor(final UUID uuid, final UUID lifetime) {
+    public static MolangColor spellColor(final UUID uuid, final UUID lifetime) {
         final var state = state(uuid);
         return state != null && state.lifetime().equals(lifetime) && state.spellColor() != null
-                ? BedrockMolangColor.fromArgb(state.spellColor()) : BedrockMolangColor.ZERO;
+                ? MolangColor.fromArgb(state.spellColor()) : MolangColor.ZERO;
     }
 
     public static void clear() {

@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.cubeconverter.resource.SoundDefinition;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
@@ -106,25 +107,17 @@ record BedrockSoundEvent(
             final boolean forceNonpositional) throws IOException {
         if (!Float.isFinite(volume) || !Float.isFinite(pitch))
             throw new IOException("Invalid Bedrock sound playback parameters");
-        long total = 0;
-        for (final Sample sample : this.samples) {
-            if (sample.weight < 0) throw new IOException("Negative Bedrock sound sample weight");
-            total += sample.weight;
+        final Sample sample;
+        try {
+            sample = SoundDefinition.select(this.samples, Sample::weight, random);
+        } catch (IllegalArgumentException invalid) {
+            throw new IOException("Invalid Bedrock sound sample weights", invalid);
         }
-        if (total == 0) return null;
-        if (total > Integer.MAX_VALUE) throw new IOException("Bedrock sound weights exceed the limit");
-        int choice = random.applyAsInt((int) total);
-        if (choice < 0 || choice >= total) throw new IOException("Invalid Bedrock sound sample draw");
-        for (final Sample sample : this.samples) {
-            choice -= sample.weight;
-            if (choice < 0) {
-                final float gain = volume * sample.volume, rate = pitch * sample.pitch;
-                if (!Float.isFinite(gain) || !Float.isFinite(rate))
-                    throw new IOException("Bedrock sound playback parameters exceed the limit");
-                return new Selection(sample, gain, rate, sample.positional && !forceNonpositional);
-            }
-        }
-        throw new IOException("Invalid Bedrock sound sample weights");
+        if (sample == null) return null;
+        final float gain = volume * sample.volume, rate = pitch * sample.pitch;
+        if (!Float.isFinite(gain) || !Float.isFinite(rate))
+            throw new IOException("Bedrock sound playback parameters exceed the limit");
+        return new Selection(sample, gain, rate, sample.positional && !forceNonpositional);
     }
 
     /** Attached animation sounds look up their category exactly, then fall back to Effects. */

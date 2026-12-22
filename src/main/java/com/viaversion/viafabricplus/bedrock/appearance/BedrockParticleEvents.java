@@ -21,8 +21,9 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
+import net.pistonmaster.cubeconverter.particle.ParticleEvents;
 import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 
@@ -48,64 +49,46 @@ final class BedrockParticleEvents {
         final Map<String, Node> events = new LinkedHashMap<>();
         if (value != null) {
             if (!value.isJsonObject() || value.getAsJsonObject().size() > 256) throw new IOException("Invalid particle events");
-            final int[] remaining = {MAX_NODES};
-            for (final var entry : value.getAsJsonObject().entrySet()) {
-                if (entry.getKey().isEmpty() || entry.getKey().length() > 256) throw new IOException("Invalid particle event name");
-                events.put(entry.getKey(), node(entry.getValue(), 0, remaining));
+            try {
+                final var definitions = ParticleEvents.read(GsonTrees.toViaVersion(value).getAsJsonObject(), MAX_DEPTH, MAX_NODES);
+                for (var entry : definitions.entrySet()) {
+                    if (entry.getKey().isEmpty() || entry.getKey().length() > 256) throw new IOException("Invalid particle event name");
+                    events.put(entry.getKey(), node(entry.getValue()));
+                }
+            } catch (RuntimeException invalid) {
+                throw new IOException("Invalid particle events", invalid);
             }
         }
         return new BedrockParticleEvents(events);
     }
 
-    private static Node node(final JsonElement value, final int depth, final int[] remaining) throws IOException {
-        if (!value.isJsonObject() || depth > MAX_DEPTH || --remaining[0] < 0) throw new IOException("Particle event tree exceeds its limit");
-        final JsonObject object = value.getAsJsonObject();
-        for (final String field : object.keySet())
+    private static Node node(final ParticleEvents.Event event) throws IOException {
+        for (final String field : event.actions().keySet())
             if (!Set.of("sequence", "randomize", "weight", "particle_effect", "expression", "log", "sound_effect").contains(field))
                 throw new IOException("Unsupported particle event field: " + field);
         final List<Node> sequence = new ArrayList<>();
-        if (object.has("sequence")) {
-            if (!object.get("sequence").isJsonArray()) throw new IOException("Invalid particle event sequence");
-            for (final var child : object.getAsJsonArray("sequence")) sequence.add(node(child, depth + 1, remaining));
-        }
+        for (var child : event.sequence()) sequence.add(node(child));
         final List<Weighted> randomize = new ArrayList<>();
-        float total = 0;
-        if (object.has("randomize")) {
-            if (!object.get("randomize").isJsonArray()) throw new IOException("Invalid random particle events");
-            for (final var child : object.getAsJsonArray("randomize")) {
-                if (!child.isJsonObject()) throw new IOException("Invalid random particle event");
-                final float weight = child.getAsJsonObject().has("weight") ? child.getAsJsonObject().get("weight").getAsFloat() : 1;
-                if (!Float.isFinite(weight) || weight < 0) throw new IOException("Invalid particle event weight");
-                total += weight;
-                if (!Float.isFinite(total)) throw new IOException("Particle event weights exceed their limit");
-                randomize.add(new Weighted(weight, node(child, depth + 1, remaining)));
-            }
-        }
+        for (var choice : event.randomize()) randomize.add(new Weighted(choice.weight(), node(choice.event())));
         // Both native parsers omit the leaf actions when sequence or randomize is present.
-        if (object.has("sequence") || object.has("randomize"))
-            return new Node(List.copyOf(sequence), List.copyOf(randomize), total, null, null, null, null);
-        String sound = null;
-        if (object.has("sound_effect")) {
-            final JsonElement valueName = object.getAsJsonObject("sound_effect").get("event_name");
-            if (valueName == null || !valueName.isJsonPrimitive() || !valueName.getAsJsonPrimitive().isString()
-                    || valueName.getAsString().length() > 256)
-                throw new IOException("Invalid particle level sound event");
-            // The native unknown event suppresses sound while retaining expressions and logs.
-            sound = BedrockLevelSounds.name(valueName.getAsString());
-        }
-        final JsonObject particle = object.has("particle_effect") ? object.getAsJsonObject("particle_effect") : null;
+        if (event.actions().has("sequence") || event.actions().has("randomize"))
+            return new Node(List.copyOf(sequence), List.copyOf(randomize), event.totalWeight(), null, null, null, null);
+        final String eventName = event.sound();
+        if (eventName != null && eventName.length() > 256) throw new IOException("Invalid particle level sound event");
+        final String sound = eventName == null ? null : BedrockLevelSounds.name(eventName);
+        final var particle = event.spawn();
         Spawn spawn = null;
         if (particle != null) {
-            final String effect = particle.get("effect").getAsString();
+            final String effect = particle.effect();
             if (!effect.matches("[a-z0-9_.-]+:[a-z0-9_./-]+") || effect.length() > 256) throw new IOException("Invalid child particle effect");
             final Kind kind;
-            try { kind = Kind.valueOf(particle.get("type").getAsString().toUpperCase(Locale.ROOT)); }
+            try { kind = Kind.valueOf(particle.type().toUpperCase(Locale.ROOT)); }
             catch (IllegalArgumentException invalid) { throw new IOException("Invalid child particle emission type", invalid); }
-            spawn = new Spawn(effect, kind, BedrockParticleEffect.program(particle, "pre_effect_expression", 0));
+            spawn = new Spawn(effect, kind, BedrockMolang.Program.parse(GsonTrees.toMinecraft(particle.initialization()), 0));
         }
-        final String log = object.has("log") ? object.get("log").getAsString() : "";
+        final String log = event.actions().has("log") ? event.actions().get("log").getAsString() : "";
         if (log.length() > 4096) throw new IOException("Particle event log exceeds its limit");
-        return new Node(List.of(), List.of(), 0, spawn, sound, BedrockParticleEffect.program(object, "expression", 0), log);
+        return new Node(List.of(), List.of(), 0, spawn, sound, BedrockMolang.Program.parse(GsonTrees.toMinecraft(event.expression()), 0), log);
     }
 
     Set<String> effects() {
