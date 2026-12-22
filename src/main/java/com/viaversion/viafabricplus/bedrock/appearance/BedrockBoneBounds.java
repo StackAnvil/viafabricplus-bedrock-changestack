@@ -29,8 +29,8 @@ import java.util.Locale;
 import java.util.Map;
 import org.cube.converter.model.element.GeometryBounds;
 import org.cube.converter.util.element.Position3V;
-import org.redlance.mocha.runtime.value.MutableObjectBinding;
-import org.redlance.mocha.runtime.value.NumberValue;
+import org.cube.converter.molang.runtime.value.MutableObjectBinding;
+import org.cube.converter.molang.runtime.value.NumberValue;
 
 /** Native query.bone_aabb reads the rest-pose cube bounds of a geometry bone in model pixels. */
 final class BedrockBoneBounds {

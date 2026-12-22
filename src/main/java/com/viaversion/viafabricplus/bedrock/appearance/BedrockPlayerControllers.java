@@ -34,7 +34,7 @@ import org.cube.converter.data.bedrock.BedrockEntityData;
 import org.cube.converter.animation.Molang;
 import org.cube.converter.data.bedrock.controller.BedrockRenderController;
 import org.cube.converter.data.bedrock.controller.RenderEvaluation;
-import org.redlance.mocha.runtime.value.Value;
+import org.cube.converter.molang.runtime.value.Value;
 
 /** Evaluates the server's player controller graph using one actor-local variable scope. */
 public final class BedrockPlayerControllers {

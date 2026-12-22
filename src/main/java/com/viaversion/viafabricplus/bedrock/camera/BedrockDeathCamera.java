@@ -27,7 +27,7 @@ import net.raphimc.viabedrock.api.model.CameraOrbit;
 import net.raphimc.viabedrock.api.model.CameraPose;
 import net.raphimc.viabedrock.api.model.CameraPositionState;
 import net.raphimc.viabedrock.api.model.PlayerPosture;
-import net.raphimc.viabedrock.api.util.BedrockTrigonometry;
+import org.cube.converter.molang.BedrockTrigonometry;
 
 /** The default death profile and counter in Bedrock 1.26.60.5. */
 final class BedrockDeathCamera {

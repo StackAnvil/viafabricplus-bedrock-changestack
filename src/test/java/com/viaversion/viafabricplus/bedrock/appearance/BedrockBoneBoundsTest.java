@@ -23,9 +23,9 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
-import org.redlance.mocha.runtime.value.MutableObjectBinding;
-import org.redlance.mocha.runtime.value.ObjectProperty;
-import org.redlance.mocha.runtime.value.Value;
+import org.cube.converter.molang.runtime.value.MutableObjectBinding;
+import org.cube.converter.molang.runtime.value.ObjectProperty;
+import org.cube.converter.molang.runtime.value.Value;
 
 import static org.junit.jupiter.api.Assertions.*;
 

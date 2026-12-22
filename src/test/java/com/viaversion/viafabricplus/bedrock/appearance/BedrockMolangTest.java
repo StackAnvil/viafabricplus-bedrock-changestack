@@ -28,7 +28,7 @@ import com.google.gson.JsonPrimitive;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
-import org.redlance.mocha.parser.ParseException;
+import org.cube.converter.molang.parser.ParseException;
 
 import java.io.IOException;
 import java.nio.file.Files;

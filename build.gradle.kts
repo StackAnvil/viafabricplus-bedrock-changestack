@@ -80,9 +80,6 @@ dependencies {
     // Optional integration only. Iris supplies these classes when installed.
     compileOnly("maven.modrinth:iris:ZPKMScvh")
     compileOnly("io.github.douira:glsl-transformer:3.0.0-pre3")
-    jarInJar("org.redlance.mochafloats:runtime:6.1.0") {
-        exclude(group = "io.netty")
-    }
     // Reads the bundled resource archives, which are stored ZIPs inside xz streams.
     jarInJar("org.tukaani:xz:1.12")
     // Decodes the bundled sound banks, which the bundler stores as Opus.

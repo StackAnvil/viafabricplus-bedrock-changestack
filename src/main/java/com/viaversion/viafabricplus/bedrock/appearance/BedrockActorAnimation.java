@@ -55,8 +55,8 @@ import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.api.model.NativeAnimationControllers;
 import org.cube.converter.data.bedrock.BedrockEntityOptions;
 import org.cube.converter.data.bedrock.BedrockEntityData.Scripts;
-import org.redlance.mocha.runtime.value.MutableObjectBinding;
-import org.redlance.mocha.runtime.value.Value;
+import org.cube.converter.molang.runtime.value.MutableObjectBinding;
+import org.cube.converter.molang.runtime.value.Value;
 
 /** A resource-defined actor graph with shared variables and independent playback clocks. */
 public final class BedrockActorAnimation {

@@ -25,10 +25,10 @@ import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.Locale;
 import java.util.Map;
-import net.raphimc.viabedrock.api.util.MoLangEngine;
-import org.redlance.mocha.runtime.Scope;
-import org.redlance.mocha.runtime.value.ObjectProperty;
-import org.redlance.mocha.runtime.value.Value;
+import org.cube.converter.molang.MoLangEngine;
+import org.cube.converter.molang.runtime.Scope;
+import org.cube.converter.molang.runtime.value.ObjectProperty;
+import org.cube.converter.molang.runtime.value.Value;
 
 /**
  * A case-insensitive Molang scope that stores names in lowercase. Mocha's scope folds the case of every name it

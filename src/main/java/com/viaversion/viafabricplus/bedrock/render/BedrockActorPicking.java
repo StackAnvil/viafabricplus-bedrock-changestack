@@ -42,7 +42,7 @@ import net.raphimc.viabedrock.api.BedrockProtocolVersion;
 import net.raphimc.viabedrock.api.model.NativeActorAttack;
 import net.raphimc.viabedrock.api.model.NativeActorHitboxes;
 import net.raphimc.viabedrock.api.model.NativeActorPickingMessage;
-import net.raphimc.viabedrock.api.util.BedrockTrigonometry;
+import org.cube.converter.molang.BedrockTrigonometry;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 
 import java.util.Optional;

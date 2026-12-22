@@ -39,7 +39,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
-import org.redlance.mocha.parser.ParseException;
+import org.cube.converter.molang.parser.ParseException;
 
 /** Immutable animation tracks with a separate Molang environment for each playback. */
 public final class BedrockBoneAnimation {

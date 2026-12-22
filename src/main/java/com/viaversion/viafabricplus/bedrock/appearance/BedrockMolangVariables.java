@@ -23,13 +23,13 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import net.raphimc.viabedrock.api.model.MolangVariables;
-import net.raphimc.viabedrock.api.util.MoLangEngine;
-import net.raphimc.viabedrock.api.util.MoLangSlots;
-import org.redlance.mocha.runtime.value.NumberValue;
-import org.redlance.mocha.runtime.value.MutableObjectBinding;
-import org.redlance.mocha.runtime.value.ObjectProperty;
-import org.redlance.mocha.runtime.value.ObjectValue;
-import org.redlance.mocha.runtime.value.Value;
+import org.cube.converter.molang.MoLangEngine;
+import org.cube.converter.molang.MoLangSlots;
+import org.cube.converter.molang.runtime.value.NumberValue;
+import org.cube.converter.molang.runtime.value.MutableObjectBinding;
+import org.cube.converter.molang.runtime.value.ObjectProperty;
+import org.cube.converter.molang.runtime.value.ObjectValue;
+import org.cube.converter.molang.runtime.value.Value;
 
 import java.util.IdentityHashMap;
 import java.util.Map;

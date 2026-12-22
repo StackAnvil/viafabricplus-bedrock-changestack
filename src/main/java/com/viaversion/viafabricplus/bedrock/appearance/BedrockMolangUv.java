@@ -21,9 +21,9 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
-import org.redlance.mocha.runtime.value.ObjectProperty;
-import org.redlance.mocha.runtime.value.ObjectValue;
-import org.redlance.mocha.runtime.value.Value;
+import org.cube.converter.molang.runtime.value.ObjectProperty;
+import org.cube.converter.molang.runtime.value.ObjectValue;
+import org.cube.converter.molang.runtime.value.Value;
 
 import java.util.Locale;
 import java.util.Map;

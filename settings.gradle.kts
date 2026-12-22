@@ -45,6 +45,7 @@ dependencyResolutionManagement {
         maven("https://jitpack.io") {
             content {
                 includeGroup("com.github.oryxel1.CubeConverter")
+                includeGroup("com.github.AlexProgrammerDE.CubeConverter")
             }
         }
     }
