@@ -21,8 +21,6 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
-import net.pistonmaster.cubeconverter.particle.ParticleDefinition;
-import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.ByteArrayInputStream;
@@ -462,7 +460,7 @@ final class BedrockBuiltinAssets {
             validPath(path);
             if (!path.startsWith("particles/") || !path.endsWith(".json"))
                 throw new IOException("Invalid built-in particle path");
-            return GsonTrees.toMinecraft(ParticleDefinition.read(library.file(path))).getAsJsonObject();
+            return BedrockParticleDefinition.read(library.file(path));
         }
 
         BedrockMarketplaceAssets.Pack piece(final String id) throws IOException {

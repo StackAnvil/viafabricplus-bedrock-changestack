@@ -38,6 +38,16 @@ import java.util.Random;
 
 final class BedrockParticleCurvesTest {
     @Test
+    void rejectsOversizedCurvesBeforeCompilingPackScripts() {
+        final var definition = json("""
+                {"variable.size":{"type":"linear","nodes":[],"input":0}}
+                """);
+        final var nodes = definition.getAsJsonObject("variable.size").getAsJsonArray("nodes");
+        for (int i = 0; i <= 256; i++) nodes.add(i);
+        assertThrows(IOException.class, () -> BedrockParticleCurves.read(definition));
+    }
+
+    @Test
     @EnabledIfEnvironmentVariable(named = "STACKANVIL_PARTICLE_REFERENCE", matches = ".+")
     void matchesCurvesExecutedFromTheTargetClient() throws Exception {
         final var fixture = json(Files.readString(Path.of(System.getenv("STACKANVIL_PARTICLE_REFERENCE"))

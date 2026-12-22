@@ -29,7 +29,22 @@ import net.pistonmaster.cubeconverter.particle.ParticleCurves;
 import java.io.IOException;
 
 record BedrockParticleCurves(ParticleCurves<BedrockMolang> curves) {
+    // Limit untrusted pack work before copying expressions into the shaded JSON tree.
+    private static final int MAX_CURVES = 128;
+    private static final int MAX_NODES = 256;
+
     static BedrockParticleCurves read(final JsonElement value) throws IOException {
+        if (value != null && value.isJsonObject()) {
+            final var curves = value.getAsJsonObject();
+            if (curves.size() > MAX_CURVES) throw new IOException("Too many particle curves");
+            for (final var entry : curves.entrySet()) {
+                if (!entry.getValue().isJsonObject()) throw new IOException("Invalid particle curve");
+                final var nodes = entry.getValue().getAsJsonObject().get("nodes");
+                if (nodes != null && (nodes.isJsonArray() && nodes.getAsJsonArray().size() > MAX_NODES
+                        || nodes.isJsonObject() && nodes.getAsJsonObject().size() > MAX_NODES))
+                    throw new IOException("Too many particle curve nodes");
+            }
+        }
         return new BedrockParticleCurves(ParticleCurves.<BedrockMolang>read(
                 value == null ? null : GsonTrees.toViaVersion(value),
                 (source, fallback) -> {
