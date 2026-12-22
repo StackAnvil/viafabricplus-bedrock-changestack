@@ -30,7 +30,6 @@ import net.pistonmaster.cubeconverter.molang.MoLangMath;
 import net.pistonmaster.cubeconverter.molang.MoLangParser;
 
 import net.raphimc.viabedrock.api.model.MolangVariables;
-import net.pistonmaster.cubeconverter.molang.runtime.MolangInterpreter;
 import net.pistonmaster.cubeconverter.molang.runtime.Scope;
 import net.pistonmaster.cubeconverter.molang.parser.ast.AccessExpression;
 import net.pistonmaster.cubeconverter.molang.parser.ast.ArrayAccessExpression;
@@ -102,7 +101,7 @@ final class BedrockMolang {
     private Set<String> missingQueries = new HashSet<>();
 
     private static Scope standardScope() {
-        final Scope scope = new BedrockMolangScope(MolangInterpreter.standard().scope());
+        final Scope scope = new BedrockMolangScope(Scope.standard());
         scope.set("math", MoLangMath.extend((ObjectValue) scope.get("math")));
         return scope;
     }
