@@ -21,9 +21,12 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.cubeconverter.particle.ParticleDefinition;
+import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import org.junit.jupiter.api.Test;
@@ -39,13 +42,17 @@ import java.nio.file.Path;
 import java.util.Arrays;
 
 final class BedrockParticleDefinitionTest {
+    private static JsonObject read(final byte[] bytes) throws IOException {
+        return GsonTrees.toMinecraft(ParticleDefinition.read(bytes)).getAsJsonObject();
+    }
+
     @Test
     void decodesHashedComponentsAndMolangVariants() throws Exception {
         for (final int patch : new int[] {10, 30}) {
             final byte[] bytes = definition();
             ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).putShort(8, (short) patch);
             final var parsed =
-                    BedrockParticleDefinition.read(bytes).getAsJsonObject("particle_effect");
+                    read(bytes).getAsJsonObject("particle_effect");
             final var emitter =
                     parsed.getAsJsonObject("components")
                             .getAsJsonObject("minecraft:emitter_lifetime_once");
@@ -60,20 +67,20 @@ final class BedrockParticleDefinitionTest {
         final byte[] bytes = definition();
         for (int length = 1; length < bytes.length; length++) {
             final byte[] truncated = Arrays.copyOf(bytes, length);
-            assertThrows(IOException.class, () -> BedrockParticleDefinition.read(truncated));
+            assertThrows(IOException.class, () -> read(truncated));
         }
         final byte[] unknown = bytes.clone();
         ByteBuffer.wrap(unknown).order(ByteOrder.LITTLE_ENDIAN).putInt(bytes.length - 11, 0);
-        assertThrows(IOException.class, () -> BedrockParticleDefinition.read(unknown));
+        assertThrows(IOException.class, () -> read(unknown));
         final byte[] tag = bytes.clone();
         tag[bytes.length - 7] = 2;
-        assertThrows(IOException.class, () -> BedrockParticleDefinition.read(tag));
+        assertThrows(IOException.class, () -> read(tag));
         final byte[] bool = bytes.clone();
         bool[bytes.length - 1] = 2;
-        assertThrows(IOException.class, () -> BedrockParticleDefinition.read(bool));
+        assertThrows(IOException.class, () -> read(bool));
         assertThrows(
                 IOException.class,
-                () -> BedrockParticleDefinition.read(Arrays.copyOf(bytes, bytes.length + 1)));
+                () -> read(Arrays.copyOf(bytes, bytes.length + 1)));
     }
 
     @Test
@@ -81,18 +88,18 @@ final class BedrockParticleDefinitionTest {
         final byte[] bytes = definition();
         final byte[] version = bytes.clone();
         version[6]++;
-        assertThrows(IOException.class, () -> BedrockParticleDefinition.read(version));
+        assertThrows(IOException.class, () -> read(version));
         final byte[] length = bytes.clone();
         Arrays.fill(length, 12, 17, (byte) 0xFF);
-        assertThrows(IOException.class, () -> BedrockParticleDefinition.read(length));
+        assertThrows(IOException.class, () -> read(length));
         final byte[] utf8 = bytes.clone();
         utf8[13] = (byte) 0xFF;
-        assertThrows(IOException.class, () -> BedrockParticleDefinition.read(utf8));
+        assertThrows(IOException.class, () -> read(utf8));
         final byte[] number = bytes.clone();
         ByteBuffer.wrap(number)
                 .order(ByteOrder.LITTLE_ENDIAN)
                 .putFloat(bytes.length - 6, Float.NaN);
-        assertThrows(IOException.class, () -> BedrockParticleDefinition.read(number));
+        assertThrows(IOException.class, () -> read(number));
     }
 
     @Test
@@ -100,7 +107,7 @@ final class BedrockParticleDefinitionTest {
         final byte[] bytes = definition();
         final byte[] count = bytes.clone();
         ByteBuffer.wrap(count).order(ByteOrder.LITTLE_ENDIAN).putInt(bytes.length - 15, -1);
-        assertThrows(IOException.class, () -> BedrockParticleDefinition.read(count));
+        assertThrows(IOException.class, () -> read(count));
         final var duplicate = new ByteArrayOutputStream();
         duplicate.writeBytes(Arrays.copyOf(bytes, bytes.length - 15));
         duplicate.writeBytes(
@@ -110,7 +117,7 @@ final class BedrockParticleDefinitionTest {
         duplicate.write(0);
         duplicate.write(0);
         assertThrows(
-                IOException.class, () -> BedrockParticleDefinition.read(duplicate.toByteArray()));
+                IOException.class, () -> read(duplicate.toByteArray()));
     }
 
     @Test
@@ -147,7 +154,7 @@ final class BedrockParticleDefinitionTest {
                     JsonParser.parseString(
                             Files.readString(
                                     root.resolve("decoded-overlay-particles").resolve(relative))),
-                    BedrockParticleDefinition.read(
+                    read(
                             Files.readAllBytes(
                                     root.resolve("overlay-package-unpacked").resolve(relative))));
         }
@@ -200,7 +207,7 @@ final class BedrockParticleDefinitionTest {
                 ByteBuffer.allocate(13)
                         .order(ByteOrder.LITTLE_ENDIAN)
                         .putInt(1)
-                        .putInt(BedrockParticleDefinition.hash("minecraft:emitter_lifetime_once"))
+                        .putInt(0xE403E0BA)
                         .put((byte) 1)
                         .putFloat(1.25F)
                         .array());

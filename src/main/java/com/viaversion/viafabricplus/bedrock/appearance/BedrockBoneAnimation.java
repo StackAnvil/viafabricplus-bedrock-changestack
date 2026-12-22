@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.cubeconverter.animation.BonePose;
+import net.pistonmaster.cubeconverter.animation.ClipClock;
 import com.google.gson.JsonPrimitive;
 import net.pistonmaster.cubeconverter.animation.AnimationClip;
 import net.pistonmaster.cubeconverter.animation.AnimationTiming;
@@ -31,6 +33,7 @@ import com.google.gson.JsonObject;
 
 import java.io.IOException;
 import org.joml.Vector3f;
+import org.joml.Vector3fc;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -161,12 +164,9 @@ public final class BedrockBoneAnimation {
                             pose.getOrDefault(name, new Transform(ZERO, ZERO, ONE, false));
                     final Transform base =
                             this.overridePose ? new Transform(ZERO, ZERO, ONE, false) : previous;
-                    pose.put(
-                            name,
-                            new Transform(
-                                    base.position.add(transform.position.multiply(weight)),
-                                    base.rotation.add(transform.rotation.multiply(weight)),
-                                    base.scale.multiply(transform.scale.blend(ONE, weight)), base.entityRelativeRotation || transform.entityRelativeRotation));
+                    pose.put(name, Transform.from(base.pose().compose(
+                            transform.position.joml(), transform.rotation.joml(), transform.scale.joml(),
+                            transform.entityRelativeRotation, weight)));
                 });
     }
 
@@ -182,19 +182,7 @@ public final class BedrockBoneAnimation {
             final Transform base = pose.getOrDefault(name, identity),
                     old = before.getOrDefault(name, identity),
                     next = after.getOrDefault(name, identity);
-            pose.put(
-                    name,
-                    new Transform(
-                            base.position.add(old.position.interpolate(next.position, fraction)),
-                            base.rotation.add(
-                                    new Vector(
-                                            angle(old.rotation.x, next.rotation.x, fraction),
-                                            angle(old.rotation.y, next.rotation.y, fraction),
-                                            angle(old.rotation.z, next.rotation.z, fraction))),
-                            base.scale.multiply(old.scale.interpolate(next.scale, fraction)),
-                            base.entityRelativeRotation
-                                    || old.entityRelativeRotation
-                                    || next.entityRelativeRotation));
+            pose.put(name, Transform.from(base.pose().blend(old.pose(), next.pose(), ZERO.joml(), fraction)));
         }
     }
 
@@ -207,26 +195,15 @@ public final class BedrockBoneAnimation {
         pose.replaceAll((name, next) -> {
             final Transform before = previous.getOrDefault(name, identity);
             if (before == next) return next;
-            return new Transform(
-                    before.position.interpolate(next.position, weight),
-                    before.rotation.interpolate(next.rotation, weight),
-                    before.scale.interpolate(next.scale, weight), next.entityRelativeRotation);
+            return Transform.from(next.pose().weight(before.pose(), weight));
         });
-    }
-
-    private static float angle(final float before, final float after, final float fraction) {
-        final float shifted = after - before + 180;
-        final float remainder = shifted % 360;
-        return before + ((remainder < 0 ? remainder + 360 : remainder) - 180) * fraction;
     }
 
     public final class Playback {
         private final BedrockMolang molang;
         private float previousElapsed = Float.NaN;
-        private float clock;
-        private float previousEventTime = -1;
-        private float delay = Float.NaN;
-        private boolean completed;
+        private final ClipClock playback = new ClipClock(length, holdLastFrame
+                ? AnimationTiming.Loop.HOLD : loop ? AnimationTiming.Loop.REPEAT : AnimationTiming.Loop.ONCE);
         private Map<String, Transform> pose = Map.of();
 
         private Playback(final BedrockMolang molang) {
@@ -238,12 +215,12 @@ public final class BedrockBoneAnimation {
 
         /** Whether this playback has reached its end at least once, including a loop. */
         public boolean completed() {
-            return this.completed;
+            return this.playback.completed();
         }
 
         /** A stopped track contributes no pose; held tracks retain their final frame. */
         public boolean stopped() {
-            return !loop && !holdLastFrame && this.clock > length;
+            return this.playback.stopped();
         }
 
         public Map<String, Transform> sample(final float elapsed, final Map<String, ?> queries) {
@@ -286,43 +263,22 @@ public final class BedrockBoneAnimation {
             final float time = Math.max(0, elapsed);
             if (time < this.previousElapsed) {
                 this.previousElapsed = Float.NaN;
-                this.clock = 0;
-                this.previousEventTime = -1;
-                this.delay = Float.NaN;
-                this.completed = false;
+                this.playback.reset();
             }
             if (time == this.previousElapsed) return this.pose;
-            float delta = Float.isNaN(this.previousElapsed) ? time : time - this.previousElapsed;
+            final float delta = Float.isNaN(this.previousElapsed) ? time : time - this.previousElapsed;
             this.previousElapsed = time;
             this.pose = Map.of();
-            this.molang.queries(queries, this.clock, time, delta);
+            this.molang.queries(queries, this.playback.time(), time, delta);
             final float weight = Math.clamp(this.molang.evaluate(blendWeight, 1), 0, 1);
             if (weight < Math.ulp(1F)) return this.pose;
-            if (Float.isNaN(this.delay))
-                this.delay = Math.max(0, this.molang.evaluate(startDelay, 0));
-            if (this.delay > 0) {
-                this.delay -= delta;
-                // The target player retains the full delta when delay reaches exactly zero.
-                if (this.delay < 0) delta = -this.delay;
-            }
-            if (this.delay > 0) return this.pose;
-            this.molang.queries(queries, this.clock, time, delta);
-            this.clock = this.molang.evaluate(timeUpdate, this.clock + delta);
-            if (this.clock >= length) {
-                this.completed = true;
-                this.delay = 0;
-            }
-            if (holdLastFrame) this.clock = Math.min(this.clock, length);
-            else if (loop && this.completed) {
-                // The native completion flag persists, so this runs on every later active update.
-                this.delay = Math.max(0, this.molang.evaluate(loopDelay, 0));
-                if (this.clock > length) {
-                    this.previousEventTime = -1;
-                    this.clock %= length;
-                }
-            }
-            if (this.stopped()) return this.pose;
-            this.molang.queries(queries, this.clock, time, delta);
+            final var events = this.playback.tick(delta, () -> this.molang.evaluate(startDelay, 0),
+                    (previous, activeDelta) -> {
+                        this.molang.queries(queries, previous, time, activeDelta);
+                        return this.molang.evaluate(timeUpdate, previous + activeDelta);
+                    }, () -> this.molang.evaluate(loopDelay, 0));
+            if (events == null) return this.pose;
+            this.molang.queries(queries, this.playback.time(), time, events.delta());
             final Map<String, Transform> result = new LinkedHashMap<>();
             bones.forEach(
                     (name, bone) -> {
@@ -335,13 +291,13 @@ public final class BedrockBoneAnimation {
                                 name,
                                 new Transform(
                                         bone.position()
-                                                .sample(this.clock, this.molang, current.position())
+                                                .sample(this.playback.time(), this.molang, current.position())
                                                 .blend(ZERO, weight),
                                         bone.rotation()
-                                                .sample(this.clock, this.molang, current.rotation())
+                                                .sample(this.playback.time(), this.molang, current.rotation())
                                                 .blend(ZERO, weight),
                                         bone.scale()
-                                                .sample(this.clock, this.molang, current.scale())
+                                                .sample(this.playback.time(), this.molang, current.scale())
                                                 .blend(ONE, weight),
                                         bone.entityRelativeRotation));
                     });
@@ -349,34 +305,38 @@ public final class BedrockBoneAnimation {
             if (eventsEnabled) {
                 if (particleOutput != null)
                     for (final BedrockAnimationParticle particle : particles)
-                        if (this.previousEventTime < particle.time() && particle.time() <= this.clock)
+                        if (events.contains(particle.time()))
                             particleOutput.accept(new BedrockAnimationParticle.Cue(particle, this.molang.copy()));
                 if (soundOutput != null)
                     for (final BedrockAnimationSound sound : sounds)
-                        if (this.previousEventTime < sound.time() && sound.time() <= this.clock)
+                        if (events.contains(sound.time()))
                             soundOutput.accept(sound);
                 for (final TimelineEntry entry : timeline)
-                    if (this.previousEventTime < entry.time && entry.time <= this.clock)
+                    if (events.contains(entry.time))
                         this.molang.evaluate(entry.script, 0);
             }
-            this.previousEventTime = this.clock;
             return this.pose;
         }
     }
 
-    public record Transform(Vector position, Vector rotation, Vector scale, boolean entityRelativeRotation) {}
+    public record Transform(Vector position, Vector rotation, Vector scale, boolean entityRelativeRotation) {
+        private BonePose pose() {
+            return new BonePose().set(position.joml(), rotation.joml(), scale.joml(), entityRelativeRotation);
+        }
+
+        private static Transform from(final BonePose pose) {
+            return new Transform(Vector.from(pose.position()), Vector.from(pose.rotation()),
+                    Vector.from(pose.scale()), pose.entityRelative());
+        }
+    }
 
     public record Vector(float x, float y, float z) {
-        private Vector add(final Vector value) {
-            return new Vector(this.x + value.x, this.y + value.y, this.z + value.z);
+        private Vector3f joml() {
+            return new Vector3f(x, y, z);
         }
 
-        private Vector multiply(final float value) {
-            return new Vector(this.x * value, this.y * value, this.z * value);
-        }
-
-        private Vector multiply(final Vector value) {
-            return new Vector(this.x * value.x, this.y * value.y, this.z * value.z);
+        private static Vector from(final Vector3fc value) {
+            return new Vector(value.x(), value.y(), value.z());
         }
 
         private Vector blend(final Vector base, final float weight) {
@@ -384,10 +344,6 @@ public final class BedrockBoneAnimation {
                     base.x + (this.x - base.x) * weight,
                     base.y + (this.y - base.y) * weight,
                     base.z + (this.z - base.z) * weight);
-        }
-
-        private Vector interpolate(final Vector next, final float fraction) {
-            return next.blend(this, fraction);
         }
 
     }

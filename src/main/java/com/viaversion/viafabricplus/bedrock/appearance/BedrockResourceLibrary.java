@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.cubeconverter.particle.ParticleDefinition;
 import net.pistonmaster.cubeconverter.resource.EntityLayers;
 import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 
@@ -397,7 +398,7 @@ final class BedrockResourceLibrary {
             for (final var entry : pack.files.entrySet()) {
                 if (!entry.getKey().startsWith("particles/") || !entry.getKey().endsWith(".json")) continue;
                 if (++count > 4096) throw new IOException("Too many particle definitions");
-                final JsonObject document = BedrockParticleDefinition.read(entry.getValue());
+                final JsonObject document = GsonTrees.toMinecraft(ParticleDefinition.read(entry.getValue())).getAsJsonObject();
                 final String name = document.getAsJsonObject("particle_effect").getAsJsonObject("description").get("identifier").getAsString();
                 final JsonObject previous = local.putIfAbsent(name, document);
                 if (previous != null && !previous.equals(document)) throw new IOException("Conflicting particle identifiers");
