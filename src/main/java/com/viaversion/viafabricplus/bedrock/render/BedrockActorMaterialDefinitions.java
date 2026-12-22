@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.render;
 
+import org.cube.converter.resource.ActorMaterials;
+
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
@@ -37,12 +39,12 @@ import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
 /** Resolves pack material inheritance before selecting the verified native actor shader family. */
 public final class BedrockActorMaterialDefinitions {
-    private final Map<String, Definition> definitions = new HashMap<>();
+    private final ActorMaterials definitions = new ActorMaterials();
     private final Map<String, Optional<Material>> resolved = new HashMap<>();
 
     private BedrockActorMaterialDefinitions(final List<JsonObject> documents) {
         // Authored metadata for the target's verified ENTITY material families.
-        this.add(JsonParser.parseString("""
+        this.definitions.add(JsonParser.parseString("""
             {"materials":{
                 "pattern":{"vertexShader":"shaders/pattern.vertex","fragmentShader":"shaders/pattern.fragment",
                     "defines":["ENABLE_FOG","ENABLE_LIGHT"]},
@@ -61,7 +63,7 @@ public final class BedrockActorMaterialDefinitions {
                 "entity_emissive_alpha_one_sided:entity":{"+defines":["ALPHA_TEST","USE_EMISSIVE"]}
             }}
             """).getAsJsonObject());
-        documents.forEach(this::add);
+        documents.forEach(this.definitions::add);
     }
 
     public static BedrockActorMaterialDefinitions load(final ResourcePackStorage packs) {
@@ -155,128 +157,69 @@ public final class BedrockActorMaterialDefinitions {
     }
 
     private Optional<Material> classify(final String name) {
-        if (!this.definitions.containsKey(name)) return Optional.empty();
+        if (!this.definitions.contains(name)) return Optional.empty();
         return this.resolved.computeIfAbsent(name, identifier -> {
-            final Effective effective = this.resolve(identifier, new HashSet<>());
-            final Set<String> shaderDefines = new HashSet<>(effective == null ? Set.of() : effective.defines);
+            final var effective = this.definitions.resolve(identifier);
+            final Set<String> shaderDefines = new HashSet<>(effective == null ? Set.of() : effective.defines());
             shaderDefines.remove("USE_UV_ANIM");
             // The target native legacy define map does not assign either name a shader flag.
             shaderDefines.removeAll(Set.of("USE_MASK", "Blending"));
-            if (effective != null && effective.verifiedFields
-                && "shaders/pattern.vertex".equals(effective.vertexShader)
-                && "shaders/pattern.fragment".equals(effective.fragmentShader)
+            if (effective != null && effective.verifiedFields()
+                && "shaders/pattern.vertex".equals(effective.vertexShader())
+                && "shaders/pattern.fragment".equals(effective.fragmentShader())
                 && shaderDefines.containsAll(Set.of("ENABLE_FOG", "ENABLE_LIGHT"))
                 && Set.of("ENABLE_FOG", "ENABLE_LIGHT", "GLINT").containsAll(shaderDefines)
-                && Set.of("DisableCulling", "DisableDepthTest", "DisableDepthWrite", "DisableAlphaWrite").containsAll(effective.states)) {
-                return BedrockActorDepth.read(effective.depthFunction, effective.states).map(depth ->
-                    new Material(false, !effective.states.contains("DisableCulling"), false, false, false,
-                        effective.defines.contains("GLINT"), depth, false,
-                        !effective.states.contains("DisableAlphaWrite"), true));
+                && Set.of("DisableCulling", "DisableDepthTest", "DisableDepthWrite", "DisableAlphaWrite").containsAll(effective.states())) {
+                return BedrockActorDepth.read(effective.depthFunction(), effective.states()).map(depth ->
+                    new Material(false, !effective.states().contains("DisableCulling"), false, false, false,
+                        effective.defines().contains("GLINT"), depth, false,
+                        !effective.states().contains("DisableAlphaWrite"), true));
             }
             // Native Blending with One/One adds the fragment to the target. Plain source alpha blends it over.
-            final boolean additive = effective != null && effective.states.contains("Blending")
-                && "One".equals(effective.blendSource) && "One".equals(effective.blendDestination);
-            final boolean blend = effective != null && effective.states.contains("Blending")
-                && (effective.blendSource == null || "SourceAlpha".equals(effective.blendSource))
-                && (effective.blendDestination == null || "OneMinusSrcAlpha".equals(effective.blendDestination));
-            final Set<String> states = new HashSet<>(effective == null ? Set.of() : effective.states);
+            final boolean additive = effective != null && effective.states().contains("Blending")
+                && "One".equals(effective.blendSource()) && "One".equals(effective.blendDestination());
+            final boolean blend = effective != null && effective.states().contains("Blending")
+                && (effective.blendSource() == null || "SourceAlpha".equals(effective.blendSource()))
+                && (effective.blendDestination() == null || "OneMinusSrcAlpha".equals(effective.blendDestination()));
+            final Set<String> states = new HashSet<>(effective == null ? Set.of() : effective.states());
             if (additive || blend) states.remove("Blending");
             // entity_static has no overlay define, so only a blended family may omit it.
-            final boolean overlay = effective != null && effective.defines.contains("USE_OVERLAY");
-            final boolean multitexture = effective != null && effective.defines.contains("USE_MULTITEXTURE");
-            final boolean secondTexture = effective != null && effective.defines.contains("COLOR_SECOND_TEXTURE");
-            final boolean multiplicativeTint = effective != null && effective.defines.contains("MULTIPLICATIVE_TINT");
-            if (effective == null || !effective.verifiedFields
-                || !"shaders/entity.vertex".equals(effective.vertexShader)
-                || !"shaders/entity.fragment".equals(effective.fragmentShader)
+            final boolean overlay = effective != null && effective.defines().contains("USE_OVERLAY");
+            final boolean multitexture = effective != null && effective.defines().contains("USE_MULTITEXTURE");
+            final boolean secondTexture = effective != null && effective.defines().contains("COLOR_SECOND_TEXTURE");
+            final boolean multiplicativeTint = effective != null && effective.defines().contains("MULTIPLICATIVE_TINT");
+            if (effective == null || !effective.verifiedFields()
+                || !"shaders/entity.vertex".equals(effective.vertexShader())
+                || !"shaders/entity.fragment".equals(effective.fragmentShader())
                 || (!overlay && !blend)
                 || !Set.of("USE_OVERLAY", "ALPHA_TEST", "USE_EMISSIVE", "MASKED_MULTITEXTURE", "GLINT", "USE_COLOR_MASK",
                     "USE_MULTITEXTURE", "COLOR_SECOND_TEXTURE", "MULTIPLICATIVE_TINT", "MULTIPLICATIVE_TINT_COLOR").containsAll(shaderDefines)
                 || !Set.of("DisableCulling", "DisableDepthTest", "DisableDepthWrite", "DisableAlphaWrite").containsAll(states)) {
                 return Optional.empty();
             }
-            final var depth = BedrockActorDepth.read(effective.depthFunction, effective.states);
-            if (depth.isEmpty() || effective.defines.contains("USE_EMISSIVE") && !depth.get().repeatable()) return Optional.empty();
-            final boolean masked = effective.defines.contains("MASKED_MULTITEXTURE");
-            final boolean glint = effective.defines.contains("GLINT");
-            final boolean colorMask = effective.defines.contains("USE_COLOR_MASK");
-            if (effective.defines.contains("MULTIPLICATIVE_TINT_COLOR") != multiplicativeTint) return Optional.empty();
+            final var depth = BedrockActorDepth.read(effective.depthFunction(), effective.states());
+            if (depth.isEmpty() || effective.defines().contains("USE_EMISSIVE") && !depth.get().repeatable()) return Optional.empty();
+            final boolean masked = effective.defines().contains("MASKED_MULTITEXTURE");
+            final boolean glint = effective.defines().contains("GLINT");
+            final boolean colorMask = effective.defines().contains("USE_COLOR_MASK");
+            if (effective.defines().contains("MULTIPLICATIVE_TINT_COLOR") != multiplicativeTint) return Optional.empty();
             if (secondTexture && !multitexture) return Optional.empty();
-            if (multitexture && (masked || glint || effective.defines.contains("USE_EMISSIVE") || additive || blend)) {
+            if (multitexture && (masked || glint || effective.defines().contains("USE_EMISSIVE") || additive || blend)) {
                 return Optional.empty();
             }
             if (multiplicativeTint && (multitexture || secondTexture || !colorMask || masked || glint
-                    || effective.defines.contains("USE_EMISSIVE") || additive)) {
+                    || effective.defines().contains("USE_EMISSIVE") || additive)) {
                 return Optional.empty();
             }
-            if (colorMask && (masked || glint || effective.defines.contains("USE_EMISSIVE"))) return Optional.empty();
-            if (glint && (masked || effective.defines.contains("USE_EMISSIVE"))) return Optional.empty();
-            if (masked && (!effective.defines.contains("ALPHA_TEST") || effective.defines.contains("USE_EMISSIVE"))) {
+            if (colorMask && (masked || glint || effective.defines().contains("USE_EMISSIVE"))) return Optional.empty();
+            if (glint && (masked || effective.defines().contains("USE_EMISSIVE"))) return Optional.empty();
+            if (masked && (!effective.defines().contains("ALPHA_TEST") || effective.defines().contains("USE_EMISSIVE"))) {
                 return Optional.empty();
             }
             if (additive && (masked || glint || colorMask || multitexture)) return Optional.empty();
-            if (blend && (masked || glint || effective.defines.contains("USE_EMISSIVE") || multitexture)) return Optional.empty();
-            return Optional.of(new Material(effective.defines.contains("ALPHA_TEST"), !effective.states.contains("DisableCulling"), effective.defines.contains("USE_EMISSIVE"), effective.defines.contains("USE_UV_ANIM"), masked, glint, depth.get(), colorMask, !effective.states.contains("DisableAlphaWrite"), false, additive, blend, overlay, multitexture, secondTexture, multiplicativeTint));
+            if (blend && (masked || glint || effective.defines().contains("USE_EMISSIVE") || multitexture)) return Optional.empty();
+            return Optional.of(new Material(effective.defines().contains("ALPHA_TEST"), !effective.states().contains("DisableCulling"), effective.defines().contains("USE_EMISSIVE"), effective.defines().contains("USE_UV_ANIM"), masked, glint, depth.get(), colorMask, !effective.states().contains("DisableAlphaWrite"), false, additive, blend, overlay, multitexture, secondTexture, multiplicativeTint));
         });
-    }
-
-    private void add(final JsonObject document) {
-        final JsonElement materialElement = document.get("materials");
-        if (materialElement == null || !materialElement.isJsonObject()) return;
-        final JsonObject materials = materialElement.getAsJsonObject();
-        for (var entry : materials.entrySet()) {
-            if (!entry.getValue().isJsonObject()) continue;
-            final int separator = entry.getKey().indexOf(':');
-            final String name = separator < 0 ? entry.getKey() : entry.getKey().substring(0, separator);
-            final String parent = separator < 0 ? null : entry.getKey().substring(separator + 1);
-            this.definitions.put(name, new Definition(parent, entry.getValue().getAsJsonObject().deepCopy()));
-        }
-    }
-
-    private Effective resolve(final String name, final Set<String> ancestors) {
-        final Definition definition = this.definitions.get(name);
-        if (definition == null || ancestors.size() >= 128 || !ancestors.add(name)) return null;
-        final Effective parent = definition.parent == null ? new Effective(null, null, "Less", Set.of(), Set.of(), null, null, true)
-            : this.resolve(definition.parent, ancestors);
-        ancestors.remove(name);
-        if (parent == null) return null;
-        final JsonObject fields = definition.fields;
-        try {
-            boolean verified = parent.verifiedFields;
-            for (String key : fields.keySet()) {
-                if (!Set.of("vertexShader", "fragmentShader", "defines", "+defines", "-defines",
-                    "states", "+states", "-states", "msaaSupport", "depthFunc", "blendSrc", "blendDst").contains(key)) verified = false;
-            }
-            return new Effective(string(fields, "vertexShader", parent.vertexShader),
-                string(fields, "fragmentShader", parent.fragmentShader),
-                string(fields, "depthFunc", parent.depthFunction),
-                flags(fields, "defines", parent.defines), flags(fields, "states", parent.states),
-                string(fields, "blendSrc", parent.blendSource), string(fields, "blendDst", parent.blendDestination), verified);
-        } catch (RuntimeException invalid) {
-            return null;
-        }
-    }
-
-    private static String string(final JsonObject fields, final String key, final String inherited) {
-        if (!fields.has(key)) return inherited;
-        final JsonElement value = fields.get(key);
-        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
-            throw new IllegalArgumentException("Invalid actor material string field");
-        }
-        return value.getAsString();
-    }
-
-    private static Set<String> flags(final JsonObject fields, final String key, final Set<String> inherited) {
-        final Set<String> result = new HashSet<>(fields.has(key) ? strings(fields.get(key)) : inherited);
-        if (fields.has("-" + key)) result.removeAll(strings(fields.get("-" + key)));
-        if (fields.has("+" + key)) result.addAll(strings(fields.get("+" + key)));
-        return Set.copyOf(result);
-    }
-
-    private static Set<String> strings(final JsonElement array) {
-        final Set<String> result = new HashSet<>();
-        for (JsonElement value : array.getAsJsonArray()) result.add(value.getAsString());
-        return result;
     }
 
     public record Material(boolean alphaTest, boolean cull, boolean emissive, boolean uvAnimation, boolean masked, boolean glint, BedrockActorDepth depth, boolean colorMask, boolean alphaWrite, boolean pattern, boolean additive, boolean blend, boolean overlay, boolean multitexture, boolean secondTexture, boolean multiplicativeTint) {
@@ -344,7 +287,4 @@ public final class BedrockActorMaterialDefinitions {
         }
         public Material withoutEmission() { return new Material(this.alphaTest, this.cull, false, this.uvAnimation, this.masked, this.glint, this.depth, this.colorMask, this.alphaWrite, this.pattern, this.additive, this.blend, this.overlay, this.multitexture, this.secondTexture, this.multiplicativeTint); }
     }
-    private record Definition(String parent, JsonObject fields) {}
-    private record Effective(String vertexShader, String fragmentShader, String depthFunction, Set<String> defines,
-                             Set<String> states, String blendSource, String blendDestination, boolean verifiedFields) {}
 }

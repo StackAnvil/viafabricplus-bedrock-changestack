@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.render;
 
+import org.cube.converter.resource.BoneMaterials;
+
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockQueryLayer;
@@ -279,7 +281,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
                 ViaFabricPlusBedrock.impl().logger().warn("Unresolved native entity texture {} for {}", evaluated.textureValues().getFirst(), renderData.identifier());
                 continue;
             }
-            final var materials = BedrockActorMaterials.partition(geometry.getParents().stream().map(parent -> parent.getName()).toList(), evaluated.materials());
+            final var materials = BoneMaterials.partition(geometry.getParents().stream().map(parent -> parent.getName()).toList(), evaluated.materials());
             for (var material : materials.entrySet()) {
                 final ModelKey modelKey = new ModelKey(evaluated.geometryValue(), material.getValue());
                 final Model<EntityRenderState> model = this.models.computeIfAbsent(modelKey, _ -> BedrockGeometry.entityModel(geometry, material.getValue()));

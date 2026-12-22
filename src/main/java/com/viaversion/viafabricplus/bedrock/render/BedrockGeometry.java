@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.render;
 
+import org.cube.converter.resource.BoneMaterials;
+
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import java.util.ArrayList;
@@ -148,7 +150,7 @@ public final class BedrockGeometry {
     /** Only surfaces need materials; empty ancestors remain in every model for transforms and bindings. */
     public static Map<String, Set<String>> partitionMaterials(final BedrockGeometryModel geometry,
             final Map<String, JsonObject> meshes, final Map<String, String> materials) {
-        return BedrockActorMaterials.partition(geometry.getParents().stream()
+        return BoneMaterials.partition(geometry.getParents().stream()
                 .filter(parent -> !parent.getGeometry().neverRender())
                 .filter(parent -> !parent.getCubes().isEmpty() || meshes.containsKey(parent.getName()))
                 .map(parent -> parent.getName()).toList(), materials);

@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.render;
 
+import org.cube.converter.resource.BoneMaterials;
+
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
@@ -36,12 +38,12 @@ final class BedrockActorMaterialsTest {
         selections.put("*", "entity_alphatest");
         selections.put("Light*", "entity_emissive_alpha");
         selections.put("LightFrame", "entity_alphatest_one_sided");
-        final var partition = BedrockActorMaterials.partition(List.of("Body", "Light", "LightBulb", "LightFrame"), selections);
+        final var partition = BoneMaterials.partition(List.of("Body", "Light", "LightBulb", "LightFrame"), selections);
         assertEquals(Set.of("Body"), partition.get("entity_alphatest"));
         assertEquals(Set.of("Light", "LightBulb"), partition.get("entity_emissive_alpha"));
         assertEquals(Set.of("LightFrame"), partition.get("entity_alphatest_one_sided"));
-        assertTrue(BedrockActorMaterials.matches("*Light*Frame*", "RedLightGlassFrameTop"));
-        assertFalse(BedrockActorMaterials.matches("Light*Frame", "LightFrameTop"));
+        assertTrue(BoneMaterials.matches("*Light*Frame*", "RedLightGlassFrameTop"));
+        assertFalse(BoneMaterials.matches("Light*Frame", "LightFrameTop"));
     }
 
     @Test

@@ -142,27 +142,27 @@ public final class BedrockPlayerControllers {
             final BedrockRenderController controller = this.controllers.get(reference.identifier());
             if (controller == null) continue;
             final RenderEvaluation.Names<IOException> names = expression -> this.value(molang, expression).getAsString();
-            final RenderEvaluation.Selection selection;
+            final UvAnimation animation = this.uvAnimations.get(reference.identifier());
+            final RenderEvaluation.Surface evaluated;
             try {
-                selection = RenderEvaluation.select(controller, names, arrays -> molang.binding("array", arrays));
+                evaluated = RenderEvaluation.evaluate(controller, names, arrays -> molang.binding("array", arrays),
+                        expression -> (float) this.value(molang, expression).getAsNumber(),
+                        new BedrockRenderController.UvAnimation(animation.offsetX(), animation.offsetY(), animation.scaleX(), animation.scaleY()),
+                        expression -> this.value(molang, expression).getAsBoolean());
             } catch (final IllegalArgumentException invalid) {
                 throw new IOException("Invalid render controller " + reference.identifier(), invalid);
             }
+            final var selection = evaluated.selection();
             final String geometry = selection.geometry();
             final Map<String, String> materials = selection.materials().isEmpty()
                     ? Map.of("*", "entity_alphatest") : selection.materials();
-            final UvAnimation animation = this.uvAnimations.get(reference.identifier());
-            final Uv uv = new Uv(
-                    (float) this.value(molang, animation.offsetX()).getAsNumber(), (float) this.value(molang, animation.offsetY()).getAsNumber(),
-                    (float) this.value(molang, animation.scaleX()).getAsNumber(), (float) this.value(molang, animation.scaleY()).getAsNumber());
+            final Uv uv = new Uv(evaluated.offsetU(), evaluated.offsetV(), evaluated.scaleU(), evaluated.scaleV());
             final List<Visibility> visibility = new ArrayList<>();
-            for (final var rule : controller.partVisibility()) {
-                visibility.add(new Visibility(rule.pattern(), this.value(molang, rule.expression()).getAsBoolean(),
-                        this.visibilityPatterns.get(rule.pattern())));
+            for (final var rule : evaluated.visibility()) {
+                visibility.add(new Visibility(rule.pattern(), rule.visible(), this.visibilityPatterns.get(rule.pattern())));
             }
-            final float lightMultiplier = (float) this.value(molang, controller.lightColorMultiplierExpression()).getAsNumber();
-            // Texture entries bind ordered sampler slots in one draw.
-            final List<String> textures = RenderEvaluation.textures(controller, names);
+            final float lightMultiplier = evaluated.light();
+            final List<String> textures = evaluated.textures();
             if (textures.isEmpty()) continue;
             final String texture = textures.getFirst();
             if ((geometry.equals("geometry.humanoid.custom") || geometry.equals("geometry.humanoid.customSlim"))

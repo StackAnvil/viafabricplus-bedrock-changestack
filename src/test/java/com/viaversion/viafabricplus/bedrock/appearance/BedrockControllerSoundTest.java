@@ -38,6 +38,20 @@ import java.util.Map;
 
 final class BedrockControllerSoundTest {
     @Test
+    void retriesTheSameFrameWithFreshControllerAndScriptStateAfterSoundFailure() throws Exception {
+        final var playback = graph(new JsonObject(), false).playback();
+        final var failure = new IllegalStateException("sound sink unavailable");
+        assertSame(failure, assertThrows(IllegalStateException.class,
+                () -> playback.sample(0, frame(false, 1), true, cue -> { throw failure; })));
+
+        final List<BedrockActorAnimation.SoundCue> sounds = new ArrayList<>();
+        final var pose = playback.sample(0, frame(false, 1), true, sounds::add);
+        assertEquals(new BedrockBoneAnimation.Vector(1, 0, 0), pose.get("head").position());
+        playback.sample(.25F, frame(true, 1), true, sounds::add);
+        assertEquals(List.of("hand0", "hand1"), sounds.stream().map(BedrockActorAnimation.SoundCue::locator).toList());
+    }
+
+    @Test
     void queuesControllerEntriesAfterTheirChildTimelines() throws Exception {
         final var playback = graph(new JsonObject(), true).playback();
         final List<BedrockActorAnimation.SoundCue> sounds = new ArrayList<>();

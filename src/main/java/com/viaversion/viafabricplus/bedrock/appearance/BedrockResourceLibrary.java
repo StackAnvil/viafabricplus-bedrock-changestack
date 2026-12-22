@@ -21,7 +21,9 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import org.cube.converter.resource.EntityLayers;
 import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
+
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorMaterialDefinitions;
 import com.google.common.base.Ascii;
 import com.google.gson.JsonArray;
@@ -34,7 +36,6 @@ import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.SoundTranslations;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
-import net.raphimc.viabedrock.api.resourcepack.definition.EntityDefinitions;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import java.awt.image.BufferedImage;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -591,17 +592,11 @@ final class BedrockResourceLibrary {
     }
 
     private static int[] engineVersion(final JsonElement element) throws IOException {
-        if (element == null) return new int[3];
-        final String[] parts = element.isJsonArray()
-                ? element.getAsJsonArray().asList().stream().map(JsonElement::getAsString).toArray(String[]::new)
-                : element.getAsString().split("\\.", -1);
-        if (parts.length < 1 || parts.length > 3) throw new IOException("Invalid entity engine version");
-        final int[] version = new int[3];
-        for (int index = 0; index < parts.length; index++) {
-            if (!parts[index].matches("[0-9]{1,9}")) throw new IOException("Invalid entity engine version");
-            version[index] = Integer.parseInt(parts[index]);
+        try {
+            return EntityLayers.engineVersion(GsonTrees.toViaVersion(element));
+        } catch (IllegalArgumentException invalid) {
+            throw new IOException("Invalid entity engine version", invalid);
         }
-        return version;
     }
 
     // Keep the original bytes, not a second parsed copy of every entity in the pack stack.
@@ -638,37 +633,16 @@ final class BedrockResourceLibrary {
 
     private JsonObject resolveEntity(final String identifier) throws IOException {
         try {
-            JsonObject resolved = null;
-            final int[] engineVersion = this.entityEngineVersion();
+            final var layers = new EntityLayers(this.entityEngineVersion());
             for (final EntityLayer pack : this.entitySources(identifier)) {
-                JsonObject local = null;
-                int[] localVersion = null;
-                boolean conflictingVersion = false;
+                final var candidates = new JsonArray();
                 for (final byte[] file : pack.files) {
-                    final JsonObject entity = json(file).getAsJsonObject("minecraft:client_entity");
-                    final int[] version = engineVersion(entity.getAsJsonObject("description").get("min_engine_version"));
-                    if (Arrays.compare(version, engineVersion) > 0) continue;
-                    final int comparison = localVersion == null ? 1 : Arrays.compare(version, localVersion);
-                    if (comparison < 0) continue;
-                    if (comparison == 0) {
-                        conflictingVersion |= !local.equals(entity);
-                        continue;
-                    }
-                    local = entity;
-                    localVersion = version;
-                    conflictingVersion = false;
+                    candidates.add(json(file).getAsJsonObject("minecraft:client_entity"));
                 }
-                if (conflictingVersion) throw new IOException("Ambiguous client entity version in " + pack.name);
-                if (local != null) {
-                    // Cross the Gson boundary once per layer and share core's description inheritance.
-                    final var lower = resolved == null ? null
-                            : GsonTrees.toViaVersion(resolved.getAsJsonObject("description")).getAsJsonObject();
-                    final var higher = GsonTrees.toViaVersion(local.getAsJsonObject("description")).getAsJsonObject();
-                    final var description = EntityDefinitions.mergeDescriptions(lower, higher);
-                    resolved = local.deepCopy();
-                    resolved.add("description", GsonTrees.toMinecraft(description));
-                }
+                layers.add(GsonTrees.toViaVersion(candidates).getAsJsonArray().asList().stream().map(value -> value.getAsJsonObject()).toList());
             }
+            final var result = layers.result();
+            final JsonObject resolved = result == null ? null : GsonTrees.toMinecraft(result).getAsJsonObject();
             if (resolved == null)
                 throw new IOException("The client entity resource is missing: " + identifier);
             return resolved;
