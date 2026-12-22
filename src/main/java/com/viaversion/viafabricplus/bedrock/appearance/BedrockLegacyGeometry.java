@@ -23,11 +23,9 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 
 import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
-import com.google.common.base.Ascii;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonPrimitive;
 
 import net.pistonmaster.cubeconverter.parser.bedrock.geometry.LegacyGeometry;
 
@@ -51,7 +49,7 @@ final class BedrockLegacyGeometry {
         final JsonObject selected;
         try {
             // Resource packs use Minecraft Gson, while CubeConverter uses ViaVersion Gson.
-            final var resolved = LegacyGeometry.resolve(GsonTrees.toViaVersion(document).getAsJsonObject(),
+            final var resolved = LegacyGeometry.resolveSkin(GsonTrees.toViaVersion(document).getAsJsonObject(),
                     identifier, name -> {
                         try {
                             final var library = identifier.equals(name) ? external : source.find(name);
@@ -61,28 +59,13 @@ final class BedrockLegacyGeometry {
                         } catch (IOException failure) {
                             throw new UncheckedIOException(failure);
                         }
-                    }, new LegacyGeometry.Limits(32, 256, 2048, 65536, 65536));
+                    });
             selected = GsonTrees.toMinecraft(resolved).getAsJsonObject();
         } catch (UncheckedIOException failure) {
             throw failure.getCause();
         } catch (IllegalArgumentException failure) {
             throw new IOException("Invalid legacy geometry", failure);
         }
-        for (final String dimension : new String[] {"texturewidth", "textureheight"}) {
-            if (!selected.has(dimension)) selected.addProperty(dimension, 64);
-        }
-        final JsonObject description = new JsonObject();
-        description.addProperty("identifier", identifier);
-        description.add("texture_width", selected.remove("texturewidth"));
-        description.add("texture_height", selected.remove("textureheight"));
-        for (final String field :
-                new String[] {
-                    "visible_bounds_width", "visible_bounds_height", "visible_bounds_offset"
-                }) {
-            if (selected.has(field)) description.add(field, selected.remove(field));
-        }
-        selected.add("description", description);
-        normalizeLegacyBones(selected.getAsJsonArray("bones"));
         return selected;
     }
 
@@ -122,30 +105,4 @@ final class BedrockLegacyGeometry {
         }
         return definitions;
     }
-
-    private static void normalizeLegacyBones(final JsonArray bones) {
-        for (final var element : bones) {
-            final JsonObject bone = element.getAsJsonObject();
-            bone.addProperty("name", Ascii.toLowerCase(bone.get("name").getAsString()));
-            if (bone.has("parent") && !bone.get("parent").isJsonNull())
-                bone.addProperty("parent", Ascii.toLowerCase(bone.get("parent").getAsString()));
-            applyCubeDefaults(bone);
-            if (bone.get("neverRender") instanceof JsonPrimitive flag && flag.getAsBoolean()) {
-                bone.add("cubes", new JsonArray());
-                bone.remove("poly_mesh");
-            }
-        }
-    }
-
-    private static void applyCubeDefaults(final JsonObject bone) {
-        if (!bone.has("cubes")) return;
-        for (final var cubeElement : bone.getAsJsonArray("cubes")) {
-            final JsonObject cube = cubeElement.getAsJsonObject();
-            for (final String field : new String[] {"mirror", "inflate"}) {
-                if (!cube.has(field) && bone.has(field))
-                    cube.add(field, bone.get(field).deepCopy());
-            }
-        }
-    }
-
 }

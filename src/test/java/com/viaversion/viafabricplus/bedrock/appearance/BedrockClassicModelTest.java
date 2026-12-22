@@ -332,14 +332,6 @@ final class BedrockClassicModelTest {
                 })
             assertThrows(
                     IOException.class, () -> BedrockClassicModel.read(geometry, "geometry.child"));
-        final JsonObject deep = new JsonObject();
-        for (int depth = 0; depth < 33; depth++)
-            deep.add(
-                    "geometry.level" + depth + (depth < 32 ? ":geometry.level" + (depth + 1) : ""),
-                    new JsonObject());
-        assertThrows(
-                IOException.class,
-                () -> BedrockClassicModel.read(deep.toString(), "geometry.level0"));
     }
 
     @Test

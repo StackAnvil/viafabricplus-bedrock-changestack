@@ -474,23 +474,26 @@ final class BedrockResourceLibraryTest {
                 {"shared":{"sounds":["sounds/base"]},"other":{"category":"ui"}}
                 """.getBytes(StandardCharsets.UTF_8))));
         final var higher = BedrockResourceLibrary.withServerPacks(lower, List.of(Map.of(path, """
-                {"sound_definitions":{"shared":{"sounds":["%s"]}}}
-                """.formatted("x".repeat(513)).getBytes(StandardCharsets.UTF_8))));
+                {"sound_definitions":{"shared":{"sounds":[{"volume":1e100}]}}}
+                """.getBytes(StandardCharsets.UTF_8))));
         assertNull(higher.soundDefinition("shared"));
         assertNotNull(lower.soundDefinition("shared"));
         assertEquals("ui", higher.soundDefinition("other").category());
     }
 
     @Test
-    void inheritedInvalidSoundStillCountsTowardTheCatalogLimit() throws Exception {
+    void preservesLongSampleNamesWhenTheMergedCatalogExceeds4096Events() throws Exception {
         final String path = "sounds/sound_definitions.json";
         final var lower = BedrockResourceLibrary.withServerPacks(null, List.of(Map.of(path, """
-                {"invalid":{"sounds":["%s"]}}
+                {"base":{"sounds":["%s"]}}
                 """.formatted("x".repeat(513)).getBytes(StandardCharsets.UTF_8))));
         final JsonObject additions = new JsonObject();
         for (int i = 0; i < 4096; i++) additions.add("event" + i, new JsonObject());
         final var pack = Map.of(path, additions.toString().getBytes(StandardCharsets.UTF_8));
-        assertThrows(IOException.class, () -> BedrockResourceLibrary.withServerPacks(lower, List.of(pack)));
+        final var merged = BedrockResourceLibrary.withServerPacks(lower, List.of(pack));
+        assertEquals(4097, merged.soundDefinitions().size());
+        assertEquals("x".repeat(513), merged.soundDefinition("base").samples().getFirst().name());
+        assertNotNull(merged.soundDefinition("event4095"));
     }
 
     @Test

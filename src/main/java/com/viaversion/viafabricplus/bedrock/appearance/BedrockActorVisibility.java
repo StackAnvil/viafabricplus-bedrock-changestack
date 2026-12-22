@@ -21,109 +21,34 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
-import com.google.gson.JsonArray;
 import com.google.gson.JsonPrimitive;
 import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import net.pistonmaster.cubeconverter.parser.bedrock.controller.BedrockControllerParser;
+import net.pistonmaster.cubeconverter.parser.bedrock.controller.RenderVisibility;
 
 /** Render-controller part visibility evaluated in the animated actor's variable scope. */
 final class BedrockActorVisibility {
-    private final List<Controller> controllers;
-    private final Map<String, String> geometries;
+    private final RenderVisibility<BedrockMolang.Program, BedrockBonePattern> visibility;
 
-    private BedrockActorVisibility(final List<Controller> controllers, final Map<String, String> geometries) {
-        this.controllers = List.copyOf(controllers);
-        this.geometries = Map.copyOf(geometries);
+    private BedrockActorVisibility(final RenderVisibility<BedrockMolang.Program, BedrockBonePattern> visibility) {
+        this.visibility = visibility;
     }
 
     static BedrockActorVisibility read(final JsonObject entity,
                                        final Map<String, JsonObject> definitions) throws IOException {
-        final List<Controller> controllers = new ArrayList<>();
-        final JsonElement references = entity.get("render_controllers");
-        if (references != null) {
-            for (final var reference : references.getAsJsonArray()) {
-                final String name;
-                final JsonElement condition;
-                if (reference.isJsonPrimitive() && reference.getAsJsonPrimitive().isString()) {
-                    name = reference.getAsString();
-                    condition = null;
-                } else {
-                    if (reference.getAsJsonObject().size() != 1)
-                        throw new IOException("Invalid actor render controller reference");
-                    final var entry = reference.getAsJsonObject().entrySet().iterator().next();
-                    name = entry.getKey();
-                    condition = entry.getValue();
-                }
-                final JsonObject definition = definitions.get(name);
-                if (definition == null) continue;
-                final List<Rule> rules = new ArrayList<>();
-                final var visibility = definition.getAsJsonArray("part_visibility");
-                if (visibility != null) {
-                    final JsonArray normalized = new JsonArray();
-                    int count = 0;
-                    for (final var group : visibility) {
-                        final JsonObject values = new JsonObject();
-                        for (final var entry : group.getAsJsonObject().entrySet()) {
-                            if (entry.getKey().length() > 512 || ++count > 4096)
-                                throw new IOException("Too many actor part visibility rules");
-                            final JsonElement value = entry.getValue();
-                            if (!value.isJsonNull() && !value.isJsonPrimitive())
-                                throw new IOException("Invalid actor part visibility expression");
-                            values.add(entry.getKey(), value.isJsonNull()
-                                    ? new JsonPrimitive(1)
-                                    : value.getAsJsonPrimitive().isBoolean()
-                                            ? new JsonPrimitive(value.getAsBoolean() ? 1 : 0)
-                                            : value);
-                        }
-                        normalized.add(values);
-                    }
-                    final var declarations = BedrockControllerParser.partVisibility(
-                            GsonTrees.toViaVersion(normalized));
-                    for (final var declaration : declarations) {
-                        rules.add(new Rule(BedrockBonePattern.wildcard(declaration.pattern()),
-                                expression(new JsonPrimitive(declaration.expression()))));
-                    }
-                }
-                // A controller can pick its geometry from an array, as in "array.geometries[q.property('x')]".
-                final Map<String, List<BedrockMolang.Program>> geometryArrays = new LinkedHashMap<>();
-                final JsonObject arrays = definition.has("arrays") && definition.get("arrays").isJsonObject()
-                        ? definition.getAsJsonObject("arrays") : null;
-                if (arrays != null && arrays.has("geometries") && arrays.get("geometries").isJsonObject()) {
-                    for (final var array : arrays.getAsJsonObject("geometries").entrySet()) {
-                        if (!array.getValue().isJsonArray() || array.getValue().getAsJsonArray().size() > 4096)
-                            throw new IOException("Invalid actor geometry array");
-                        final List<BedrockMolang.Program> values = new ArrayList<>();
-                        for (final var value : array.getValue().getAsJsonArray()) values.add(expression(value));
-                        final String arrayName = array.getKey();
-                        geometryArrays.put(arrayName.regionMatches(true, 0, "array.", 0, 6) ? arrayName.substring(6) : arrayName,
-                                List.copyOf(values));
-                    }
-                }
-                controllers.add(new Controller(name, expression(condition),
-                        definition.has("geometry") ? expression(definition.get("geometry")) : null,
-                        Map.copyOf(geometryArrays), List.copyOf(rules)));
-                if (controllers.size() > 256) throw new IOException("Too many actor render controllers");
-            }
+        try {
+            return new BedrockActorVisibility(RenderVisibility.read(GsonTrees.toViaVersion(entity).getAsJsonObject(),
+                    name -> {
+                        final var definition = definitions.get(name);
+                        return definition == null ? null : GsonTrees.toViaVersion(definition).getAsJsonObject();
+                    }, source -> BedrockMolang.Program.parse(new JsonPrimitive(source), 1), BedrockBonePattern::wildcard));
+        } catch (IllegalArgumentException | IllegalStateException failure) {
+            throw new IOException("Invalid render controller", failure);
         }
-        final Map<String, String> geometries = new LinkedHashMap<>();
-        if (entity.has("geometry"))
-            entity.getAsJsonObject("geometry").entrySet()
-                    .forEach(entry -> geometries.put(entry.getKey(), entry.getValue().getAsString()));
-        return new BedrockActorVisibility(controllers, geometries);
-    }
-
-    private static BedrockMolang.Program expression(final JsonElement value) throws IOException {
-        return BedrockMolang.Program.parse(value != null && value.isJsonPrimitive()
-                && value.getAsJsonPrimitive().isBoolean()
-                ? new JsonPrimitive(value.getAsBoolean() ? 1 : 0) : value, 1);
     }
 
     BedrockActorAnimation.Visibility sample(final BedrockMolang molang) {
@@ -131,32 +56,27 @@ final class BedrockActorVisibility {
     }
 
     BedrockActorAnimation.Visibility sample(final BedrockMolang molang, final List<BedrockActorAnimation.Layer> layers) {
-        if (this.controllers.isEmpty()) return BedrockActorAnimation.Visibility.UNSPECIFIED;
-        molang.binding("geometry", this.geometries);
-        final String primary = this.geometries.get("default");
-        final List<List<BedrockActorAnimation.PartVisibility>> selected = new ArrayList<>();
-        for (final Controller controller : this.controllers) {
-            if (molang.evaluate(controller.condition, 0) == 0) continue;
-            if (!controller.geometryArrays.isEmpty()) {
-                final Map<String, String[]> arrays = new HashMap<>();
-                controller.geometryArrays.forEach((name, values) -> arrays.put(name,
-                        values.stream().map(value -> molang.value(value).getAsString()).toArray(String[]::new)));
-                molang.binding("array", arrays);
+        if (this.visibility.isEmpty()) return BedrockActorAnimation.Visibility.UNSPECIFIED;
+        final var active = this.visibility.sample(new RenderVisibility.Scope<>() {
+            public void bind(final String name, final Map<String, ?> values) {
+                molang.binding(name, values);
             }
-            final String geometry = controller.geometry == null || (layers == null && primary == null)
-                    ? null : molang.value(controller.geometry).getAsString();
-            // The body visibility filter must not discard a secondary controller's overlay.
-            if (layers != null) layers.add(new BedrockActorAnimation.Layer(controller.name, geometry));
-            if (primary != null && geometry != null && !primary.equals(geometry)) continue;
-            final List<BedrockActorAnimation.PartVisibility> parts = new ArrayList<>();
-            for (final Rule rule : controller.rules)
-                parts.add(new BedrockActorAnimation.PartVisibility(rule.pattern, molang.evaluate(rule.expression, 0) != 0));
-            selected.add(List.copyOf(parts));
+
+            public boolean test(final BedrockMolang.Program program) {
+                return molang.evaluate(program, 0) != 0;
+            }
+
+            public String value(final BedrockMolang.Program program) {
+                return molang.value(program).getAsString();
+            }
+        }, layers != null);
+        final List<List<BedrockActorAnimation.PartVisibility>> selected = new ArrayList<>();
+        for (final var layer : active) {
+            if (layers != null) layers.add(new BedrockActorAnimation.Layer(layer.controller(), layer.geometry()));
+            if (!layer.body()) continue;
+            selected.add(layer.parts().stream().map(part ->
+                    new BedrockActorAnimation.PartVisibility(part.pattern(), part.visible())).toList());
         }
         return new BedrockActorAnimation.Visibility(true, List.copyOf(selected));
     }
-
-    private record Controller(String name, BedrockMolang.Program condition, BedrockMolang.Program geometry,
-                              Map<String, List<BedrockMolang.Program>> geometryArrays, List<Rule> rules) {}
-    private record Rule(BedrockBonePattern pattern, BedrockMolang.Program expression) {}
 }

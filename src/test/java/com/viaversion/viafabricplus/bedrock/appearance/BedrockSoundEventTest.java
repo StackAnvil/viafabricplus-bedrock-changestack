@@ -130,8 +130,8 @@ final class BedrockSoundEventTest {
         final String catalog = """
                 {"format_version": "1.20.20", "sound_definitions": {
                   "valid": {"category": "ui", "sounds": {"name": "sounds/valid"}},
-                  "invalid": {"sounds": ["%s"]}}}
-                """.formatted("x".repeat(513));
+                  "invalid": {"sounds": [{"volume": 1e100}]}}}
+                """;
         final var library = BedrockResourceLibrary.read(Map.of(
                 "library/vanilla/sounds/sound_definitions.json", catalog.getBytes(StandardCharsets.UTF_8)));
         assertEquals("sounds/valid", library.soundDefinition("valid").samples().getFirst().name());

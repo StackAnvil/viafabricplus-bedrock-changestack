@@ -22,6 +22,8 @@
 package com.viaversion.viafabricplus.bedrock.appearance;
 
 import net.pistonmaster.cubeconverter.resource.EntityLayers;
+import net.pistonmaster.cubeconverter.resource.ResourceLibrary;
+import net.pistonmaster.cubeconverter.resource.SoundDefinition;
 import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorMaterialDefinitions;
@@ -48,12 +50,10 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.IntUnaryOperator;
@@ -94,7 +94,7 @@ final class BedrockResourceLibrary {
     // geometry held about 300 MB per library on Mineville, whose packs ship 48 MB of model JSON.
     private final Map<String, List<ModelSource>> models;
     private final Map<String, JsonObject> parsedModels = new ConcurrentHashMap<>();
-    private final SoundCatalog sounds;
+    private final Map<String, BedrockSoundEvent> sounds;
     private final SoundTranslations translations;
     private final Map<String, BedrockLevelSounds.Configured> levelSounds;
     private BedrockActorMaterialDefinitions materials;
@@ -179,7 +179,6 @@ final class BedrockResourceLibrary {
         for (final Pack pack : added) {
             final byte[] bytes = pack.files.get("sounds.json");
             if (bytes != null) levelSounds.putAll(BedrockLevelSounds.read(json(bytes)));
-            if (levelSounds.size() > 4096) throw new IOException("Too many configured level sounds");
         }
         this.levelSounds = Map.copyOf(levelSounds);
     }
@@ -391,14 +390,12 @@ final class BedrockResourceLibrary {
 
     JsonObject particle(final String identifier) throws IOException {
         JsonObject selected = null;
-        int count = 0;
         for (final Pack pack : this.packs) {
             final Map<String, JsonObject> local = new LinkedHashMap<>();
             for (final var entry : pack.files.entrySet()) {
                 if (!entry.getKey().startsWith("particles/") || !entry.getKey().endsWith(".json")) continue;
-                if (++count > 4096) throw new IOException("Too many particle definitions");
                 final JsonObject document = BedrockParticleDefinition.read(entry.getValue());
-                final String name = document.getAsJsonObject("particle_effect").getAsJsonObject("description").get("identifier").getAsString();
+                final String name = ResourceLibrary.identifier(GsonTrees.toViaVersion(document).getAsJsonObject(), "particle_effect");
                 final JsonObject previous = local.putIfAbsent(name, document);
                 if (previous != null && !previous.equals(document)) throw new IOException("Conflicting particle identifiers");
             }
@@ -436,14 +433,14 @@ final class BedrockResourceLibrary {
         return null;
     }
 
-    BedrockSoundEvent soundDefinition(final String event) { return this.sounds.events().get(event); }
+    BedrockSoundEvent soundDefinition(final String event) { return this.sounds.get(event); }
 
     String translate(final String key, final String locale) { return this.translations.translate(key, locale); }
 
     BedrockBuiltinAssets.Contents.ResolvedSound soundEvent(
             final String name, final IntUnaryOperator random,
             final float volume, final float pitch, final boolean forceNonpositional) throws IOException {
-        final BedrockSoundEvent event = this.sounds.events().get(name);
+        final BedrockSoundEvent event = this.sounds.get(name);
         if (event == null) return null;
         final BedrockSoundEvent.Selection selection = event.select(random, volume, pitch, forceNonpositional);
         if (selection == null) return null;
@@ -652,50 +649,29 @@ final class BedrockResourceLibrary {
     }
 
     Map<String, BedrockSoundEvent> soundDefinitions() {
-        return this.sounds.events();
+        return this.sounds;
     }
 
-    // Invalid overrides still mask lower events and count toward the catalog limit.
-    private record SoundCatalog(Map<String, BedrockSoundEvent> events, Set<String> names) {}
-
-    private SoundCatalog readSounds(final List<Pack> added) throws IOException {
+    // Invalid overrides still mask lower events.
+    private Map<String, BedrockSoundEvent> readSounds(final List<Pack> added) throws IOException {
         try {
-            final Map<String, JsonObject> resolved = new LinkedHashMap<>();
+            final Map<String, BedrockSoundEvent> sounds = new LinkedHashMap<>();
+            if (this.inherited != null) sounds.putAll(this.inherited.sounds);
             for (final Pack pack : added) {
                 final byte[] bytes = pack.files.get("sounds/sound_definitions.json");
                 if (bytes == null) continue;
-                final JsonObject document = json(bytes);
-                final JsonObject definitions =
-                        document.has("sound_definitions")
-                                ? document.getAsJsonObject("sound_definitions")
-                                : document;
-                for (final var entry : definitions.entrySet()) {
-                    if (entry.getKey().equals("format_version")) continue;
-                    // Keep a non-object definition as an event without fields instead of rejecting the catalog.
-                    resolved.put(entry.getKey(), entry.getValue().isJsonObject()
-                            ? entry.getValue().getAsJsonObject() : new JsonObject());
-                }
-                if (resolved.size() > 4096) throw new IOException("Too many sound definitions");
+                final var document = GsonTrees.toViaVersion(json(bytes)).getAsJsonObject();
+                ResourceLibrary.soundDefinitions(document).forEach((name, value) -> {
+                    try {
+                        sounds.put(name, BedrockSoundEvent.from(SoundDefinition.read(value)));
+                    } catch (IllegalArgumentException invalid) {
+                        sounds.remove(name);
+                        Logger.getLogger(BedrockResourceLibrary.class.getName()).log(Level.WARNING,
+                                "Skipping invalid Bedrock sound event " + name, invalid);
+                    }
+                });
             }
-            if (resolved.isEmpty() && this.inherited != null) return this.inherited.sounds;
-            final Set<String> names = new HashSet<>(resolved.keySet());
-            final Map<String, BedrockSoundEvent> sounds = new LinkedHashMap<>();
-            if (this.inherited != null) {
-                names.addAll(this.inherited.sounds.names());
-                if (names.size() > 4096) throw new IOException("Too many sound definitions");
-                sounds.putAll(this.inherited.sounds.events());
-                resolved.keySet().forEach(sounds::remove);
-            }
-            for (final var entry : resolved.entrySet()) {
-                try {
-                    sounds.put(entry.getKey(), BedrockSoundEvent.read(entry.getValue()));
-                } catch (final IOException invalid) {
-                    // One event outside our bounds must not discard actor, equipment and UI graphs.
-                    Logger.getLogger(BedrockResourceLibrary.class.getName()).log(Level.WARNING,
-                            "Skipping invalid Bedrock sound event " + entry.getKey(), invalid);
-                }
-            }
-            return new SoundCatalog(Map.copyOf(sounds), Set.copyOf(names));
+            return Map.copyOf(sounds);
         } catch (RuntimeException invalid) {
             throw new IOException("Invalid sound definition catalog", invalid);
         }
