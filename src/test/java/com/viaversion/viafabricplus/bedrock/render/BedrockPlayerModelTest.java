@@ -30,7 +30,7 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockBonePattern;
 
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 
-import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;

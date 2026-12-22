@@ -25,10 +25,10 @@ import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import java.awt.image.BufferedImage;
 import java.util.Map;
-import org.cube.converter.model.element.BoneGeometry;
-import org.cube.converter.model.element.TextureMeshExtruder;
-import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
-import org.cube.converter.parser.bedrock.geometry.BedrockGeometryParser;
+import net.pistonmaster.cubeconverter.model.element.BoneGeometry;
+import net.pistonmaster.cubeconverter.model.element.TextureMeshExtruder;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.parser.bedrock.geometry.BedrockGeometryParser;
 
 /** Target-native item sprites extrude in the X/Z plane before their authored transform. */
 final class BedrockTextureMeshes {

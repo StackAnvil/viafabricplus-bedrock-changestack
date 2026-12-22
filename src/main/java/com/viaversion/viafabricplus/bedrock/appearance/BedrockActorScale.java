@@ -23,7 +23,7 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.google.gson.JsonPrimitive;
 import java.io.IOException;
-import org.cube.converter.data.bedrock.BedrockEntityData.Scripts.Scale;
+import net.pistonmaster.cubeconverter.data.bedrock.BedrockActorData.Scripts.Scale;
 
 /** Authored actor scale, evaluated in the actor's current animation scope. */
 record BedrockActorScale(BedrockMolang.Program uniform, BedrockMolang.Program x,

@@ -22,7 +22,7 @@
 package com.viaversion.viafabricplus.bedrock.render;
 
 import net.minecraft.client.model.geom.ModelPart;
-import org.cube.converter.model.element.BoneTransforms;
+import net.pistonmaster.cubeconverter.model.element.BoneTransforms;
 import org.joml.Matrix4f;
 
 /** Composes a native bone in model coordinates, before the actor and camera transforms. */

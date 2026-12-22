@@ -21,9 +21,9 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
-import org.cube.converter.animation.AnimationGraph;
+import net.pistonmaster.cubeconverter.animation.AnimationGraph;
 
-import org.cube.converter.animation.ActorPlayback;
+import net.pistonmaster.cubeconverter.animation.ActorPlayback;
 
 import com.google.gson.JsonPrimitive;
 import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
@@ -45,9 +45,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import org.cube.converter.animation.AnimationController;
-import org.cube.converter.animation.AnimationEvents;
-import org.cube.converter.animation.Expression;
+import net.pistonmaster.cubeconverter.animation.AnimationController;
+import net.pistonmaster.cubeconverter.animation.AnimationEvents;
+import net.pistonmaster.cubeconverter.animation.Expression;
 import java.util.WeakHashMap;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -57,10 +57,10 @@ import java.util.regex.Pattern;
 import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.api.model.NativeAnimationControllers;
-import org.cube.converter.data.bedrock.BedrockEntityOptions;
-import org.cube.converter.data.bedrock.BedrockEntityData.Scripts;
-import org.cube.converter.molang.runtime.value.MutableObjectBinding;
-import org.cube.converter.molang.runtime.value.Value;
+import net.pistonmaster.cubeconverter.data.bedrock.BedrockEntityOptions;
+import net.pistonmaster.cubeconverter.data.bedrock.BedrockActorData.Scripts;
+import net.pistonmaster.cubeconverter.molang.runtime.value.MutableObjectBinding;
+import net.pistonmaster.cubeconverter.molang.runtime.value.Value;
 
 /** A resource-defined actor graph with shared variables and independent playback clocks. */
 public final class BedrockActorAnimation {
@@ -290,12 +290,12 @@ public final class BedrockActorAnimation {
         final var authored = description.getAsJsonObject("scripts");
         // A scalar initializer is also valid in the runtime. Compile it from the original tree.
         if (authored != null) authored.remove("initialize");
-        final Scripts parsed = authored == null ? Scripts.emptyScript() : Scripts.parse(authored);
+        final Scripts parsed = authored == null ? Scripts.EMPTY : Scripts.parse(authored);
         this.offscreenBones = parsed.shouldUpdateBonesAndEffectsOffscreen();
         this.offscreenEffects = parsed.shouldUpdateEffectsOffscreen();
         this.scale = BedrockActorScale.read(parsed.scale(), authored != null && authored.has("scale"));
         this.initialize = programs(scripts == null ? null : scripts.get("initialize"));
-        this.preAnimation = scriptLines(parsed.pre_animation());
+        this.preAnimation = scriptLines(parsed.preAnimation());
         legacy.addAll(references(scripts == null ? null : scripts.get("animate")));
         if (legacy.size() > 256) throw new IOException("Too many actor animation roots");
         this.roots = List.copyOf(legacy);

@@ -33,7 +33,7 @@ import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.minecraft.world.phys.Vec3;
-import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import org.joml.Vector3f;

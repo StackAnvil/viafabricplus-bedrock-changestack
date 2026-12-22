@@ -23,9 +23,9 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
-import org.cube.converter.molang.runtime.value.MutableObjectBinding;
-import org.cube.converter.molang.runtime.value.ObjectProperty;
-import org.cube.converter.molang.runtime.value.Value;
+import net.pistonmaster.cubeconverter.molang.runtime.value.MutableObjectBinding;
+import net.pistonmaster.cubeconverter.molang.runtime.value.ObjectProperty;
+import net.pistonmaster.cubeconverter.molang.runtime.value.Value;
 
 import static org.junit.jupiter.api.Assertions.*;
 

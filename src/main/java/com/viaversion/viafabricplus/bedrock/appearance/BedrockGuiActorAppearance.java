@@ -31,10 +31,10 @@ import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
-import org.cube.converter.data.bedrock.controller.BedrockRenderController;
-import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
-import org.cube.converter.parser.bedrock.controller.BedrockControllerParser;
-import org.cube.converter.parser.bedrock.data.impl.BedrockEntityParser;
+import net.pistonmaster.cubeconverter.data.bedrock.controller.BedrockRenderController;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.parser.bedrock.controller.BedrockControllerParser;
+import net.pistonmaster.cubeconverter.parser.bedrock.data.impl.BedrockEntityParser;
 
 /** An independent GUI actor perspective over the licensed library and accepted pack overrides. */
 public final class BedrockGuiActorAppearance {
@@ -93,7 +93,7 @@ public final class BedrockGuiActorAppearance {
         final var definition = this.library.model(identifier);
         if (definition == null) throw new IOException("Missing native GUI actor geometry " + identifier);
         final var document = GsonTrees.toViaVersion(definition).getAsJsonObject();
-        final var model = BedrockGeometryModel.fromJson(document).stream().filter(value -> value.getIdentifier().equals(identifier)).findFirst()
+        final var model = BedrockGeometryModel.fromJson(document).stream().filter(value -> value.identifier().equals(identifier)).findFirst()
             .orElseThrow(() -> new IOException("Invalid native GUI actor geometry " + identifier));
         this.models.put(identifier, model);
         return model;

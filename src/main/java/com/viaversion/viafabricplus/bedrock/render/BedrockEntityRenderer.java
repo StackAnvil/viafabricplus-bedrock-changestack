@@ -21,7 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.render;
 
-import org.cube.converter.resource.BoneMaterials;
+import net.pistonmaster.cubeconverter.resource.BoneMaterials;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
@@ -65,8 +65,8 @@ import net.minecraft.world.entity.Interaction;
 import net.raphimc.viabedrock.api.model.entity.CustomEntity;
 import net.raphimc.viabedrock.api.util.StringUtil;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
-import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
-import org.cube.converter.data.bedrock.controller.BedrockRenderController;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.data.bedrock.controller.BedrockRenderController;
 import org.joml.Matrix4f;
 
 /** Renders ViaBedrock custom actors while leaving ordinary interactions invisible. */
@@ -137,7 +137,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
         if (!inRange) return suspend(actor);
         final var definition = packs.getEntities().get(data.identifier());
         if (definition == null) return suspend(actor);
-        final var scripts = definition.entityData().getScripts();
+        final var scripts = definition.entityData().scripts();
         if (scripts.shouldUpdateBonesAndEffectsOffscreen() == null && scripts.shouldUpdateEffectsOffscreen() == null) return suspend(actor);
         // Extract a state for animation and event submission, never for a hidden model draw.
         this.offscreen.add(entity);
@@ -151,7 +151,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
 
     record Bounds(double width, double height, Vec3 offset) {
         static Bounds read(final BedrockGeometryModel geometry) {
-            final var fields = geometry.getVisibleBounds();
+            final var fields = geometry.visibleBounds();
             if (!fields.has("visible_bounds_width") || !fields.has("visible_bounds_height")) return null;
             try {
                 final double width = fields.get("visible_bounds_width").getAsDouble();
@@ -281,7 +281,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
                 ViaFabricPlusBedrock.impl().logger().warn("Unresolved native entity texture {} for {}", evaluated.textureValues().getFirst(), renderData.identifier());
                 continue;
             }
-            final var materials = BoneMaterials.partition(geometry.getParents().stream().map(parent -> parent.getName()).toList(), evaluated.materials());
+            final var materials = BoneMaterials.partition(geometry.bones().stream().map(parent -> parent.getName()).toList(), evaluated.materials());
             for (var material : materials.entrySet()) {
                 final ModelKey modelKey = new ModelKey(evaluated.geometryValue(), material.getValue());
                 final Model<EntityRenderState> model = this.models.computeIfAbsent(modelKey, _ -> BedrockGeometry.entityModel(geometry, material.getValue()));

@@ -27,10 +27,10 @@ import com.google.gson.JsonObject;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
-import org.cube.converter.model.element.GeometryBounds;
-import org.cube.converter.util.element.Position3V;
-import org.cube.converter.molang.runtime.value.MutableObjectBinding;
-import org.cube.converter.molang.runtime.value.NumberValue;
+import net.pistonmaster.cubeconverter.model.element.GeometryBounds;
+import net.pistonmaster.cubeconverter.util.element.Vec3;
+import net.pistonmaster.cubeconverter.molang.runtime.value.MutableObjectBinding;
+import net.pistonmaster.cubeconverter.molang.runtime.value.NumberValue;
 
 /** Native query.bone_aabb reads the rest-pose cube bounds of a geometry bone in model pixels. */
 final class BedrockBoneBounds {
@@ -61,7 +61,7 @@ final class BedrockBoneBounds {
             if (origin == null || size == null) continue;
             final float[] inflate = inflate(cube.get("inflate"));
             if (inflate == null) continue;
-            final var box = GeometryBounds.box(new Position3V(origin), new Position3V(size), new Position3V(inflate));
+            final var box = GeometryBounds.box(new Vec3(origin), new Vec3(size), new Vec3(inflate));
             result = result == null ? box : result.union(box);
         }
         return result;

@@ -27,8 +27,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.cube.converter.data.bedrock.BedrockEntityData;
-import org.cube.converter.data.bedrock.controller.BedrockRenderController;
+import net.pistonmaster.cubeconverter.data.bedrock.BedrockActorData;
+import net.pistonmaster.cubeconverter.data.bedrock.BedrockEntityData;
+import net.pistonmaster.cubeconverter.data.bedrock.controller.BedrockRenderController;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -73,10 +74,12 @@ class BedrockPlayerControllersTest {
     @Test
     void evaluatesLongScriptsAndSplitExpressionsInOnePersistentActorScope() throws Exception {
         final String increments = "v.counter=v.counter+1;".repeat(240);
-        final var scripts = new BedrockEntityData.Scripts(List.of("v.counter=0;"), List.of(
+        final var scripts = BedrockActorData.Scripts.builder()
+                .initialize(List.of("v.counter=0;"))
+                .preAnimation(List.of(
                 increments + "v.visible=q.property('visible') ?",
                 "v.counter==q.property('expected') : 0;"
-        ), new BedrockEntityData.Scripts.Scale("1", "1", "1", "1"), List.of());
+        )).build();
         final var controllers = controllers(scripts);
         assertTrue(controllers.select(0, Map.of("visible", true, "expected", 240), Map.of(), Map.of()).bodyVisible());
         assertTrue(controllers.select(1, Map.of("visible", true, "expected", 480), Map.of(), Map.of()).bodyVisible());
@@ -85,14 +88,20 @@ class BedrockPlayerControllersTest {
 
     @Test
     void evaluatesAttachableContextVisibilityAndParentSetupInPersistentScopes() throws Exception {
-        final var entity = new BedrockEntityData("test:worn", new BedrockEntityData.Scripts(List.of(),
-                List.of("v.first_person=c.is_first_person;"), new BedrockEntityData.Scripts.Scale("1", "1", "1", "1"), List.of()),
-                List.of(new BedrockEntityData.RenderController("test:controller", "")), Map.of("default", "entity_alphatest"), Map.of(),
-                Map.of("default", "textures/worn"), Map.of("default", "geometry.worn"));
-        final var controller = new BedrockRenderController("test:controller", List.of(new BedrockRenderController.MaterialAssignment("*", "Material.default")), "Geometry.default",
-                List.of("Texture.default"), List.of(), List.of(), List.of(), false, "1", BedrockRenderController.UvAnimation.IDENTITY,
-                List.of(new BedrockRenderController.BoneVisibility("*", "!v.first_person && !q.is_invisible"),
-                        new BedrockRenderController.BoneVisibility("detail", "v.parent_value == 7")));
+        final var entity = BedrockEntityData.builder("test:worn")
+                .scripts(BedrockActorData.Scripts.builder()
+                        .preAnimation(List.of("v.first_person=c.is_first_person;")).build())
+                .controllers(List.of(new BedrockActorData.RenderController("test:controller", "")))
+                .materials(Map.of("default", "entity_alphatest"))
+                .textures(Map.of("default", "textures/worn"))
+                .geometries(Map.of("default", "geometry.worn")).build();
+        final var controller = BedrockRenderController.builder("test:controller")
+                .material("*", "Material.default")
+                .geometryExpression("Geometry.default")
+                .texture("Texture.default")
+                .lightColorMultiplierExpression("1")
+                .partVisibility(List.of(new BedrockRenderController.BoneVisibility("*", "!v.first_person && !q.is_invisible"),
+                        new BedrockRenderController.BoneVisibility("detail", "v.parent_value == 7"))).build();
         final var renderer = new BedrockPlayerControllers(entity, Map.of(controller.identifier(), controller));
         renderer.parentSetup(List.of("v.parent_value = context.parent_value;"), Map.of("parent_value", 7));
         final var thirdPerson = renderer.select(0, Map.of(), Map.of("is_invisible", false), Map.of(), Map.of("is_first_person", 0));
@@ -107,15 +116,17 @@ class BedrockPlayerControllersTest {
 
     @Test
     void resolvesOnlyDeclaredControllersWhenCreatingAnEquipmentScope() throws Exception {
-        final var entity = new BedrockEntityData("test:item", new BedrockEntityData.Scripts(List.of(), List.of(),
-                new BedrockEntityData.Scripts.Scale("1", "1", "1", "1"), List.of()),
-                List.of(new BedrockEntityData.RenderController("test:used", "")),
-                Map.of("default", "entity_alphatest"), Map.of(),
-                Map.of("default", "textures/item"), Map.of("default", "geometry.item"));
-        final var controller = new BedrockRenderController("test:used", List.of(new BedrockRenderController.MaterialAssignment("*", "Material.default")),
-                "Geometry.default", List.of("Texture.default"), List.of(), List.of(), List.of(), false, "1",
-                BedrockRenderController.UvAnimation.IDENTITY,
-                List.of(new BedrockRenderController.BoneVisibility("root", "1")));
+        final var entity = BedrockEntityData.builder("test:item")
+                .controllers(List.of(new BedrockActorData.RenderController("test:used", "")))
+                .materials(Map.of("default", "entity_alphatest"))
+                .textures(Map.of("default", "textures/item"))
+                .geometries(Map.of("default", "geometry.item")).build();
+        final var controller = BedrockRenderController.builder("test:used")
+                .material("*", "Material.default")
+                .geometryExpression("Geometry.default")
+                .texture("Texture.default")
+                .lightColorMultiplierExpression("1")
+                .partVisibility(List.of(new BedrockRenderController.BoneVisibility("root", "1"))).build();
         final var definitions = new CountingControllers();
         definitions.put(controller.identifier(), controller);
         for (int index = 0; index < 2048; index++) definitions.put("test:unused_" + index, controller);
@@ -131,14 +142,15 @@ class BedrockPlayerControllersTest {
 
     @Test
     void evaluatesControllerColorsAndDefaultsMissingChannelsToWhite() throws Exception {
-        final var entity = new BedrockEntityData("test:actor", new BedrockEntityData.Scripts(List.of(), List.of(),
-                new BedrockEntityData.Scripts.Scale("1", "1", "1", "1"), List.of()),
-                List.of(new BedrockEntityData.RenderController("test:c", "")),
-                Map.of("default", "entity_alphatest"), Map.of(),
-                Map.of("default", "textures/actor"), Map.of("default", "geometry.actor"));
-        final var controller = new BedrockRenderController("test:c",
-                List.of(new BedrockRenderController.MaterialAssignment("*", "Material.default")),
-                "Geometry.default", List.of("Texture.default"), List.of(), List.of(), List.of());
+        final var entity = BedrockEntityData.builder("test:actor")
+                .controllers(List.of(new BedrockActorData.RenderController("test:c", "")))
+                .materials(Map.of("default", "entity_alphatest"))
+                .textures(Map.of("default", "textures/actor"))
+                .geometries(Map.of("default", "geometry.actor")).build();
+        final var controller = BedrockRenderController.builder("test:c")
+                .material("*", "Material.default")
+                .geometryExpression("Geometry.default")
+                .texture("Texture.default").build();
         final var color = BedrockControllerColor.read(JsonParser.parseString(
                 "{\"a\":\"0.7\",\"r\":\"this\"}").getAsJsonObject());
         final var selection = new BedrockPlayerControllers(entity, Map.of("test:c", controller),
@@ -166,29 +178,40 @@ class BedrockPlayerControllersTest {
     }
 
     private static BedrockPlayerControllers controllers(final boolean combined) {
-        final var scripts = new BedrockEntityData.Scripts(List.of("v.show_hat = 0;"), List.of(
+        final var scripts = BedrockActorData.Scripts.builder()
+                .initialize(List.of("v.show_hat = 0;"))
+                .preAnimation(List.of(
                 "v.visible = q.mark_variant != 255;",
                 "v.show_hat = q.has_property('example:hat'); v.hat = q.property('example:hat');",
                 combined ? "v.frames = q.has_property('example:animated') && q.property('example:animated') ? 2 : 1;"
                         : "v.animated = q.has_property('example:animated') && q.property('example:animated'); v.frames = v.animated ? 2 : 1;"
-        ), new BedrockEntityData.Scripts.Scale("1", "1", "1", "1"), List.of());
+        )).build();
         return controllers(scripts);
     }
 
-    private static BedrockPlayerControllers controllers(final BedrockEntityData.Scripts scripts) {
-        final var entity = new BedrockEntityData("minecraft:player", scripts, List.of(
-                new BedrockEntityData.RenderController("controller.render.body", "v.visible"),
-                new BedrockEntityData.RenderController("controller.render.hat", "v.visible && v.show_hat")
-        ), Map.of("default", "entity_alphatest"), Map.of(),
-                Map.of("default", "textures/entity/steve", "first", "textures/hat_first", "second", "textures/hat_second"),
-                Map.of("default", "geometry.humanoid.custom", "first", "geometry.hat.first", "second", "geometry.hat.second"));
-        final var body = new BedrockRenderController("controller.render.body", List.of(new BedrockRenderController.MaterialAssignment("*", "Material.default")),
-                "Geometry.default", List.of("Texture.default"), List.of(), List.of(), List.of(), false, "1.0", BedrockRenderController.UvAnimation.IDENTITY);
-        final var hat = new BedrockRenderController("controller.render.hat", List.of(new BedrockRenderController.MaterialAssignment("*", "Material.default")),
-                "Array.models[v.hat]", List.of("Array.textures[v.hat]"), List.of(),
-                List.of(new BedrockRenderController.Array("Array.textures", List.of("Array.hats", "Texture.first")),
-                        new BedrockRenderController.Array("Array.hats", List.of("Texture.first", "Texture.second"))),
-                List.of(new BedrockRenderController.Array("Array.models", List.of("Geometry.first", "Geometry.second"))), false, "1.0", BedrockRenderController.UvAnimation.IDENTITY);
+    private static BedrockPlayerControllers controllers(final BedrockActorData.Scripts scripts) {
+        final var entity = BedrockEntityData.builder("minecraft:player")
+                .scripts(scripts)
+                .controllers(List.of(
+                new BedrockActorData.RenderController("controller.render.body", "v.visible"),
+                new BedrockActorData.RenderController("controller.render.hat", "v.visible && v.show_hat")
+        ))
+                .materials(Map.of("default", "entity_alphatest"))
+                .textures(Map.of("default", "textures/entity/steve", "first", "textures/hat_first", "second", "textures/hat_second"))
+                .geometries(Map.of("default", "geometry.humanoid.custom", "first", "geometry.hat.first", "second", "geometry.hat.second")).build();
+        final var body = BedrockRenderController.builder("controller.render.body")
+                .material("*", "Material.default")
+                .geometryExpression("Geometry.default")
+                .texture("Texture.default")
+                .lightColorMultiplierExpression("1.0").build();
+        final var hat = BedrockRenderController.builder("controller.render.hat")
+                .material("*", "Material.default")
+                .geometryExpression("Array.models[v.hat]")
+                .texture("Array.textures[v.hat]")
+                .textures(List.of(new BedrockRenderController.Array("Array.textures", List.of("Array.hats", "Texture.first")),
+                        new BedrockRenderController.Array("Array.hats", List.of("Texture.first", "Texture.second"))))
+                .geometries(List.of(new BedrockRenderController.Array("Array.models", List.of("Geometry.first", "Geometry.second"))))
+                .lightColorMultiplierExpression("1.0").build();
         return new BedrockPlayerControllers(entity, Map.of(body.identifier(), body, hat.identifier(), hat), Map.of(hat.identifier(),
                 new BedrockPlayerControllers.UvAnimation("0", "math.mod(math.floor(q.life_time * 7), v.frames) / v.frames", "1", "1 / v.frames")));
     }

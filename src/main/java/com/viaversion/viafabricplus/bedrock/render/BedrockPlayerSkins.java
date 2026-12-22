@@ -88,7 +88,7 @@ import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
@@ -637,7 +637,7 @@ public final class BedrockPlayerSkins {
         final var definitions = BedrockVanillaSkins.geometry();
         final String name = "geometry.humanoid.custom" + (slim ? "Slim" : "");
         final var model = BedrockGeometryModel.fromJson(definitions).stream()
-                .filter(value -> value.getIdentifier().equals(name))
+                .filter(value -> value.identifier().equals(name))
                 .findFirst().orElse(null);
         return model == null ? null : new Geometry(model, Map.of(), List.of(),
                 BedrockModelLocators.model(model, definitions.has("minecraft:geometry")));

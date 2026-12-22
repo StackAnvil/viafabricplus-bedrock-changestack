@@ -25,10 +25,10 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
 
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
 import java.util.HashMap;
-import org.cube.converter.model.GeometryQueries;
-import org.cube.converter.model.GeometryQueries.Pivot;
+import net.pistonmaster.cubeconverter.model.GeometryQueries;
+import net.pistonmaster.cubeconverter.model.GeometryQueries.Pivot;
 import java.util.Map;
-import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
 
 /** Binds immutable native geometry values before any render-space conversion or animation. */
 final class BedrockGeometryQueries {

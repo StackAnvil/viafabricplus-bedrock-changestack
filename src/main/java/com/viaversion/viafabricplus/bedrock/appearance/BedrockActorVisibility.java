@@ -32,7 +32,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.cube.converter.parser.bedrock.controller.BedrockControllerParser;
+import net.pistonmaster.cubeconverter.parser.bedrock.controller.BedrockControllerParser;
 
 /** Render-controller part visibility evaluated in the animated actor's variable scope. */
 final class BedrockActorVisibility {

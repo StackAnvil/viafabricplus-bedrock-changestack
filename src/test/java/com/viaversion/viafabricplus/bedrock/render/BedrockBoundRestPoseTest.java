@@ -25,7 +25,7 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockAttachableBindings
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
 import java.util.Map;
 import java.util.Set;
-import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
 import org.joml.Matrix4f;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;

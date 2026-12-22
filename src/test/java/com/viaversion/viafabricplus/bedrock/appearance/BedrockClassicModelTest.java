@@ -27,7 +27,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
-import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
@@ -70,13 +70,13 @@ final class BedrockClassicModelTest {
                   {"name":"accessory","parent":"RIGHTITEM"}]}}
                 """, "geometry.child");
         final var decoded = BedrockGeometryModel.fromJson(model.geometry()).getFirst();
-        assertEquals(3, decoded.getParents().size());
-        final var arm = decoded.getParents().stream().filter(bone -> bone.getName().equals("rightarm")).findFirst().orElseThrow();
+        assertEquals(3, decoded.bones().size());
+        final var arm = decoded.bones().stream().filter(bone -> bone.getName().equals("rightarm")).findFirst().orElseThrow();
         assertEquals(2, arm.getCubes().size());
         assertEquals(23, arm.getPivot().getY());
-        for (final var bone : decoded.getParents()) {
+        for (final var bone : decoded.bones()) {
             if (!bone.getParent().isEmpty())
-                assertTrue(decoded.getParents().stream().anyMatch(parent -> parent.getName().equals(bone.getParent())));
+                assertTrue(decoded.bones().stream().anyMatch(parent -> parent.getName().equals(bone.getParent())));
         }
         assertEquals(model, BedrockClassicModel.read(model.geometry(), model.identifier()));
     }
@@ -87,7 +87,7 @@ final class BedrockClassicModelTest {
                 {"geometry.sample":{"bones":[{"name":"İArm"},{"name":"iarm"},
                   {"name":"item","parent":"İARM"}]}}
                 """, "geometry.sample");
-        final var bones = BedrockGeometryModel.fromJson(model.geometry()).getFirst().getParents();
+        final var bones = BedrockGeometryModel.fromJson(model.geometry()).getFirst().bones();
         assertEquals(3, bones.size());
         final var item = bones.stream().filter(bone -> !bone.getParent().isEmpty()).findFirst().orElseThrow();
         assertTrue(bones.stream().anyMatch(bone -> bone.getName().equals(item.getParent())));
@@ -105,7 +105,7 @@ final class BedrockClassicModelTest {
         final String data = Files.readString(Path.of(System.getenv("STACKANVIL_NATIVE_VEX_GEOMETRY")));
         final JsonObject library = JsonParser.parseString(Files.readString(Path.of(System.getenv("STACKANVIL_LEGACY_GEOMETRY")))).getAsJsonObject();
         final var model = BedrockClassicModel.read(data, "geometry.vex", name -> library);
-        final var bones = BedrockGeometryModel.fromJson(model.geometry()).getFirst().getParents();
+        final var bones = BedrockGeometryModel.fromJson(model.geometry()).getFirst().bones();
         final var item = bones.stream().filter(bone -> bone.getName().equals("rightitem")).findFirst().orElseThrow();
         final var parent = bones.stream().filter(bone -> bone.getName().equals(item.getParent())).findFirst().orElseThrow();
         assertFalse(parent.getCubes().isEmpty());
@@ -131,9 +131,9 @@ final class BedrockClassicModelTest {
                         "geometry.child",
                         name -> library);
         final var decoded = BedrockGeometryModel.fromJson(model.geometry()).getFirst();
-        assertEquals(64, decoded.getTextureSize().getX());
-        assertEquals(128, decoded.getTextureSize().getY());
-        assertEquals(3, decoded.getParents().size());
+        assertEquals(64, decoded.textureSize().getX());
+        assertEquals(128, decoded.textureSize().getY());
+        assertEquals(3, decoded.bones().size());
         assertEquals(model, BedrockClassicModel.read(model.geometry(), model.identifier()));
     }
 
@@ -164,17 +164,17 @@ final class BedrockClassicModelTest {
                         source);
         assertEquals(
                 128,
-                BedrockGeometryModel.fromJson(child.geometry()).getFirst().getTextureSize().getX());
+                BedrockGeometryModel.fromJson(child.geometry()).getFirst().textureSize().getX());
         assertEquals(
                 1,
                 BedrockGeometryModel.fromJson(direct.geometry())
                         .getFirst()
-                        .getParents()
+                        .bones()
                         .getFirst()
                         .getCubes()
                         .size());
         assertEquals(
-                2, BedrockGeometryModel.fromJson(child.geometry()).getFirst().getParents().size());
+                2, BedrockGeometryModel.fromJson(child.geometry()).getFirst().bones().size());
     }
 
     @Test
@@ -211,18 +211,18 @@ final class BedrockClassicModelTest {
                         """,
                         "geometry.child");
         final var decoded = BedrockGeometryModel.fromJson(model.geometry()).getFirst();
-        assertEquals(128, decoded.getTextureSize().getX());
-        assertEquals(64, decoded.getTextureSize().getY());
-        assertEquals(3, decoded.getParents().size());
+        assertEquals(128, decoded.textureSize().getX());
+        assertEquals(64, decoded.textureSize().getY());
+        assertEquals(3, decoded.bones().size());
         final var body =
-                decoded.getParents().stream()
+                decoded.bones().stream()
                         .filter(b -> b.getName().equals("body"))
                         .findFirst()
                         .orElseThrow();
         assertEquals(2, body.getCubes().size());
         assertEquals(10, body.getPivot().getY());
         final var accessory =
-                decoded.getParents().stream()
+                decoded.bones().stream()
                         .filter(b -> b.getName().equals("accessory"))
                         .findFirst()
                         .orElseThrow();
@@ -248,9 +248,9 @@ final class BedrockClassicModelTest {
                         """,
                         "geometry.child");
         final var decoded = BedrockGeometryModel.fromJson(model.geometry()).getFirst();
-        assertEquals(64, decoded.getTextureSize().getX());
-        assertEquals(64, decoded.getTextureSize().getY());
-        final var cubes = decoded.getParents().getFirst().getCubes();
+        assertEquals(64, decoded.textureSize().getX());
+        assertEquals(64, decoded.textureSize().getY());
+        final var cubes = decoded.bones().getFirst().getCubes();
         assertEquals(2, cubes.size());
         assertTrue(cubes.get(0).isMirror());
         assertFalse(cubes.get(1).isMirror());
@@ -267,7 +267,7 @@ final class BedrockClassicModelTest {
                                                 "geometry.hidden")
                                         .geometry())
                         .getFirst()
-                        .getParents()
+                        .bones()
                         .getFirst()
                         .getCubes()
                         .size());
@@ -283,13 +283,13 @@ final class BedrockClassicModelTest {
                 """;
         final var reset = BedrockGeometryModel.fromJson(
                 BedrockClassicModel.read(document, "geometry.child").geometry()).getFirst();
-        assertEquals(1, reset.getParents().getFirst().getCubes().size());
-        assertEquals(0.25, reset.getParents().getFirst().getCubes().get(0).getInflate());
+        assertEquals(1, reset.bones().getFirst().getCubes().size());
+        assertEquals(0.25, reset.bones().getFirst().getCubes().get(0).getInflate());
         final var retained = BedrockGeometryModel.fromJson(BedrockClassicModel.read(
                 document.replace("\"reset\":true", "\"inflate\":0"), "geometry.child").geometry()).getFirst();
-        assertEquals(2, retained.getParents().getFirst().getCubes().size());
-        assertEquals(0.5, retained.getParents().getFirst().getCubes().get(0).getInflate());
-        assertEquals(0.25, retained.getParents().getFirst().getCubes().get(1).getInflate());
+        assertEquals(2, retained.bones().getFirst().getCubes().size());
+        assertEquals(0.5, retained.bones().getFirst().getCubes().get(0).getInflate());
+        assertEquals(0.25, retained.bones().getFirst().getCubes().get(1).getInflate());
     }
 
     @Test
@@ -352,7 +352,7 @@ final class BedrockClassicModelTest {
                         """,
                         "geometry.child");
         assertEquals(
-                2, BedrockGeometryModel.fromJson(model.geometry()).getFirst().getParents().size());
+                2, BedrockGeometryModel.fromJson(model.geometry()).getFirst().bones().size());
         assertThrows(
                 IOException.class,
                 () ->

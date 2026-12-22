@@ -24,7 +24,7 @@ package com.viaversion.viafabricplus.bedrock.render;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockItemTextures;
 import java.util.Map;
-import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
 
 /**
  * Flat item meshes for actors that draw items. The native in-hand item renderer extrudes the item icon one texel deep,

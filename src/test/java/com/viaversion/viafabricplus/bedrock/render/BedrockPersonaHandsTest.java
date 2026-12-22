@@ -23,7 +23,7 @@ package com.viaversion.viafabricplus.bedrock.render;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.concurrent.atomic.AtomicInteger;
-import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;

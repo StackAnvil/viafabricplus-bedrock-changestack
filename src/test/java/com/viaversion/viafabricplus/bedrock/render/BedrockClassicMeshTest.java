@@ -40,7 +40,7 @@ final class BedrockClassicMeshTest {
         assertNotNull(geometry);
         final var mesh = geometry.meshes().get("body");
         assertNotNull(mesh, "a body made only of poly_mesh needs its mesh surface");
-        final var body = geometry.model().getParents().stream().filter(parent -> parent.getName().equals("body")).findFirst().orElseThrow();
+        final var body = geometry.model().bones().stream().filter(parent -> parent.getName().equals("body")).findFirst().orElseThrow();
         final var face = BedrockGeometry.meshPart(mesh, body, 64, 64).getRandomCube(RandomSource.create()).polygons[0];
         assertEquals(4, face.vertices().length);
         // The legacy pack stores pixel UVs. Mesh UVs keep Bedrock's bottom origin, so row 16 of 64 is v = 0.75.
@@ -54,7 +54,7 @@ final class BedrockClassicMeshTest {
 
         assertNotNull(geometry);
         assertTrue(geometry.meshes().isEmpty());
-        assertEquals(1, geometry.model().getParents().stream().filter(parent -> parent.getName().equals("head")).findFirst().orElseThrow().getCubes().size());
+        assertEquals(1, geometry.model().bones().stream().filter(parent -> parent.getName().equals("head")).findFirst().orElseThrow().getCubes().size());
     }
 
     @Test
@@ -66,7 +66,7 @@ final class BedrockClassicMeshTest {
         assertNotNull(geometry);
         final var mesh = geometry.meshes().get("body");
         assertNotNull(mesh);
-        final var body = geometry.model().getParents().stream().filter(parent -> parent.getName().equals("body")).findFirst().orElseThrow();
+        final var body = geometry.model().bones().stream().filter(parent -> parent.getName().equals("body")).findFirst().orElseThrow();
         final var part = BedrockGeometry.meshPart(mesh, body, 64, 64);
         final int[] faces = {0};
         part.visit(new PoseStack(), (pose, path, index, cube) -> faces[0]++);

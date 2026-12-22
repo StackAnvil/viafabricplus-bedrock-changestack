@@ -21,9 +21,9 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
-import org.cube.converter.molang.runtime.value.ObjectProperty;
-import org.cube.converter.molang.runtime.value.ObjectValue;
-import org.cube.converter.molang.runtime.value.Value;
+import net.pistonmaster.cubeconverter.molang.runtime.value.ObjectProperty;
+import net.pistonmaster.cubeconverter.molang.runtime.value.ObjectValue;
+import net.pistonmaster.cubeconverter.molang.runtime.value.Value;
 
 import java.util.Locale;
 import java.util.Map;

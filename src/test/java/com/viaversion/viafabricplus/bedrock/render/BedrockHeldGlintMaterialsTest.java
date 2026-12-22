@@ -24,8 +24,9 @@ package com.viaversion.viafabricplus.bedrock.render;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockPlayerControllers;
 import java.util.List;
 import java.util.Map;
-import org.cube.converter.data.bedrock.BedrockEntityData;
-import org.cube.converter.data.bedrock.controller.BedrockRenderController;
+import net.pistonmaster.cubeconverter.data.bedrock.BedrockActorData;
+import net.pistonmaster.cubeconverter.data.bedrock.BedrockEntityData;
+import net.pistonmaster.cubeconverter.data.bedrock.controller.BedrockRenderController;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -34,15 +35,17 @@ final class BedrockHeldGlintMaterialsTest {
     @Test
     void followsEnchantmentChangesInTheSameItemControllerAndKeepsTextureOrder() throws Exception {
         final String primary = "textures/base", secondary = "textures/enchanted";
-        final var entity = new BedrockEntityData("test:held", new BedrockEntityData.Scripts(List.of(), List.of(),
-                new BedrockEntityData.Scripts.Scale("1", "1", "1", "1"), List.of()),
-                List.of(new BedrockEntityData.RenderController("test:item", "")),
-                Map.of("default", "entity_alphatest", "enchanted", "entity_alphatest_glint"), Map.of(),
-                Map.of("default", primary, "enchanted", secondary), Map.of("default", "geometry.item"));
-        final var controller = new BedrockRenderController("test:item", List.of(new BedrockRenderController.MaterialAssignment(
-                "*", "variable.is_patterned ? (variable.is_enchanted ? material.pattern_enchanted : material.pattern) : (variable.is_enchanted ? material.enchanted : material.default)")), "geometry.default",
-                List.of("texture.default", "texture.enchanted"), List.of(), List.of(), List.of(), false, "1",
-                BedrockRenderController.UvAnimation.IDENTITY, List.of());
+        final var entity = BedrockEntityData.builder("test:held")
+                .controllers(List.of(new BedrockActorData.RenderController("test:item", "")))
+                .materials(Map.of("default", "entity_alphatest", "enchanted", "entity_alphatest_glint"))
+                .textures(Map.of("default", primary, "enchanted", secondary))
+                .geometries(Map.of("default", "geometry.item")).build();
+        final var controller = BedrockRenderController.builder("test:item")
+                .materialAssignments(List.of(new BedrockRenderController.MaterialAssignment(
+                "*", "variable.is_patterned ? (variable.is_enchanted ? material.pattern_enchanted : material.pattern) : (variable.is_enchanted ? material.enchanted : material.default)")))
+                .geometryExpression("geometry.default")
+                .textureExpressions(List.of("texture.default", "texture.enchanted"))
+                .lightColorMultiplierExpression("1").build();
         final var renderer = new BedrockPlayerControllers(entity, Map.of(controller.identifier(), controller));
         final var materials = BedrockActorMaterialDefinitions.read(List.of());
         int frame = 0;

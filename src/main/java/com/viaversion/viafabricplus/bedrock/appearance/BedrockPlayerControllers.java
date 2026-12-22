@@ -30,15 +30,15 @@ import java.util.LinkedHashMap;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import org.cube.converter.data.bedrock.BedrockEntityData;
-import org.cube.converter.animation.Molang;
-import org.cube.converter.data.bedrock.controller.BedrockRenderController;
-import org.cube.converter.data.bedrock.controller.RenderEvaluation;
-import org.cube.converter.molang.runtime.value.Value;
+import net.pistonmaster.cubeconverter.data.bedrock.BedrockActorData;
+import net.pistonmaster.cubeconverter.animation.Molang;
+import net.pistonmaster.cubeconverter.data.bedrock.controller.BedrockRenderController;
+import net.pistonmaster.cubeconverter.data.bedrock.controller.RenderEvaluation;
+import net.pistonmaster.cubeconverter.molang.runtime.value.Value;
 
 /** Evaluates the server's player controller graph using one actor-local variable scope. */
 public final class BedrockPlayerControllers {
-    private final BedrockEntityData entity;
+    private final BedrockActorData entity;
     private final Map<String, BedrockRenderController> controllers;
     private final Map<String, UvAnimation> uvAnimations;
     private final Map<String, BedrockControllerColor> colors;
@@ -51,25 +51,25 @@ public final class BedrockPlayerControllers {
     private float previousTime;
 
     public BedrockPlayerControllers(
-            final BedrockEntityData entity, final Map<String, BedrockRenderController> controllers) {
+            final BedrockActorData entity, final Map<String, BedrockRenderController> controllers) {
         this(entity, controllers, Map.of());
     }
 
     public BedrockPlayerControllers(
-            final BedrockEntityData entity, final Map<String, BedrockRenderController> controllers,
+            final BedrockActorData entity, final Map<String, BedrockRenderController> controllers,
             final Map<String, UvAnimation> uvAnimations) {
         this(entity, controllers, uvAnimations, Map.of());
     }
 
     public BedrockPlayerControllers(
-            final BedrockEntityData entity, final Map<String, BedrockRenderController> controllers,
+            final BedrockActorData entity, final Map<String, BedrockRenderController> controllers,
             final Map<String, UvAnimation> uvAnimations, final Map<String, BedrockControllerColor> colors) {
         this.colors = Map.copyOf(colors);
         this.entity = entity;
         // Equipment changes create a new variable scope, not a new copy of every server controller.
         final Map<String, BedrockRenderController> selected = new HashMap<>();
         final Map<String, UvAnimation> uv = new HashMap<>();
-        for (final var reference : entity.getControllers()) {
+        for (final var reference : entity.controllers()) {
             final var controller = controllers.get(reference.identifier());
             if (controller == null) continue;
             selected.put(reference.identifier(), controller);
@@ -85,9 +85,9 @@ public final class BedrockPlayerControllers {
                 patterns.computeIfAbsent(rule.pattern(), BedrockBonePattern::wildcard);
         }
         this.visibilityPatterns = Map.copyOf(patterns);
-        this.molang.binding("geometry", entity.getGeometries());
-        this.molang.binding("texture", entity.getTextures());
-        this.molang.binding("material", entity.getMaterials());
+        this.molang.binding("geometry", entity.resources().geometries());
+        this.molang.binding("texture", entity.resources().textures());
+        this.molang.binding("material", entity.resources().materials());
     }
 
     public Selection select(
@@ -116,11 +116,11 @@ public final class BedrockPlayerControllers {
         this.molang.queries(frame, time, time, this.initialized ? Math.max(0, time - this.previousTime) : 0);
         this.previousTime = time;
         if (!this.initialized) {
-            this.run(this.entity.getScripts().initialize());
+            this.run(this.entity.scripts().initialize());
             this.initialized = true;
         }
         this.molang.variables(variables);
-        this.run(this.entity.getScripts().pre_animation());
+        this.run(this.entity.scripts().preAnimation());
 
         return this.select(this.molang, includeBody);
     }
@@ -132,12 +132,12 @@ public final class BedrockPlayerControllers {
 
     /** Selects draws in a sampled actor scope without rerunning its scripts. */
     Selection select(final BedrockMolang molang, final boolean includeBody) throws IOException {
-        molang.binding("geometry", this.entity.getGeometries());
-        molang.binding("texture", this.entity.getTextures());
-        molang.binding("material", this.entity.getMaterials());
+        molang.binding("geometry", this.entity.resources().geometries());
+        molang.binding("texture", this.entity.resources().textures());
+        molang.binding("material", this.entity.resources().materials());
         final List<Surface> surfaces = new ArrayList<>();
         boolean body = false;
-        for (final var reference : this.entity.getControllers()) {
+        for (final var reference : this.entity.controllers()) {
             if (!reference.condition().isBlank() && !this.value(molang, reference.condition()).getAsBoolean()) continue;
             final BedrockRenderController controller = this.controllers.get(reference.identifier());
             if (controller == null) continue;

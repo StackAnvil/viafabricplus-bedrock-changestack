@@ -31,9 +31,9 @@ import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.util.RandomSource;
-import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
-import org.cube.converter.util.element.Position3V;
-import org.cube.converter.util.element.UVMap;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.util.element.Vec3;
+import net.pistonmaster.cubeconverter.util.element.UVMap;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -45,7 +45,7 @@ final class BedrockCubeFacesTest {
     @Test
     void equivalentBoxAndExplicitFacesKeepTheSameSurfacesAndLateralTextureCoordinates() throws Exception {
         final JsonObject explicit = new JsonObject();
-        final UVMap box = UVMap.fromBoxUV(new Position3V(5, 6, 7), new Float[] {2F, 3F}, false);
+        final UVMap box = UVMap.fromBoxUV(new Vec3(5, 6, 7), new Float[] {2F, 3F}, false);
         box.getUvMap().forEach((direction, bounds) -> {
             final JsonObject face = new JsonObject();
             face.add("uv", vector(bounds[0], bounds[1]));

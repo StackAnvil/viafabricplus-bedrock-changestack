@@ -29,7 +29,7 @@ import com.viaversion.viaversion.libs.gson.JsonParser;
 
 import net.raphimc.viabedrock.protocol.model.SkinData;
 
-import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
 import org.junit.jupiter.api.Test;
 
 import java.awt.image.BufferedImage;

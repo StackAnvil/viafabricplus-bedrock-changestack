@@ -25,21 +25,23 @@ import com.google.gson.JsonParser;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
-import org.cube.converter.data.bedrock.BedrockEntityData;
-import org.cube.converter.data.bedrock.controller.BedrockRenderController;
-import org.cube.converter.parser.bedrock.controller.BedrockControllerParser;
+import net.pistonmaster.cubeconverter.data.bedrock.BedrockActorData;
+import net.pistonmaster.cubeconverter.data.bedrock.BedrockEntityData;
+import net.pistonmaster.cubeconverter.data.bedrock.controller.BedrockRenderController;
+import net.pistonmaster.cubeconverter.parser.bedrock.controller.BedrockControllerParser;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class BedrockActorRenderSelectionTest {
     @Test
     void evaluatesEveryMaterialDeclarationBeforeLaterDrawExpressions() throws Exception {
-        final var entity = new BedrockEntityData("minecraft:player",
-                new BedrockEntityData.Scripts(List.of(), List.of("v.trace=0;"),
-                        new BedrockEntityData.Scripts.Scale("1", "1", "1", "1"), List.of()),
-                List.of(new BedrockEntityData.RenderController("controller.render.actor", "")),
-                Map.of("base", "entity_alphatest", "glow", "entity_emissive_alpha"), Map.of(),
-                Map.of("default", "textures/custom"), Map.of("default", "geometry.custom"));
+        final var entity = BedrockEntityData.builder("minecraft:player")
+                .scripts(BedrockActorData.Scripts.builder()
+                        .preAnimation(List.of("v.trace=0;")).build())
+                .controllers(List.of(new BedrockActorData.RenderController("controller.render.actor", "")))
+                .materials(Map.of("base", "entity_alphatest", "glow", "entity_emissive_alpha"))
+                .textures(Map.of("default", "textures/custom"))
+                .geometries(Map.of("default", "geometry.custom")).build();
         final var controller = BedrockControllerParser.parse("""
                 {"render_controllers":{"controller.render.actor":{
                     "geometry":"Geometry.default","textures":["Texture.default"],
@@ -60,21 +62,25 @@ final class BedrockActorRenderSelectionTest {
 
     @Test
     void secondarySamplersPreserveExpressionsWithoutDrawingOrChangingBodyVisibility() throws Exception {
-        final var entity = new BedrockEntityData("minecraft:player",
-                new BedrockEntityData.Scripts(List.of(), List.of("v.counter=0;"),
-                        new BedrockEntityData.Scripts.Scale("1", "1", "1", "1"), List.of()),
-                List.of(new BedrockEntityData.RenderController("first", ""),
-                        new BedrockEntityData.RenderController("second", "v.counter==1")),
-                Map.of("default", "entity_alphatest"), Map.of(),
-                Map.of("default", "textures/entity/steve", "custom", "textures/custom"),
-                Map.of("default", "geometry.humanoid.custom"));
-        final var first = new BedrockRenderController("first", List.of(new BedrockRenderController.MaterialAssignment("*", "Material.default")),
-                "Geometry.default", List.of("q.property('body') ? Texture.default : Texture.custom",
-                        "v.counter=v.counter+1;return Texture.default;"), List.of(), List.of(), List.of(),
-                false, "1", BedrockRenderController.UvAnimation.IDENTITY);
-        final var second = new BedrockRenderController("second", List.of(new BedrockRenderController.MaterialAssignment("*", "Material.default")),
-                "Geometry.default", List.of("Texture.custom"), List.of(), List.of(), List.of(),
-                false, "v.counter", BedrockRenderController.UvAnimation.IDENTITY);
+        final var entity = BedrockEntityData.builder("minecraft:player")
+                .scripts(BedrockActorData.Scripts.builder()
+                        .preAnimation(List.of("v.counter=0;")).build())
+                .controllers(List.of(new BedrockActorData.RenderController("first", ""),
+                        new BedrockActorData.RenderController("second", "v.counter==1")))
+                .materials(Map.of("default", "entity_alphatest"))
+                .textures(Map.of("default", "textures/entity/steve", "custom", "textures/custom"))
+                .geometries(Map.of("default", "geometry.humanoid.custom")).build();
+        final var first = BedrockRenderController.builder("first")
+                .material("*", "Material.default")
+                .geometryExpression("Geometry.default")
+                .textureExpressions(List.of("q.property('body') ? Texture.default : Texture.custom",
+                        "v.counter=v.counter+1;return Texture.default;"))
+                .lightColorMultiplierExpression("1").build();
+        final var second = BedrockRenderController.builder("second")
+                .material("*", "Material.default")
+                .geometryExpression("Geometry.default")
+                .texture("Texture.custom")
+                .lightColorMultiplierExpression("v.counter").build();
         final var selection = new BedrockPlayerControllers(entity, Map.of("first", first, "second", second));
         final var custom = selection.select(0, Map.of("body", false), Map.of(), Map.of());
         assertFalse(custom.bodyVisible());
@@ -103,20 +109,29 @@ final class BedrockActorRenderSelectionTest {
         final var graph = BedrockActorAnimation.read(BedrockResourceLibrary.read(Map.of(
                 "library/vanilla/entity/player.entity.json", definition.toString().getBytes(StandardCharsets.UTF_8),
                 "library/vanilla/animation_controllers/pose.json", controllers.toString().getBytes(StandardCharsets.UTF_8))), BedrockClassicOptions.EMPTY);
-        final var entity = new BedrockEntityData("minecraft:player",
-                new BedrockEntityData.Scripts(List.of("v.counter=999;"), List.of("v.pick=0;"),
-                        new BedrockEntityData.Scripts.Scale("1", "1", "1", "1"), List.of()),
-                List.of(new BedrockEntityData.RenderController("controller.hands", "v.view && v.counter==11"),
-                        new BedrockEntityData.RenderController("controller.body", "!v.view")),
-                Map.of("default", "entity_alphatest"), Map.of(), Map.of("default", "textures/entity/steve"),
-                Map.of("default", "geometry.humanoid.custom", "hands", "geometry.hands"));
-        final var handsController = new BedrockRenderController("controller.hands", List.of(new BedrockRenderController.MaterialAssignment("*", "Material.default")),
-                "Array.models[v.pick]", List.of("Texture.default", "Texture.default"), List.of(), List.of(),
-                List.of(new BedrockRenderController.Array("Array.models", List.of("Geometry.default", "Geometry.hands"))),
-                true, "v.counter/11", new BedrockRenderController.UvAnimation("v.pick/4", "0", "0.5", "1"),
-                List.of(new BedrockRenderController.BoneVisibility("*", "0"), new BedrockRenderController.BoneVisibility("right*", "v.view")));
-        final var bodyController = new BedrockRenderController("controller.body", List.of(new BedrockRenderController.MaterialAssignment("*", "Material.default")),
-                "Geometry.default", List.of("Texture.default"), List.of(), List.of(), List.of(), false, "1", BedrockRenderController.UvAnimation.IDENTITY);
+        final var entity = BedrockEntityData.builder("minecraft:player")
+                .scripts(BedrockActorData.Scripts.builder()
+                        .initialize(List.of("v.counter=999;"))
+                        .preAnimation(List.of("v.pick=0;")).build())
+                .controllers(List.of(new BedrockActorData.RenderController("controller.hands", "v.view && v.counter==11"),
+                        new BedrockActorData.RenderController("controller.body", "!v.view")))
+                .materials(Map.of("default", "entity_alphatest"))
+                .textures(Map.of("default", "textures/entity/steve"))
+                .geometries(Map.of("default", "geometry.humanoid.custom", "hands", "geometry.hands")).build();
+        final var handsController = BedrockRenderController.builder("controller.hands")
+                .material("*", "Material.default")
+                .geometryExpression("Array.models[v.pick]")
+                .textureExpressions(List.of("Texture.default", "Texture.default"))
+                .geometries(List.of(new BedrockRenderController.Array("Array.models", List.of("Geometry.default", "Geometry.hands"))))
+                .ignoreLighting(true)
+                .lightColorMultiplierExpression("v.counter/11")
+                .uvAnimation(new BedrockRenderController.UvAnimation("v.pick/4", "0", "0.5", "1"))
+                .partVisibility(List.of(new BedrockRenderController.BoneVisibility("*", "0"), new BedrockRenderController.BoneVisibility("right*", "v.view"))).build();
+        final var bodyController = BedrockRenderController.builder("controller.body")
+                .material("*", "Material.default")
+                .geometryExpression("Geometry.default")
+                .texture("Texture.default")
+                .lightColorMultiplierExpression("1").build();
         final var selection = new BedrockPlayerControllers(entity, Map.of("controller.hands", handsController, "controller.body", bodyController));
         final var body = graph.playback();
         final var hands = body.fork();

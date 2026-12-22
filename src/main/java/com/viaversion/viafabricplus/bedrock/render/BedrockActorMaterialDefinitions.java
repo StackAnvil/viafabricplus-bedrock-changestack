@@ -21,7 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.render;
 
-import org.cube.converter.resource.ActorMaterials;
+import net.pistonmaster.cubeconverter.resource.ActorMaterials;
 
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viaversion.libs.gson.JsonElement;

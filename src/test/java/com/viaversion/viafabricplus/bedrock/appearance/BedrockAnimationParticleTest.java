@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import org.cube.converter.animation.AnimationEvents;
+import net.pistonmaster.cubeconverter.animation.AnimationEvents;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;

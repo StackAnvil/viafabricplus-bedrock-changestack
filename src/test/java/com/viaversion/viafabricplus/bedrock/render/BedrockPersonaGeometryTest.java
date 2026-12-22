@@ -27,8 +27,8 @@ import java.awt.image.BufferedImage;
 import java.util.List;
 import net.raphimc.viabedrock.protocol.model.SkinData;
 import net.minecraft.util.RandomSource;
-import org.cube.converter.model.element.Parent;
-import org.cube.converter.util.element.Position3V;
+import net.pistonmaster.cubeconverter.model.element.Bone;
+import net.pistonmaster.cubeconverter.util.element.Vec3;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -40,7 +40,7 @@ final class BedrockPersonaGeometryTest {
     @Test
     void buildsIndexedMeshFacesWithBedrockPivotsAndNormalizedUvs() {
         final JsonObject mesh = mesh();
-        final var bone = new Parent("head", new Position3V(2, 24, 0), Position3V.zero());
+        final var bone = new Bone("head", new Vec3(2, 24, 0), Vec3.zero());
         final JsonObject source = new JsonObject();
         source.add("poly_mesh", mesh);
         bone.getGeometry().read(source);
@@ -125,7 +125,7 @@ final class BedrockPersonaGeometryTest {
             "geometry.test.persona", "", data.toString(), bodyImage(), List.of());
 
         assertNotNull(geometry);
-        assertEquals("geometry.test.persona", geometry.model().getIdentifier());
+        assertEquals("geometry.test.persona", geometry.model().identifier());
         assertNull(geometry.face());
     }
 
@@ -172,7 +172,7 @@ final class BedrockPersonaGeometryTest {
 
         assertNotNull(geometry);
         assertNotNull(geometry.face());
-        assertEquals("geometry.animated_face_selected", geometry.face().model().getIdentifier());
+        assertEquals("geometry.animated_face_selected", geometry.face().model().identifier());
         assertNull(PlayerSkinGeometry.personaGeometry("geometry.test.persona", "geometry.animated_face_missing",
             data.toString(), bodyImage(), animations));
     }

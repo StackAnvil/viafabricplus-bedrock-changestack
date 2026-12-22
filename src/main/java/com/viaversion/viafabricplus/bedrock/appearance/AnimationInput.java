@@ -25,7 +25,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonPrimitive;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.libs.gson.JsonObject;
-import org.cube.converter.animation.Expression;
+import net.pistonmaster.cubeconverter.animation.Expression;
 
 import java.io.IOException;
 

@@ -25,7 +25,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
-import org.cube.converter.molang.parser.ParseException;
+import net.pistonmaster.cubeconverter.molang.parser.ParseException;
 
 import java.io.IOException;
 import java.util.ArrayList;

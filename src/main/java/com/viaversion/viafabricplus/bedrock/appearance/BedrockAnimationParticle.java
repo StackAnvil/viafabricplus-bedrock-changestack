@@ -21,7 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
-import org.cube.converter.animation.AnimationEvents;
+import net.pistonmaster.cubeconverter.animation.AnimationEvents;
 import java.util.List;
 import java.io.IOException;
 import java.util.ArrayList;

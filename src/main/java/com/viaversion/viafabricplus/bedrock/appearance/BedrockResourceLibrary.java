@@ -21,7 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
-import org.cube.converter.resource.EntityLayers;
+import net.pistonmaster.cubeconverter.resource.EntityLayers;
 import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorMaterialDefinitions;

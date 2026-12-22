@@ -29,7 +29,7 @@ import com.viaversion.viaversion.libs.gson.JsonParser;
 import net.raphimc.viabedrock.protocol.model.SkinData;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
 
 import java.awt.image.BufferedImage;
 import java.io.IOException;
@@ -95,7 +95,7 @@ final class PlayerSkinGeometry {
             final JsonObject normalized = normalizedClassicGeometry(name, geometryData);
             final JsonObject data = normalized == null ? parsed.getAsJsonObject() : normalized;
             final List<BedrockGeometryModel> models = BedrockGeometryModel.fromJson(data);
-            final BedrockGeometryModel model = models.stream().filter(value -> value.getIdentifier().equals(name)).findFirst()
+            final BedrockGeometryModel model = models.stream().filter(value -> value.identifier().equals(name)).findFirst()
                 .orElseGet(() -> models.isEmpty() ? null : models.getFirst());
             if (model == null) return null;
             final Map<String, JsonObject> meshes = normalized == null ? Map.of() : classicMeshes(normalized);
@@ -216,8 +216,8 @@ final class PlayerSkinGeometry {
                 }
             }
             final BedrockGeometryModel parsedBody = parsePersonaModel(body);
-            if (parsedBody.getTextureSize().getX() != skinImage.getWidth()
-                || parsedBody.getTextureSize().getY() != skinImage.getHeight()) {
+            if (parsedBody.textureSize().getX() != skinImage.getWidth()
+                || parsedBody.textureSize().getY() != skinImage.getHeight()) {
                 return null;
             }
             BedrockGeometry.playerModel(parsedBody, false, bodyMeshes);

@@ -33,7 +33,7 @@ import java.util.Set;
 import java.util.UUID;
 import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
-import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
 import org.junit.jupiter.api.Test;
 import org.joml.Matrix4f;
 import static org.junit.jupiter.api.Assertions.*;
@@ -121,7 +121,7 @@ final class BedrockHeldAttachableBindingsTest {
                 {"name":"rightitem","pivot":[-6,22,2],"texture_meshes":[
                  {"texture":"default","position":[0,0,0],"rotation":[0,0,0],"local_pivot":[8,0,0]}]}
                 """);
-        assertTrue(bow.getParents().getFirst().getCubes().isEmpty());
+        assertTrue(bow.bones().getFirst().getCubes().isEmpty());
         final var prepared = new BedrockHeldAttachableBindings(bow, Set.of("rightitem"));
         assertTrue(prepared.hasBindingPath(Set.of()));
         assertFalse(new BedrockHeldAttachableBindings(bow).hasBindingPath(Set.of()));

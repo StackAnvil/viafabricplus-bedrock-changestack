@@ -25,10 +25,10 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
 
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
-import org.cube.converter.model.element.BoneGeometry;
-import org.cube.converter.model.element.BoneTransforms;
-import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
-import org.cube.converter.util.element.Position3V;
+import net.pistonmaster.cubeconverter.model.element.BoneGeometry;
+import net.pistonmaster.cubeconverter.model.element.BoneTransforms;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.util.element.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
@@ -49,7 +49,7 @@ final class BedrockModelLocators {
 
     static Map<String, Locator> model(final BedrockGeometryModel model, final boolean modern) {
         final Map<String, Locator> locators = new LinkedHashMap<>();
-        for (final var bone : model.getParents()) {
+        for (final var bone : model.bones()) {
             add(locators, bone.getName(), bone.getPivot(), bone.getGeometry(), modern);
         }
         return Map.copyOf(locators);
@@ -77,12 +77,12 @@ final class BedrockModelLocators {
             fields.add("locators", authored);
             final BoneGeometry geometry = new BoneGeometry();
             geometry.read(fields);
-            add(locators, bone.get("name").getAsString(), new Position3V(bone.getAsJsonArray("pivot")), geometry, modern);
+            add(locators, bone.get("name").getAsString(), new Vec3(bone.getAsJsonArray("pivot")), geometry, modern);
         }
         return Map.copyOf(locators);
     }
 
-    private static void add(final Map<String, Locator> locators, final String name, final Position3V pivot,
+    private static void add(final Map<String, Locator> locators, final String name, final Vec3 pivot,
                             final BoneGeometry geometry, final boolean modern) {
         for (final var entry : geometry.locators().entrySet()) {
             final var locator = entry.getValue();
@@ -102,7 +102,7 @@ final class BedrockModelLocators {
             throw new IllegalArgumentException("Invalid model locator vector");
     }
 
-    private static void checkVector(final Position3V position) {
+    private static void checkVector(final Vec3 position) {
         final Vector3f vector = new Vector3f(position.getX(), position.getY(), position.getZ());
         if (!vector.isFinite() || Math.max(Math.max(Math.abs(vector.x), Math.abs(vector.y)), Math.abs(vector.z)) > 100000)
             throw new IllegalArgumentException("Model locator exceeds coordinate limits");

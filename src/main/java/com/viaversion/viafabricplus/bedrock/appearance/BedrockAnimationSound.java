@@ -21,7 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
-import org.cube.converter.animation.AnimationEvents;
+import net.pistonmaster.cubeconverter.animation.AnimationEvents;
 import java.util.List;
 
 /** Alias and locator declarations in timeline or controller entry order. */

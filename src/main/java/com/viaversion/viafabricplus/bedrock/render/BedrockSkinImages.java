@@ -28,19 +28,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.Arrays;
 import java.util.Objects;
-import org.cube.converter.model.element.Cube;
-import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
-import org.cube.converter.util.element.Direction;
-import org.cube.converter.util.element.Position3V;
-import org.cube.converter.util.element.UVMap;
+import net.pistonmaster.cubeconverter.model.element.Cube;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.util.element.Direction;
+import net.pistonmaster.cubeconverter.util.element.Vec3;
+import net.pistonmaster.cubeconverter.util.element.UVMap;
 
 final class BedrockSkinImages {
     private BedrockSkinImages() { }
 
     /** Projects authored head faces onto the atlas sampled by Java glyphs and skulls. */
     static BufferedImage javaHeadTexture(final BufferedImage source, final BedrockGeometryModel model) {
-        if (model == null || !Float.isFinite(model.getTextureSize().getX()) || !Float.isFinite(model.getTextureSize().getY())
-            || model.getTextureSize().getX() <= 0 || model.getTextureSize().getY() <= 0)
+        if (model == null || !Float.isFinite(model.textureSize().getX()) || !Float.isFinite(model.textureSize().getY())
+            || model.textureSize().getX() <= 0 || model.textureSize().getY() <= 0)
             return javaHeadTexture(source);
         final List<Cube> head = cubes(model, "head");
         final Cube face = head.stream().filter(cube -> cube.getInflate() <= 0).findFirst().orElse(null);
@@ -57,7 +57,7 @@ final class BedrockSkinImages {
     }
 
     private static List<Cube> cubes(final BedrockGeometryModel model, final String bone) {
-        return model.getParents().stream().filter(parent -> parent.getName().equalsIgnoreCase(bone))
+        return model.bones().stream().filter(parent -> parent.getName().equalsIgnoreCase(bone))
             .flatMap(parent -> parent.getCubes().entrySet().stream().sorted(Map.Entry.comparingByKey()).map(Map.Entry::getValue))
             .toList();
     }
@@ -70,7 +70,7 @@ final class BedrockSkinImages {
     }
 
     private static UVMap target(final int offset) {
-        return UVMap.fromBoxUV(new Position3V(8, 8, 8), new Float[]{(float) offset, 0F}, false);
+        return UVMap.fromBoxUV(new Vec3(8, 8, 8), new Float[]{(float) offset, 0F}, false);
     }
 
     private static boolean sameCoordinates(final BufferedImage source, final BedrockGeometryModel model,
@@ -81,8 +81,8 @@ final class BedrockSkinImages {
             final Float[] uv = cube.getUvMap().getUvMap().get(entry.getKey());
             if (uv == null) return false;
             for (int i = 0; i < 4; i++) {
-                final float pixels = uv[i] * (i % 2 == 0 ? source.getWidth() / model.getTextureSize().getX()
-                    : source.getHeight() / model.getTextureSize().getY());
+                final float pixels = uv[i] * (i % 2 == 0 ? source.getWidth() / model.textureSize().getX()
+                    : source.getHeight() / model.textureSize().getY());
                 if (pixels != entry.getValue()[i] * size / 64) return false;
             }
         }
@@ -112,8 +112,8 @@ final class BedrockSkinImages {
                     u = v;
                     v = 1 - previousU;
                 }
-                final int sourceX = (int) Math.floor((uv[0] + u * (uv[2] - uv[0])) * source.getWidth() / model.getTextureSize().getX());
-                final int sourceY = (int) Math.floor((uv[1] + v * (uv[3] - uv[1])) * source.getHeight() / model.getTextureSize().getY());
+                final int sourceX = (int) Math.floor((uv[0] + u * (uv[2] - uv[0])) * source.getWidth() / model.textureSize().getX());
+                final int sourceY = (int) Math.floor((uv[1] + v * (uv[3] - uv[1])) * source.getHeight() / model.textureSize().getY());
                 if (sourceX >= 0 && sourceY >= 0 && sourceX < source.getWidth() && sourceY < source.getHeight())
                     atlas.setRGB(x, y, source.getRGB(sourceX, sourceY));
             }

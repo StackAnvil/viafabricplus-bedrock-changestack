@@ -24,12 +24,12 @@ package com.viaversion.viafabricplus.bedrock.render;
 import java.awt.image.BufferedImage;
 import java.util.List;
 import net.raphimc.viabedrock.protocol.model.SkinData;
-import org.cube.converter.model.element.Cube;
-import org.cube.converter.model.element.Parent;
-import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
-import org.cube.converter.util.element.Position2V;
-import org.cube.converter.util.element.Position3V;
-import org.cube.converter.util.element.UVMap;
+import net.pistonmaster.cubeconverter.model.element.Cube;
+import net.pistonmaster.cubeconverter.model.element.Bone;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.util.element.Vec2;
+import net.pistonmaster.cubeconverter.util.element.Vec3;
+import net.pistonmaster.cubeconverter.util.element.UVMap;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -45,7 +45,7 @@ class BedrockSkinImagesTest {
             if (nativeSize == 64) assertSame(source, atlas);
             else assertNotSame(source, atlas);
             for (final int offset : new int[] {0, 32}) {
-                for (final var uv : UVMap.fromBoxUV(new Position3V(8, 8, 8), new Float[]{(float) offset, 0F}, false).getUvMap().values()) {
+                for (final var uv : UVMap.fromBoxUV(new Vec3(8, 8, 8), new Float[]{(float) offset, 0F}, false).getUvMap().values()) {
                     for (int y = Math.round(Math.min(uv[1], uv[3]) * 2); y < Math.round(Math.max(uv[1], uv[3]) * 2); y++) {
                         for (int x = Math.round(Math.min(uv[0], uv[2]) * 2); x < Math.round(Math.max(uv[0], uv[2]) * 2); x++)
                             assertEquals(source.getRGB(x * 64 / nativeSize, y * 64 / nativeSize), atlas.getRGB(x, y));
@@ -57,15 +57,15 @@ class BedrockSkinImagesTest {
     }
 
     private static BedrockGeometryModel head(final int textureSize) {
-        final var model = new BedrockGeometryModel("geometry.head", new Position2V(textureSize, textureSize));
-        final var bone = new Parent("head", new Position3V(0, 0, 0), new Position3V(0, 0, 0));
+        final var model = new BedrockGeometryModel("geometry.head", new Vec2(textureSize, textureSize));
+        final var bone = new Bone("head", new Vec3(0, 0, 0), new Vec3(0, 0, 0));
         for (final int offset : new int[] {0, 32}) {
-            final var cube = new Cube(new Position3V(0, 0, 0), new Position3V(-4, 24, -4), new Position3V(8, 8, 8),
-                new Position3V(0, 0, 0), false, UVMap.fromBoxUV(new Position3V(8, 8, 8), new Float[]{(float) offset, 0F}, false));
+            final var cube = new Cube(new Vec3(0, 0, 0), new Vec3(-4, 24, -4), new Vec3(8, 8, 8),
+                new Vec3(0, 0, 0), false, UVMap.fromBoxUV(new Vec3(8, 8, 8), new Float[]{(float) offset, 0F}, false));
             cube.setInflate(offset == 0 ? 0 : .25F);
             bone.getCubes().put(offset, cube);
         }
-        model.getParents().add(bone);
+        model.bones().add(bone);
         return model;
     }
 

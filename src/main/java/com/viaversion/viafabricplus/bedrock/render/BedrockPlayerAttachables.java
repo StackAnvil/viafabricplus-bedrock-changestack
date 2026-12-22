@@ -63,11 +63,11 @@ import net.minecraft.world.item.Items;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.api.util.StringUtil;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
-import org.cube.converter.data.bedrock.BedrockAttachableData;
-import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.data.bedrock.BedrockAttachableData;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
 import org.joml.Matrix4f;
-import org.cube.converter.molang.runtime.value.MutableObjectBinding;
-import org.cube.converter.molang.runtime.value.Value;
+import net.pistonmaster.cubeconverter.molang.runtime.value.MutableObjectBinding;
+import net.pistonmaster.cubeconverter.molang.runtime.value.Value;
 
 /** Native equipped pack models, with independent equipment lifetimes and connection-owned resources. */
 public final class BedrockPlayerAttachables {
@@ -168,7 +168,7 @@ public final class BedrockPlayerAttachables {
                 final String key = slotName(slot) + firstPerson;
                 var setup = resource.parentSetup.get(key);
                 if (setup == null) {
-                    setup = new BedrockActorAnimation.ParentSetup(resource.definition.getScripts().parentSetup(), context);
+                    setup = new BedrockActorAnimation.ParentSetup(resource.definition.scripts().parentSetup(), context);
                     resource.parentSetup.put(key, setup);
                 }
                 result.add(setup);
@@ -242,7 +242,7 @@ public final class BedrockPlayerAttachables {
             final Equipped equipped = entry.value();
             final Map<String, Object> slotVariables = new HashMap<>(variables);
             final String trimPath = hand ? null : BedrockArmorTrims.register(stack, slot == EquipmentSlot.LEGS,
-                    equipped.resource.definition.getTextures().get("default"));
+                    equipped.resource.definition.resources().textures().get("default"));
             slotVariables.put("has_trim", trimPath == null ? 0F : 1F);
             if (trimPath != null) slotVariables.put("trim_path", trimPath);
             try {
@@ -264,7 +264,7 @@ public final class BedrockPlayerAttachables {
                         geometry = equipped.resource.materialized.get(sourceKey);
                         if (geometry == null) try {
                             geometry = BedrockTextureMeshes.materialize(spriteGeometry, texturePixels(selected.textures().getFirst(), packs),
-                                    selected.textures().getFirst(), equipped.resource.definition.getTextures());
+                                    selected.textures().getFirst(), equipped.resource.definition.resources().textures());
                             equipped.resource.materialized.put(sourceKey, geometry);
                         } catch (IllegalArgumentException invalid) {
                             equipped.resource.unsupportedModels.add(sourceKey);
@@ -272,7 +272,7 @@ public final class BedrockPlayerAttachables {
                             break;
                         }
                     }
-                    if (geometry == null || geometry.getParents().stream().allMatch(parent -> parent.getCubes().isEmpty())) { supported = false; break; }
+                    if (geometry == null || geometry.bones().stream().allMatch(parent -> parent.getCubes().isEmpty())) { supported = false; break; }
                     final var binding = BINDINGS.get(selected.geometry());
                     final BedrockAttachableBindings.Resolved bindings = binding == null ? BedrockAttachableBindings.Resolved.EMPTY : equipped.playback == null
                             ? equipped.controllers.bindings(binding) : equipped.playback.bindings(binding);
@@ -335,7 +335,7 @@ public final class BedrockPlayerAttachables {
     }
 
     private static boolean hasHeldGeometry(final Resource resource, final ResourcePackStorage packs) {
-        for (final String identifier : resource.definition.getGeometries().values()) {
+        for (final String identifier : resource.definition.resources().geometries().values()) {
             final var binding = BINDINGS.get(identifier);
             final var geometry = resource.heldBindings.computeIfAbsent(identifier,
                     _ -> new BedrockHeldAttachableBindings(packs.getModels().entityModels().get(identifier), textureMeshBones(identifier)));

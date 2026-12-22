@@ -35,7 +35,7 @@ import net.minecraft.util.RandomSource;
 import net.raphimc.viabedrock.protocol.types.model.SkinType;
 import net.raphimc.viabedrock.protocol.types.primitive.ImageType;
 
-import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;

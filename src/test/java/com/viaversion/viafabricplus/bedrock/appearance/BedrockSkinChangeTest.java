@@ -32,7 +32,7 @@ import java.util.Map;
 import java.util.UUID;
 import net.raphimc.viabedrock.protocol.model.SkinData;
 import net.raphimc.viabedrock.protocol.types.model.SkinType;
-import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -123,7 +123,7 @@ final class BedrockSkinChangeTest {
         for (final String identifier : List.of("geometry.humanoid.custom", "geometry.humanoid.customSlim")) {
             final var model = BedrockClassicModel.read(geometry, identifier);
             final var decoded = BedrockGeometryModel.fromJson(model.geometry()).getFirst();
-            assertFalse(decoded.getParents().isEmpty());
+            assertFalse(decoded.bones().isEmpty());
         }
     }
 

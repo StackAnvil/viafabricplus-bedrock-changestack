@@ -27,12 +27,12 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.cube.converter.model.element.Parent;
-import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.model.element.Bone;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
 
 /** Prepared held geometry ancestry, with binding expressions resolved separately each frame. */
 final class BedrockHeldAttachableBindings {
-    private final List<List<Bone>> ancestry;
+    private final List<List<RenderedBone>> ancestry;
 
     BedrockHeldAttachableBindings(final BedrockGeometryModel geometry) {
         this(geometry, Set.of());
@@ -43,14 +43,14 @@ final class BedrockHeldAttachableBindings {
             this.ancestry = null;
             return;
         }
-        final Map<String, Parent> bones = new HashMap<>();
-        geometry.getParents().forEach(bone -> bones.put(bone.getName(), bone));
-        final List<List<Bone>> ancestry = new ArrayList<>();
-        for (final Parent bone : geometry.getParents()) {
+        final Map<String, Bone> bones = new HashMap<>();
+        geometry.bones().forEach(bone -> bones.put(bone.getName(), bone));
+        final List<List<RenderedBone>> ancestry = new ArrayList<>();
+        for (final Bone bone : geometry.bones()) {
             if (bone.getCubes().isEmpty() && !textureMeshBones.contains(bone.getName())) continue;
-            final List<Bone> chain = new ArrayList<>();
+            final List<RenderedBone> chain = new ArrayList<>();
             final Set<String> visited = new HashSet<>();
-            Parent ancestor = bone;
+            Bone ancestor = bone;
             while (ancestor != null) {
                 if (!visited.add(ancestor.getName())) {
                     this.ancestry = null;
@@ -58,7 +58,7 @@ final class BedrockHeldAttachableBindings {
                 }
                 final String name = ancestor.getName();
                 final String copiedName = name.replace("_", "");
-                chain.add(new Bone(name, copiedName.equalsIgnoreCase("rightitem") || copiedName.equalsIgnoreCase("leftitem")));
+                chain.add(new RenderedBone(name, copiedName.equalsIgnoreCase("rightitem") || copiedName.equalsIgnoreCase("leftitem")));
                 ancestor = bones.get(ancestor.getParent());
             }
             ancestry.add(List.copyOf(chain));
@@ -71,5 +71,5 @@ final class BedrockHeldAttachableBindings {
                 .allMatch(chain -> chain.stream().anyMatch(bone -> bone.copiedItem() || declarations.contains(bone.name())));
     }
 
-    private record Bone(String name, boolean copiedItem) {}
+    private record RenderedBone(String name, boolean copiedItem) {}
 }

@@ -25,10 +25,10 @@ import java.awt.image.BufferedImage;
 import java.util.Locale;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.util.RandomSource;
-import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
-import org.cube.converter.util.element.Direction;
-import org.cube.converter.util.element.Position3V;
-import org.cube.converter.util.element.UVMap;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.util.element.Direction;
+import net.pistonmaster.cubeconverter.util.element.Vec3;
+import net.pistonmaster.cubeconverter.util.element.UVMap;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -66,7 +66,7 @@ class BedrockFaceUvsTest {
         for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++)
             source.setRGB(x, y, 0xFF000000 | y << 8 | x);
         for (final Direction face : Direction.values()) for (final int sign : new int[]{-1, 1}) {
-            final Float[] destination = UVMap.fromBoxUV(new Position3V(8, 8, 8), new Float[]{0F, 0F}, false)
+            final Float[] destination = UVMap.fromBoxUV(new Vec3(8, 8, 8), new Float[]{0F, 0F}, false)
                     .getUvMap().get(face);
             final int left = Math.round(Math.min(destination[0], destination[2]));
             final int top = Math.round(Math.min(destination[1], destination[3]));

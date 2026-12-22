@@ -28,9 +28,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import org.cube.converter.data.bedrock.BedrockEntityData;
-import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
-import org.cube.converter.parser.bedrock.geometry.BedrockGeometryParser;
+import net.pistonmaster.cubeconverter.data.bedrock.BedrockEntityData;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.parser.bedrock.geometry.BedrockGeometryParser;
 
 /**
  * Target 1.26.60.5 actors whose renderers draw from code. Their client entity definitions declare only textures and
@@ -75,7 +75,7 @@ public enum BedrockHardcodedActor {
      */
     public BedrockPlayerControllers.Surface ropeSurface(final BedrockEntityData definition) {
         if (this != THROWN_TRIDENT) return null;
-        final String texture = definition.getTextures().get("loyalty_rope");
+        final String texture = definition.resources().textures().get("loyalty_rope");
         if (texture == null) return null;
         return new BedrockPlayerControllers.Surface(CONTROLLER, "", List.of(texture, ITEM_GLINT),
                 Map.of("*", "entity_loyalty_rope"), BedrockPlayerControllers.Uv.IDENTITY, List.of(), false, 1F, null);
@@ -89,17 +89,17 @@ public enum BedrockHardcodedActor {
     /** The surface this renderer draws, or null when the definition lacks its geometry or texture. */
     public BedrockPlayerControllers.Surface surface(final BedrockEntityData definition, final int variant,
                                                     final boolean enchanted) {
-        final String geometry = definition.getGeometries().get("default");
+        final String geometry = definition.resources().geometries().get("default");
         if (geometry == null) return null;
         final String material;
         final String texture;
         if (this == THROWN_TRIDENT) {
             material = enchanted ? "trident_glint" : "trident";
-            texture = definition.getTextures().get("default");
+            texture = definition.resources().textures().get("default");
         } else {
             material = "boat";
             final String key = variant >= 0 && variant < BOAT_TEXTURES.size() ? BOAT_TEXTURES.get(variant) : "default";
-            texture = definition.getTextures().getOrDefault(key, definition.getTextures().get("default"));
+            texture = definition.resources().textures().getOrDefault(key, definition.resources().textures().get("default"));
         }
         if (texture == null) return null;
         final List<String> textures = material.equals("trident_glint") ? List.of(texture, ITEM_GLINT) : List.of(texture);
@@ -129,7 +129,7 @@ public enum BedrockHardcodedActor {
                 if (stream == null) throw new IOException("Missing hardcoded actor geometry");
                 final Map<String, BedrockGeometryModel> geometries = new HashMap<>();
                 for (final var model : BedrockGeometryParser.parse(new String(stream.readAllBytes(), StandardCharsets.UTF_8)))
-                    geometries.put(model.getIdentifier(), model);
+                    geometries.put(model.identifier(), model);
                 builtinGeometries = Map.copyOf(geometries);
             } catch (IOException invalid) {
                 throw new UncheckedIOException(invalid);

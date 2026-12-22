@@ -72,15 +72,15 @@ final class BedrockEquipmentResourcesTest {
         final var inherited = BedrockEquipmentResources.merge(builtin, List.of());
         final var model = inherited.getModels().entityModels().get("geometry.armor.chest");
         assertNotNull(model);
-        assertEquals(64, model.getTextureSize().getX());
-        assertEquals(32, model.getTextureSize().getY());
-        assertEquals(1, model.getParents().size());
+        assertEquals(64, model.textureSize().getX());
+        assertEquals(32, model.textureSize().getY());
+        assertEquals(1, model.bones().size());
         final var replacement = new NativeActorLibrary.Layer(true, Map.of(
                 "manifest.json", manifest(),
                 "models/entity/base.json", new String(base, StandardCharsets.UTF_8)
                         .replace("\"texturewidth\":64", "\"texturewidth\":128").getBytes(StandardCharsets.UTF_8)));
         final var overridden = BedrockEquipmentResources.merge(builtin, List.of(replacement));
-        assertEquals(128, overridden.getModels().entityModels().get("geometry.armor.chest").getTextureSize().getX());
+        assertEquals(128, overridden.getModels().entityModels().get("geometry.armor.chest").textureSize().getX());
     }
 
     @Test

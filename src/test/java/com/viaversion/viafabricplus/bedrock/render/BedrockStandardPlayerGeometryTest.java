@@ -34,15 +34,15 @@ final class BedrockStandardPlayerGeometryTest {
         final var slim = BedrockPlayerSkins.standardGeometry(true);
         assertNotNull(wide);
         assertNotNull(slim);
-        assertEquals(64F, wide.model().getTextureSize().getX());
-        assertEquals(64F, slim.model().getTextureSize().getX());
+        assertEquals(64F, wide.model().textureSize().getX());
+        assertEquals(64F, slim.model().textureSize().getX());
         assertEquals(4F, armWidth(wide));
         assertEquals(3F, armWidth(slim));
         assertNull(BedrockProtocol.MAPPINGS.getBedrockSkinPacks());
     }
 
     private static float armWidth(final PlayerSkinGeometry.Geometry geometry) {
-        return geometry.model().getParents().stream()
+        return geometry.model().bones().stream()
                 .filter(bone -> bone.getName().equalsIgnoreCase("rightarm"))
                 .findFirst().orElseThrow().getCubes().values().iterator().next().getSize().getX();
     }

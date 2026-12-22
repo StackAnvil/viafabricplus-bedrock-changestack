@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
 import java.util.Map;
-import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
 import org.junit.jupiter.api.Test;
 
 final class BedrockAnimatedAngleTest {

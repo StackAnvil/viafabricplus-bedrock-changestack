@@ -89,7 +89,7 @@ final class BedrockGuiActorAppearanceTest {
                 assertEquals(1, frame.draws().surfaces().size());
                 final var draw = frame.draws().surfaces().getFirst();
                 assertTrue(selected.add(draw.textures().getFirst()));
-                assertFalse(appearance.model(draw.geometry()).getParents().isEmpty());
+                assertFalse(appearance.model(draw.geometry()).bones().isEmpty());
                 assertNotNull(appearance.image(draw.textures().getFirst()));
                 assertTrue(draw.materials().values().stream().allMatch(name -> appearance.materials().material(name).isPresent()));
                 assertFalse(frame.pose().isEmpty());

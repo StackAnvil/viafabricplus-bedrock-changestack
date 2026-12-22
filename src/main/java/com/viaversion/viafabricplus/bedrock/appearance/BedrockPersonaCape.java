@@ -26,9 +26,9 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 
-import org.cube.converter.util.element.Direction;
-import org.cube.converter.util.element.Position3V;
-import org.cube.converter.util.element.UVMap;
+import net.pistonmaster.cubeconverter.util.element.Direction;
+import net.pistonmaster.cubeconverter.util.element.Vec3;
+import net.pistonmaster.cubeconverter.util.element.UVMap;
 
 import java.awt.image.BufferedImage;
 import java.io.IOException;
@@ -202,7 +202,7 @@ record BedrockPersonaCape(
                             : bone.has("mirror") && bone.get("mirror").getAsBoolean();
             final var box =
                     UVMap.fromBoxUV(
-                            new Position3V(
+                            new Vec3(
                                     size.get(0).getAsFloat(),
                                     size.get(1).getAsFloat(),
                                     size.get(2).getAsFloat()),

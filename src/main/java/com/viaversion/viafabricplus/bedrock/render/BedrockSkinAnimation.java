@@ -30,7 +30,7 @@ import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import net.minecraft.resources.Identifier;
 import net.raphimc.viabedrock.protocol.model.SkinData;
 
-import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
 
 import java.awt.image.BufferedImage;
 import java.util.Objects;
@@ -66,8 +66,8 @@ final class BedrockSkinAnimation {
             final DoubleSupplier random) {
         this.random = Objects.requireNonNull(random);
         this.image = animation.image();
-        this.width = (int) model.getTextureSize().getX();
-        this.height = (int) model.getTextureSize().getY();
+        this.width = (int) model.textureSize().getX();
+        this.height = (int) model.textureSize().getY();
         this.blinkingExpression = animation.type() == 1 && animation.expression() == 1;
         final int declaredFrames = (int) animation.frames();
         if (this.image == null

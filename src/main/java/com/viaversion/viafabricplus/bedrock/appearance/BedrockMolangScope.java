@@ -25,10 +25,10 @@ import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.Locale;
 import java.util.Map;
-import org.cube.converter.molang.MoLangEngine;
-import org.cube.converter.molang.runtime.Scope;
-import org.cube.converter.molang.runtime.value.ObjectProperty;
-import org.cube.converter.molang.runtime.value.Value;
+import net.pistonmaster.cubeconverter.molang.MoLangEngine;
+import net.pistonmaster.cubeconverter.molang.runtime.Scope;
+import net.pistonmaster.cubeconverter.molang.runtime.value.ObjectProperty;
+import net.pistonmaster.cubeconverter.molang.runtime.value.Value;
 
 /**
  * A case-insensitive Molang scope that stores names in lowercase. Mocha's scope folds the case of every name it

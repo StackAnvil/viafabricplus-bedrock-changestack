@@ -35,10 +35,10 @@ class BedrockPlayerGeometryTest {
                 }]}
                 """);
         assertNotNull(geometry);
-        assertEquals(128F, geometry.model().getTextureSize().getX());
-        assertEquals(1, geometry.model().getParents().size());
-        assertEquals("hat", geometry.model().getParents().getFirst().getName());
-        assertEquals(1, geometry.model().getParents().getFirst().getCubes().size());
+        assertEquals(128F, geometry.model().textureSize().getX());
+        assertEquals(1, geometry.model().bones().size());
+        assertEquals("hat", geometry.model().bones().getFirst().getName());
+        assertEquals(1, geometry.model().bones().getFirst().getCubes().size());
     }
 
     @Test

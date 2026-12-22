@@ -177,7 +177,7 @@ public final class BedrockEntityResources {
             this.library = library;
             this.identifier = identifier;
             this.ignoresOcclusion = BedrockActorOcclusion.ignoresOcclusion(
-                    packs.getEntities().get(identifier).entityData().getMaterials().values(),
+                    packs.getEntities().get(identifier).entityData().resources().materials().values(),
                     BedrockActorMaterialDefinitions.load(packs));
         }
 

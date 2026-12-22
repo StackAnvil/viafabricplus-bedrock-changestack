@@ -30,7 +30,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 
-import org.cube.converter.parser.bedrock.geometry.LegacyGeometry;
+import net.pistonmaster.cubeconverter.parser.bedrock.geometry.LegacyGeometry;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;

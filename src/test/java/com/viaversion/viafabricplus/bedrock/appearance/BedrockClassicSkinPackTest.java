@@ -35,7 +35,7 @@ import java.util.zip.ZipOutputStream;
 import javax.imageio.ImageIO;
 import net.raphimc.viabedrock.protocol.model.SkinData;
 import net.raphimc.viabedrock.protocol.types.model.SkinType;
-import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -267,7 +267,7 @@ final class BedrockClassicSkinPackTest {
         final var wire = restored.skinData("unused standard geometry");
         assertEquals(model.geometry(), wire.geometryData());
         assertEquals(model.resourcePatch(), wire.skinResourcePatch());
-        assertEquals(2, BedrockGeometryModel.fromJson(wire.geometryData()).getFirst().getParents().size());
+        assertEquals(2, BedrockGeometryModel.fromJson(wire.geometryData()).getFirst().bones().size());
         Assertions.assertFalse(wire.persona());
         assertThrows(IOException.class, () -> store.setSlim("123", true));
         store.select("123", BedrockAppearanceStore.Selection.STEVE);

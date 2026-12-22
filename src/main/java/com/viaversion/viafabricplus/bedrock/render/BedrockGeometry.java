@@ -21,7 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.render;
 
-import org.cube.converter.resource.BoneMaterials;
+import net.pistonmaster.cubeconverter.resource.BoneMaterials;
 
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
 import com.viaversion.viaversion.libs.gson.JsonObject;
@@ -40,13 +40,13 @@ import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.core.Direction;
-import org.cube.converter.model.element.BoneGeometry;
-import org.cube.converter.model.element.Cube;
-import org.cube.converter.model.element.Parent;
-import org.cube.converter.model.element.PolygonMesh;
-import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
-import org.cube.converter.util.element.UVMap;
-import org.cube.converter.util.element.UVMap.UVType;
+import net.pistonmaster.cubeconverter.model.element.BoneGeometry;
+import net.pistonmaster.cubeconverter.model.element.Cube;
+import net.pistonmaster.cubeconverter.model.element.Bone;
+import net.pistonmaster.cubeconverter.model.element.PolygonMesh;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.util.element.UVMap;
+import net.pistonmaster.cubeconverter.util.element.UVMap.UVType;
 import org.joml.Vector3f;
 
 /** Builds client models from the geometry that ViaBedrock has already parsed. */
@@ -67,7 +67,7 @@ public final class BedrockGeometry {
     }
 
     public static Model<EntityRenderState> entityModel(final BedrockGeometryModel geometry) {
-        return entityModel(geometry, geometry.getParents().stream().map(parent -> parent.getName()).collect(Collectors.toSet()));
+        return entityModel(geometry, geometry.bones().stream().map(parent -> parent.getName()).collect(Collectors.toSet()));
     }
 
     public static Model<EntityRenderState> entityModel(final BedrockGeometryModel geometry, final Set<String> bones) {
@@ -150,7 +150,7 @@ public final class BedrockGeometry {
     /** Only surfaces need materials; empty ancestors remain in every model for transforms and bindings. */
     public static Map<String, Set<String>> partitionMaterials(final BedrockGeometryModel geometry,
             final Map<String, JsonObject> meshes, final Map<String, String> materials) {
-        return BoneMaterials.partition(geometry.getParents().stream()
+        return BoneMaterials.partition(geometry.bones().stream()
                 .filter(parent -> !parent.getGeometry().neverRender())
                 .filter(parent -> !parent.getCubes().isEmpty() || meshes.containsKey(parent.getName()))
                 .map(parent -> parent.getName()).toList(), materials);
@@ -164,11 +164,11 @@ public final class BedrockGeometry {
     private static ModelPart root(final BedrockGeometryModel geometry, final boolean player,
                                   final Map<String, JsonObject> meshes, final Map<String, ModelPart> parts,
                                   final Map<String, ModelPart> rootChildren, final Predicate<String> selectedBones) {
-        final Map<String, Bone> bones = new HashMap<>();
-        final float textureWidth = geometry.getTextureSize().getX();
-        final float textureHeight = geometry.getTextureSize().getY();
+        final Map<String, RenderedBone> bones = new HashMap<>();
+        final float textureWidth = geometry.textureSize().getX();
+        final float textureHeight = geometry.textureSize().getY();
 
-        for (Parent parent : geometry.getParents()) {
+        for (Bone parent : geometry.bones()) {
             final Map<String, ModelPart> children = new HashMap<>();
             final ModelPart part = new ModelPart(List.of(), children);
             part.setRotation(parent.getRotation().getX() * DEGREES_TO_RADIANS, parent.getRotation().getY() * DEGREES_TO_RADIANS, parent.getRotation().getZ() * DEGREES_TO_RADIANS);
@@ -181,15 +181,15 @@ public final class BedrockGeometry {
             if (mesh != null && drawable) {
                 children.put("mesh", meshPart(mesh, parent, textureWidth, textureHeight));
             }
-            bones.put(parent.getName(), new Bone(parent, part, children));
+            bones.put(parent.getName(), new RenderedBone(parent, part, children));
             if (parts != null) parts.put(parent.getName(), part);
         }
 
         final Map<String, ModelPart> roots = rootChildren == null ? new HashMap<>() : rootChildren;
         final Map<String, Map<String, ModelPart>> playerChildren = new HashMap<>();
-        for (Bone bone : bones.values()) {
+        for (RenderedBone bone : bones.values()) {
             final String name = player ? playerPartName(bone.definition.getName()) : bone.definition.getName();
-            final Bone parent = bones.get(bone.definition.getParent());
+            final RenderedBone parent = bones.get(bone.definition.getParent());
             final boolean directPlayerPart = player && (PLAYER_PARTS.contains(name) || PLAYER_OVERLAYS.containsKey(name));
             // Bedrock pivots are absolute; ModelPart pivots are relative to their parent.
             final float parentX = directPlayerPart || parent == null ? 0 : parent.definition.getPivot().getX();
@@ -218,12 +218,12 @@ public final class BedrockGeometry {
                 }
             }
             for (Map.Entry<String, String> overlay : PLAYER_OVERLAYS.entrySet()) {
-                final Bone bone = bones.values().stream()
+                final RenderedBone bone = bones.values().stream()
                     .filter(value -> playerPartName(value.definition.getName()).equals(overlay.getKey()))
                     .findFirst().orElse(null);
                 final ModelPart overlayPart = bone == null ? new ModelPart(List.of(), Map.of()) : bone.part;
                 if (bone != null) {
-                    final Bone body = bones.values().stream()
+                    final RenderedBone body = bones.values().stream()
                         .filter(value -> playerPartName(value.definition.getName()).equals(overlay.getValue()))
                         .findFirst().orElse(null);
                     final float parentX = body == null ? 0 : body.definition.getPivot().getX();
@@ -238,7 +238,7 @@ public final class BedrockGeometry {
         return new ModelPart(List.of(), roots);
     }
 
-    static ModelPart meshPart(final JsonObject mesh, final Parent bone, final float textureWidth, final float textureHeight) {
+    static ModelPart meshPart(final JsonObject mesh, final Bone bone, final float textureWidth, final float textureHeight) {
         final var faces = PolygonMesh.read(mesh, textureWidth, textureHeight, 65536, MAX_MESH_FACES).polygons();
         final List<ModelPart.Cube> cubes = new ArrayList<>(faces.size());
         for (final var face : faces) {
@@ -248,7 +248,7 @@ public final class BedrockGeometry {
         return new ModelPart(cubes, Map.of());
     }
 
-    private static ModelPart.Cube meshFace(final List<BoneGeometry.Vertex> face, final Parent bone) {
+    private static ModelPart.Cube meshFace(final List<BoneGeometry.Vertex> face, final Bone bone) {
         final ModelPart.Vertex[] vertices = new ModelPart.Vertex[4];
         final Vector3f normal = new Vector3f();
         for (int i = 0; i < face.size(); i++) {
@@ -280,7 +280,7 @@ public final class BedrockGeometry {
         return cube;
     }
 
-    private static ModelPart cubePart(final Cube cube, final Parent bone, final float textureWidth, final float textureHeight) {
+    private static ModelPart cubePart(final Cube cube, final Bone bone, final float textureWidth, final float textureHeight) {
         final float pivotX = cube.getPivot().getX();
         final float pivotY = cube.getPivot().getY();
         final float pivotZ = cube.getPivot().getZ();
@@ -341,7 +341,7 @@ public final class BedrockGeometry {
         }
     }
 
-    private static org.cube.converter.util.element.Direction sourceFace(final Direction direction) {
+    private static net.pistonmaster.cubeconverter.util.element.Direction sourceFace(final Direction direction) {
         final Direction source = switch (direction) {
             case DOWN -> Direction.UP;
             case UP -> Direction.DOWN;
@@ -349,7 +349,7 @@ public final class BedrockGeometry {
             case EAST -> Direction.WEST;
             default -> direction;
         };
-        return org.cube.converter.util.element.Direction.valueOf(source.name());
+        return net.pistonmaster.cubeconverter.util.element.Direction.valueOf(source.name());
     }
 
     private static String playerPartName(final String name) {
@@ -366,6 +366,6 @@ public final class BedrockGeometry {
         };
     }
 
-    private record Bone(Parent definition, ModelPart part, Map<String, ModelPart> children) {
+    private record RenderedBone(Bone definition, ModelPart part, Map<String, ModelPart> children) {
     }
 }

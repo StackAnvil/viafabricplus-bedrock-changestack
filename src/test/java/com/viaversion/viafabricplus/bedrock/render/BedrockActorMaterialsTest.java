@@ -21,12 +21,12 @@
 
 package com.viaversion.viafabricplus.bedrock.render;
 
-import org.cube.converter.resource.BoneMaterials;
+import net.pistonmaster.cubeconverter.resource.BoneMaterials;
 
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
-import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;

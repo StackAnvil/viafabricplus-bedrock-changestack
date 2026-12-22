@@ -33,7 +33,7 @@ import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
-import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -78,7 +78,7 @@ public final class BedrockAnimatedModel {
         final Map<String, ModelPart> normalized = new HashMap<>();
         parts.forEach((name, part) -> { normalized.put(this.boneName(name), part); this.names.put(part, name); });
         this.parts = Map.copyOf(normalized);
-        for (final var definition : geometry.getParents()) {
+        for (final var definition : geometry.bones()) {
             final ModelPart child = parts.get(definition.getName());
             final ModelPart parent = parts.get(definition.getParent());
             if (parent != null) this.parents.put(child, parent);

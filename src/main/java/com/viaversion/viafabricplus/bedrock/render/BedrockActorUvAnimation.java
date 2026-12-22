@@ -22,7 +22,7 @@
 package com.viaversion.viafabricplus.bedrock.render;
 
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
-import org.cube.converter.data.bedrock.controller.BedrockRenderController;
+import net.pistonmaster.cubeconverter.data.bedrock.controller.BedrockRenderController;
 
 /** Render-controller UV expressions share the sampled actor's variable scope. */
 record BedrockActorUvAnimation(String offsetU, String offsetV, String scaleU, String scaleV) {

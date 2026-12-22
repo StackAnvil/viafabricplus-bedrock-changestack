@@ -27,7 +27,7 @@ import java.awt.image.BufferedImage;
 import java.util.Arrays;
 import java.util.Map;
 import net.minecraft.util.RandomSource;
-import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -37,7 +37,7 @@ final class BedrockTextureMeshesTest {
         final var image = new BufferedImage(32, 16, BufferedImage.TYPE_INT_ARGB);
         image.setRGB(1, 0, -1);
         final var model = materialize(geometry("\"default\""), image);
-        final var cube = model.getParents().getFirst().getCubes().get(0);
+        final var cube = model.bones().getFirst().getCubes().get(0);
         assertEquals(2F, cube.getSize().getY());
         assertEquals(.5F, cube.getPosition().getX());
     }
@@ -49,7 +49,7 @@ final class BedrockTextureMeshesTest {
         image.setRGB(5, 6, 0x02FFFFFF);
         final var source = geometry("{\"position\":[0,-5,-3],\"rotation\":[90,0,-49],\"texture\":\"default\"}");
         final var model = materialize(source, image);
-        final var cubes = model.getParents().getFirst().getCubes();
+        final var cubes = model.bones().getFirst().getCubes();
         assertEquals(1, cubes.size());
         final var cube = cubes.values().iterator().next();
         assertEquals(2.5F, cube.getPosition().getX());
@@ -78,7 +78,7 @@ final class BedrockTextureMeshesTest {
         final var image = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
         image.setRGB(4, 5, -1);
         final var source = geometry("{\"texture\":\"default\",\"position\":[7,8,9],\"local_pivot\":[1,2,3],\"scale\":[2,3,4],\"use_pixel_depth\":false}");
-        final var cube = materialize(source, image).getParents().getFirst().getCubes().get(0);
+        final var cube = materialize(source, image).bones().getFirst().getCubes().get(0);
         assertEquals(14F, cube.getPosition().getX());
         assertEquals(6F, cube.getPosition().getY());
         assertEquals(26F, cube.getPosition().getZ());
@@ -93,7 +93,7 @@ final class BedrockTextureMeshesTest {
         final var image = new BufferedImage(32, 16, BufferedImage.TYPE_INT_ARGB);
         image.setRGB(0, 0, -1);
         final var source = geometry("{\"texture\":\"default\",\"scale\":2,\"use_pixel_depth\":false}");
-        final var size = materialize(source, image).getParents().getFirst().getCubes().get(0).getSize();
+        final var size = materialize(source, image).bones().getFirst().getCubes().get(0).getSize();
         assertArrayEquals(new float[]{1F, 2F, 2F}, size.toArray());
     }
 

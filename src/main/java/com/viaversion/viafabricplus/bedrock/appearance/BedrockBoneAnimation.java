@@ -22,11 +22,11 @@
 package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.google.gson.JsonPrimitive;
-import org.cube.converter.animation.AnimationClip;
-import org.cube.converter.animation.AnimationTiming;
-import org.cube.converter.animation.BoneTrack;
-import org.cube.converter.animation.ChannelSampler;
-import org.cube.converter.animation.Expression;
+import net.pistonmaster.cubeconverter.animation.AnimationClip;
+import net.pistonmaster.cubeconverter.animation.AnimationTiming;
+import net.pistonmaster.cubeconverter.animation.BoneTrack;
+import net.pistonmaster.cubeconverter.animation.ChannelSampler;
+import net.pistonmaster.cubeconverter.animation.Expression;
 import com.google.gson.JsonObject;
 
 import java.io.IOException;
@@ -39,7 +39,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
-import org.cube.converter.molang.parser.ParseException;
+import net.pistonmaster.cubeconverter.molang.parser.ParseException;
 
 /** Immutable animation tracks with a separate Molang environment for each playback. */
 public final class BedrockBoneAnimation {

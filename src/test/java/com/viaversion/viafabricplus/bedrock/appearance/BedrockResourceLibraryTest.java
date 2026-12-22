@@ -33,7 +33,7 @@ import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
-import org.cube.converter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
@@ -424,7 +424,7 @@ final class BedrockResourceLibraryTest {
                                 BedrockClassicModel.read("{}", "geometry.test", library::model)
                                         .geometry())
                         .getFirst();
-        assertEquals(10, geometry.getParents().getFirst().getPivot().getX());
+        assertEquals(10, geometry.bones().getFirst().getPivot().getX());
     }
 
     @Test
