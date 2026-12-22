@@ -44,7 +44,7 @@ record BedrockSoundEvent(
 
     static BedrockSoundEvent read(final JsonObject definition) throws IOException {
         try {
-            return from(SoundDefinition.read(GsonTrees.toViaVersion(definition).getAsJsonObject()));
+            return from(SoundDefinition.DECODER.decode(GsonTrees.toViaVersion(definition)));
         } catch (RuntimeException invalid) {
             throw new IOException("Invalid sound definition", invalid);
         }

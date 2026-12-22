@@ -121,9 +121,9 @@ final class BedrockParticleEffect {
         final var spin = emitter.spin();
         this.rotation = BedrockMolang.Program.parse(GsonTrees.toMinecraft(spin.rotation()), 0);
         this.rotationRate = BedrockMolang.Program.parse(GsonTrees.toMinecraft(spin.rotationRate()), 0);
-        this.motion = Motion.read(emitter.dynamic());
-        this.collision = BedrockParticleCollision.read(emitter.collision());
-        this.parametric = ParametricMotion.read(emitter.parametric());
+        this.motion = Motion.read(emitter.get(ParticleComponents.DYNAMIC));
+        this.collision = BedrockParticleCollision.read(emitter.get(ParticleComponents.COLLISION));
+        this.parametric = ParametricMotion.read(emitter.get(ParticleComponents.PARAMETRIC));
         this.billboard = Billboard.read(object(components, "particle_appearance_billboard"));
         if (!Set.of("particles_alpha", "particles_blend", "particles_opaque", "particles_add").contains(this.material))
             throw new IOException("Unsupported particle material: " + this.material);

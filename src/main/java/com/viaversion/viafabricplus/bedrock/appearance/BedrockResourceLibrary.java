@@ -663,7 +663,7 @@ final class BedrockResourceLibrary {
                 final var document = GsonTrees.toViaVersion(json(bytes)).getAsJsonObject();
                 ResourceLibrary.soundDefinitions(document).forEach((name, value) -> {
                     try {
-                        sounds.put(name, BedrockSoundEvent.from(SoundDefinition.read(value)));
+                        sounds.put(name, BedrockSoundEvent.from(SoundDefinition.DECODER.decode(value, name)));
                     } catch (IllegalArgumentException invalid) {
                         sounds.remove(name);
                         Logger.getLogger(BedrockResourceLibrary.class.getName()).log(Level.WARNING,
