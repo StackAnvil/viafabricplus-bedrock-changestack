@@ -48,6 +48,9 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.metadata.IIOMetadataNode;
+import javax.imageio.stream.MemoryCacheImageInputStream;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import com.viaversion.viafabricplus.bedrock.render.BedrockDynamicTexture;
@@ -242,10 +245,10 @@ public final class BedrockImageCache {
             final boolean contain) {
         final Image image = IMAGES.get(key);
         if (image != null) {
-            final Placement placement = place(image.width(), image.height(), width, height, contain);
+            final Placement placement = place(image.width(), image.frameHeight(), width, height, contain);
             if (placement != null) {
                 graphics.blit(GuiPipeline.TEXTURED, image.id(), x + placement.x(), y + placement.y(),
-                    placement.u(), placement.v(), placement.width(), placement.height(),
+                    placement.u(), placement.v() + image.frameOffset(), placement.width(), placement.height(),
                     placement.sourceWidth(), placement.sourceHeight(), image.width(), image.height());
             }
             return true;
@@ -255,6 +258,14 @@ public final class BedrockImageCache {
                 try {
                     final byte[] bytes = source.read();
                     if (bytes.length > MAX_BYTES) throw new IOException("Image is too large");
+                    if (bytes.length >= 6 && bytes[0] == 'G' && bytes[1] == 'I' && bytes[2] == 'F') {
+                        final Animation animation = animation(bytes);
+                        if (animation != null) {
+                            final ByteArrayOutputStream output = new ByteArrayOutputStream();
+                            ImageIO.write(animation.strip(), "png", output);
+                            return new Decoded(NativeImage.read(output.toByteArray()), animation.ends());
+                        }
+                    }
                     final NativeImage pixels = NativeImage.read(isPng(bytes)
                         ? bytes : convertImage(bytes, sourceLimit));
                     if (pixels.getWidth() > sourceLimit || pixels.getHeight() > sourceLimit) {
@@ -268,7 +279,7 @@ public final class BedrockImageCache {
                         final NativeImage scaled = new NativeImage(pixels.format(), scaledWidth, scaledHeight, false);
                         try {
                             pixels.resizeSubRectTo(0, 0, pixels.getWidth(), pixels.getHeight(), scaled);
-                            return scaled;
+                            return new Decoded(scaled, null);
                         } catch (Exception exception) {
                             scaled.close();
                             throw exception;
@@ -276,21 +287,22 @@ public final class BedrockImageCache {
                             pixels.close();
                         }
                     }
-                    return pixels;
+                    return new Decoded(pixels, null);
                 } catch (Exception exception) {
                     throw new IllegalStateException("Could not load image", exception);
                 }
-            }).whenComplete((pixels, error) -> Minecraft.getInstance().execute(() -> {
+            }).whenComplete((decoded, error) -> Minecraft.getInstance().execute(() -> {
                 LOADING.remove(key);
                 if (error != null) {
                     FAILED.add(key);
                     ViaFabricPlusBedrock.impl().logger().warn("Could not load Bedrock image", error);
                     return;
                 }
+                final NativeImage pixels = decoded.pixels();
                 final Identifier id = Identifier.fromNamespaceAndPath("viafabricplus-bedrock",
                     "image/" + UUID.randomUUID());
                 Minecraft.getInstance().getTextureManager().registerProvider(id, new BedrockDynamicTexture(() -> key, pixels));
-                IMAGES.put(key, new Image(id, pixels.getWidth(), pixels.getHeight()));
+                IMAGES.put(key, new Image(id, pixels.getWidth(), pixels.getHeight(), decoded.ends()));
                 if (IMAGES.size() > MAX_IMAGES) {
                     final Iterator<Image> oldest = IMAGES.values().iterator();
                     Minecraft.getInstance().getTextureManager().release(oldest.next().id());
@@ -358,7 +370,57 @@ public final class BedrockImageCache {
         byte[] read() throws Exception;
     }
 
-    private record Image(Identifier id, int width, int height) {
+    // Gatherings badges use complete GIF frames. Pack them into one bounded texture so
+    // animation needs neither network requests nor texture uploads on the render thread.
+    static @Nullable Animation animation(final byte[] bytes) throws IOException {
+        final ImageReader reader = ImageIO.getImageReadersByFormatName("gif").next();
+        try (var input = new MemoryCacheImageInputStream(new ByteArrayInputStream(bytes))) {
+            reader.setInput(input);
+            final int width = reader.getWidth(0);
+            final int height = reader.getHeight(0);
+            if (width <= 0 || height <= 0 || width > 2048 || height > 1024) return null;
+            final int count = reader.getNumImages(true);
+            if (count < 2 || count > Math.min(128, 2048 / height)) return null;
+            final int[] ends = new int[count];
+            final BufferedImage strip = new BufferedImage(width, height * count, BufferedImage.TYPE_INT_ARGB);
+            final Graphics2D painter = strip.createGraphics();
+            try {
+                int elapsed = 0;
+                for (int i = 0; i < count; i++) {
+                    if (reader.getWidth(i) != width || reader.getHeight(i) != height) return null;
+                    final var metadata = reader.getImageMetadata(i);
+                    final var root = (IIOMetadataNode) metadata.getAsTree(metadata.getNativeMetadataFormatName());
+                    final var control = (IIOMetadataNode) root.getElementsByTagName("GraphicControlExtension").item(0);
+                    final int delay = control == null ? 0 : Integer.parseInt(control.getAttribute("delayTime"));
+                    elapsed += delay > 0 ? delay * 10 : 100;
+                    ends[i] = elapsed;
+                    painter.drawImage(reader.read(i), 0, i * height, null);
+                }
+            } finally {
+                painter.dispose();
+            }
+            return new Animation(strip, ends);
+        } finally {
+            reader.dispose();
+        }
+    }
+
+    record Animation(BufferedImage strip, int[] ends) { }
+
+    private record Decoded(NativeImage pixels, int @Nullable [] ends) { }
+
+    private record Image(Identifier id, int width, int height, int @Nullable [] ends) {
+        int frameHeight() {
+            return this.ends == null ? this.height : this.height / this.ends.length;
+        }
+
+        int frameOffset() {
+            if (this.ends == null) return 0;
+            final int time = Math.floorMod(System.nanoTime() / 1_000_000L, this.ends[this.ends.length - 1]);
+            int frame = 0;
+            while (time >= this.ends[frame]) frame++;
+            return frame * this.frameHeight();
+        }
     }
 
     /** A blit offset from the target box's top-left corner. */

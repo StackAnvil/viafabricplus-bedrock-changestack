@@ -23,11 +23,35 @@ package com.viaversion.viafabricplus.bedrock.servers;
 
 import com.google.gson.JsonParser;
 import java.io.IOException;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BedrockServerCatalogTest {
+
+    @Test
+    void promotionsRankMatchingConnectActionsWithoutChangingTheServerList() throws IOException {
+        final var servers = BedrockServerCatalog.parse(JsonParser.parseString("""
+            {"data":{"Items":[
+              {"Id":"a","Title":{"NEUTRAL":"A"},"DisplayProperties":{"promotion":{
+                "buttonActionType":"connect","buttonActionUri":"a","promotionRank":2}}},
+              {"Id":"b","Title":{"NEUTRAL":"B"},"DisplayProperties":{"experienceId":"farm","promotion":{
+                "buttonActionType":"connect","buttonActionUri":"farm","promotionRank":1,
+                "buttonText":"Farm It!","caption":"Play Now!","badgeImageUri":"farm.gif"}}},
+              {"Id":"c","Title":{"NEUTRAL":"C"},"DisplayProperties":{"promotion":{
+                "buttonActionType":"connect","buttonActionUri":"other"}}},
+              {"Id":"d","Title":{"NEUTRAL":"D"},"DisplayProperties":{"promotion":{
+                "buttonActionType":"open","buttonActionUri":"d"}}},
+              {"Id":"e","Title":{"NEUTRAL":"E"},"DisplayProperties":{}}
+            ]}}
+            """).getAsJsonObject());
+        final var promoted = BedrockServerCatalog.promotions(servers);
+        assertEquals(List.of("a", "b", "c", "d", "e"), servers.stream().map(BedrockServerCatalog.Server::id).toList());
+        assertEquals(List.of(servers.get(1), servers.get(0)), promoted);
+        assertEquals(new BedrockServerCatalog.Promotion("farm.gif", "Play Now!", "Farm It!", 1), promoted.getFirst().promotion());
+        assertTrue(BedrockServerCatalog.promotions(servers.subList(2, 5)).isEmpty());
+    }
 
     @Test
     void unknownPlayerCountsLeaveRoomForDirectStatusWhileZeroIsPreserved() throws IOException {

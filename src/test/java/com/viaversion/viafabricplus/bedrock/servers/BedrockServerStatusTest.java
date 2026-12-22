@@ -67,7 +67,7 @@ final class BedrockServerStatusTest {
         try (final var listener = new ServerSocket(0, 4, InetAddress.getByName("127.0.0.1"))) {
             listener.setSoTimeout(5000);
             final var server = new BedrockServerCatalog.Server("local", "local", "Local", "", "", "127.0.0.1",
-                listener.getLocalPort(), "", "", "", "", List.of());
+                listener.getLocalPort(), "", "", "", "", List.of(), null);
             final var ping = BedrockServerStatus.ping(server);
             try (final var tls = listener.accept()) {
                 tls.setSoTimeout(5000);

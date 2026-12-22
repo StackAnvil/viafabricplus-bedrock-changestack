@@ -32,6 +32,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -220,12 +221,13 @@ public final class BedrockServerCatalog {
             }
             final String experienceId = string(properties, "experienceId");
             final int port = properties.has("port") ? number(properties, "port", 0) : ProtocolConstants.BEDROCK_DEFAULT_PORT;
-            servers.add(new Server(id, experienceId.isBlank() ? id : experienceId,
+            final String target = experienceId.isBlank() ? id : experienceId;
+            servers.add(new Server(id, target,
                 name, localized(object(source, "Description")), string(properties, "creatorName"),
                 string(properties, "url"), port,
                 string(properties, "newsTitle"), string(properties, "news"),
                 images.getOrDefault("icon", images.getOrDefault("thumbnail", "")),
-                images.getOrDefault("banner", ""), List.copyOf(activities)));
+                images.getOrDefault("banner", ""), List.copyOf(activities), promotion(object(properties, "promotion"), target)));
         }
         return List.copyOf(servers);
     }
@@ -271,9 +273,25 @@ public final class BedrockServerCatalog {
         return "";
     }
 
+    private static @Nullable Promotion promotion(final @Nullable JsonObject data, final String target) {
+        if (data == null || !"connect".equals(string(data, "buttonActionType"))
+                || !target.equals(string(data, "buttonActionUri"))) {
+            return null;
+        }
+        return new Promotion(string(data, "badgeImageUri"), string(data, "caption"),
+            string(data, "buttonText"), number(data, "promotionRank", Integer.MAX_VALUE));
+    }
+
+    public static List<Server> promotions(final List<Server> servers) {
+        return servers.stream().filter(server -> server.promotion() != null)
+            .sorted(Comparator.comparingInt(server -> server.promotion().rank())).toList();
+    }
+
+    public record Promotion(String badge, String caption, String buttonText, int rank) { }
+
     public record Server(String id, String experienceId, String name, String description, String creator, String host, int port,
                          String newsTitle, String news, String icon, String banner,
-                         List<Activity> activities) {
+                         List<Activity> activities, @Nullable Promotion promotion) {
 
         public boolean hasAddress() {
             return !this.host.isBlank() && this.port > 0 && this.port <= 65535;

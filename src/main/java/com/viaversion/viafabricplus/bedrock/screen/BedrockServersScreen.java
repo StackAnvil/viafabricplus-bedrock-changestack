@@ -38,6 +38,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
@@ -50,11 +51,16 @@ public final class BedrockServersScreen extends VFPScreen {
 
     public static final Component TITLE = Component.translatable("screen.viafabricplus.bedrock_servers");
 
-    private static final int LIST_TOP = BedrockScreenLayout.TOP_BAR + 4;
+    private static final int BANNER_HEIGHT = 42;
+    private static final int CONTENT_TOP = BedrockScreenLayout.TOP_BAR + 4;
     private static final int ROW_WIDTH = 360;
     private static final int DETAILS_MIN_WIDTH = 150;
     private static final int SECONDARY = BedrockScreenLayout.MUTED;
 
+    private List<Server> promotions = List.of();
+    private int promotionIndex;
+    private @Nullable Button promotionButton;
+    private int listTop;
     private List<Server> servers = List.of();
     private final BedrockServerPings pings = new BedrockServerPings(BedrockServerStatus::ping,
         task -> Minecraft.getInstance().execute(task));
@@ -119,9 +125,15 @@ public final class BedrockServersScreen extends VFPScreen {
 
     @Override
     protected void init() {
-        this.list = this.addRenderableWidget(new ServerList(this.minecraft, this.width, this.height, LIST_TOP,
+        this.listTop = CONTENT_TOP;
+        this.promotionButton = null;
+        if (!this.promotions.isEmpty()) {
+            this.addPromotion();
+            this.listTop += BANNER_HEIGHT + BedrockScreenLayout.GAP;
+        }
+        this.list = this.addRenderableWidget(new ServerList(this.minecraft, this.width, this.height, this.listTop,
             FOOTER_HEIGHT, this.font.lineHeight * 2 + 16));
-        this.list.updateSizeAndPosition(this.listWidth(), this.height - LIST_TOP - FOOTER_HEIGHT, this.listLeft(), LIST_TOP);
+        this.list.updateSizeAndPosition(this.listWidth(), this.height - this.listTop - FOOTER_HEIGHT, this.listLeft(), this.listTop);
 
         this.joinButton = Button.builder(Component.translatable("bedrock_servers.viafabricplus.join"), _ -> this.joinOrSignIn()).build();
         this.detailsButton = Button.builder(Component.translatable("bedrock_servers.viafabricplus.details"), _ -> this.details()).build();
@@ -134,6 +146,47 @@ public final class BedrockServersScreen extends VFPScreen {
         }
     }
 
+    private void addPromotion() {
+        final int right = this.listLeft() + this.blockWidth();
+        final int y = CONTENT_TOP + (BANNER_HEIGHT - 20) / 2;
+        final int width = Math.min(120, this.blockWidth() / 3);
+        final boolean multiple = this.promotions.size() > 1;
+        this.promotionButton = this.addRenderableWidget(Button.builder(this.promotionLabel(),
+            _ -> this.join(this.promotions.get(this.promotionIndex)))
+            .bounds(right - width - (multiple ? 24 : 0), y, width, 20).build());
+        if (multiple) {
+            this.addRenderableWidget(Button.builder(Component.literal(">"), _ -> {
+                this.promotionIndex = (this.promotionIndex + 1) % this.promotions.size();
+                this.promotionButton.setMessage(this.promotionLabel());
+            }).bounds(right - 20, y, 20, 20).build());
+        }
+    }
+
+    private Component promotionLabel() {
+        final String text = this.promotions.get(this.promotionIndex).promotion().buttonText();
+        return text.isBlank() ? Component.translatable("bedrock_servers.viafabricplus.join") : Component.literal(text);
+    }
+
+    private void renderPromotion(final GuiGraphicsExtractor graphics) {
+        final Server server = this.promotions.get(this.promotionIndex);
+        final var promotion = server.promotion();
+        final int left = this.listLeft();
+        BedrockScreenLayout.panel(graphics, left, CONTENT_TOP, this.promotionButton.getX() - left - 4, BANNER_HEIGHT);
+        graphics.fill(left, CONTENT_TOP, left + 2, CONTENT_TOP + BANNER_HEIGHT, 0xFFFFAA00);
+        int x = left + 8;
+        final int right = this.promotionButton.getX() - 10;
+        final int badgeWidth = Math.min(100, (right - x) / 2);
+        if (BedrockImageCache.drawRemote(graphics, promotion.badge(), x, CONTENT_TOP + 4, badgeWidth, BANNER_HEIGHT - 8, true)) {
+            x += badgeWidth + 6;
+        }
+        final String caption = promotion.caption();
+        final String translated = caption.startsWith("gathering.") ? I18n.get(caption) : caption;
+        final String label = translated.isBlank() || translated.startsWith("gathering.")
+            ? I18n.get("bedrock_servers.viafabricplus.promoted") : translated;
+        graphics.text(this.font, this.fit(label, right - x), x, CONTENT_TOP + 9, 0xFFFFCC55);
+        graphics.text(this.font, this.fit(server.name(), right - x), x, CONTENT_TOP + 22, -1);
+    }
+
     @Override
     public void tick() {
         super.tick();
@@ -142,6 +195,9 @@ public final class BedrockServersScreen extends VFPScreen {
             this.generation++;
             this.loading = false;
             this.countsLoading = false;
+            this.servers = List.of();
+            this.promotions = List.of();
+            this.promotionIndex = 0;
             this.visibleAccount = account;
             this.refresh();
         }
@@ -150,6 +206,9 @@ public final class BedrockServersScreen extends VFPScreen {
             ? "bedrock_servers.viafabricplus.sign_in_button" : "bedrock_servers.viafabricplus.join"));
         this.joinButton.active = (account == null || selected != null) && !this.joining
             && Minecraft.getInstance().getConnection() == null;
+        if (this.promotionButton != null) {
+            this.promotionButton.active = !this.joining && Minecraft.getInstance().getConnection() == null;
+        }
         this.detailsButton.active = selected != null;
         this.refreshButton.active = account != null && !this.loading;
         if (!this.servers.isEmpty() && !this.loading) {
@@ -196,6 +255,8 @@ public final class BedrockServersScreen extends VFPScreen {
             this.failed = error != null;
             if (error == null) {
                 this.servers = results;
+                this.promotions = BedrockServerCatalog.promotions(results);
+                this.promotionIndex = 0;
                 this.pings.clear();
                 this.counts = Map.of();
                 this.lastStatusRefresh = System.nanoTime();
@@ -239,8 +300,7 @@ public final class BedrockServersScreen extends VFPScreen {
         }));
     }
 
-    private void join() {
-        final Server selected = this.selected();
+    private void join(final @Nullable Server selected) {
         final BedrockAuthManager account = ViaFabricPlusBedrock.impl().account().get();
         if (selected != null && account != null && !this.joining && Minecraft.getInstance().getConnection() == null) {
             this.joining = true;
@@ -258,7 +318,7 @@ public final class BedrockServersScreen extends VFPScreen {
         if (ViaFabricPlusBedrock.impl().account().get() == null) {
             ViaFabricPlusBedrock.impl().account().login();
         } else {
-            this.join();
+            this.join(this.selected());
         }
     }
 
@@ -276,16 +336,16 @@ public final class BedrockServersScreen extends VFPScreen {
         final int panelLeft = this.detailsLeft();
         final int panelWidth = this.listLeft() + this.blockWidth() - panelLeft;
         final int bottom = this.height - FOOTER_HEIGHT - 4;
-        BedrockScreenLayout.panel(graphics, panelLeft, LIST_TOP, panelWidth, bottom - LIST_TOP);
+        BedrockScreenLayout.panel(graphics, panelLeft, this.listTop, panelWidth, bottom - this.listTop);
         final Server selected = this.selected();
         final int left = panelLeft + 8;
         final int width = panelWidth - 16;
         if (selected == null) {
             graphics.textWithWordWrap(this.font, Component.translatable("bedrock_servers.viafabricplus.select_server"),
-                left, LIST_TOP + 8, width, SECONDARY);
+                left, this.listTop + 8, width, SECONDARY);
             return;
         }
-        int y = LIST_TOP + 8;
+        int y = this.listTop + 8;
         if (!selected.banner().isBlank()) {
             final int bannerHeight = Math.min(96, Math.max(40, width / 3));
             BedrockImageCache.drawRemote(graphics, selected.banner(), left, y, width, bannerHeight);
@@ -370,7 +430,7 @@ public final class BedrockServersScreen extends VFPScreen {
         @Override
         protected boolean activate(final VFPListEntry entry) {
             if (entry instanceof ServerEntry serverEntry) {
-                BedrockServersScreen.this.join();
+                BedrockServersScreen.this.join(serverEntry.server);
                 return true;
             }
             return false;
@@ -427,6 +487,9 @@ public final class BedrockServersScreen extends VFPScreen {
     @Override
     public void extractRenderState(final GuiGraphicsExtractor graphics) {
         super.extractRenderState(graphics);
+        if (this.promotionButton != null) {
+            this.renderPromotion(graphics);
+        }
         this.renderDetails(graphics);
     }
 }

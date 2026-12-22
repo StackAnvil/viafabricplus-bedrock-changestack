@@ -41,7 +41,7 @@ final class BedrockServerPingsTest {
             return reply;
         }, Runnable::run);
         final var catalog = List.of(new Server("server", "world", "Test", "", "", "example.test", 19132,
-            "", "", "", "", List.of()));
+            "", "", "", "", List.of(), null));
         final var current = new Status(2, 10, 25, "current", "1.26.70");
         pings.ping(catalog);
         pings.clear();
@@ -72,7 +72,7 @@ final class BedrockServerPingsTest {
             return reply;
         }, Runnable::run);
         final var catalog = List.of(new Server("hive", "hive", "The Hive", "", "", "geo.hivebedrock.network", 19132,
-            "", "", "", "", List.of()));
+            "", "", "", "", List.of(), null));
 
         pings.ping(catalog);
         pings.ping(catalog);

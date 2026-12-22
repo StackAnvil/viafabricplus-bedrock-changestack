@@ -21,11 +21,25 @@
 
 package com.viaversion.viafabricplus.bedrock.visual;
 
+import java.io.IOException;
+import java.util.Base64;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 final class BedrockImageCacheTest {
+
+    @Test
+    void animatedBadgePreservesFrameColorsAndVariableDelays() throws IOException {
+        // Two one-pixel frames, red for 50 ms and blue for 150 ms.
+        final byte[] gif = Base64.getDecoder().decode(
+            "R0lGODlhAQABAPAAAP8AAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQABQAAACwAAAAAAQABAAACAkQBACH5BAAPAAAALAAAAAABAAEAgAAA/wAAAAICRAEAOw==");
+        final var animation = BedrockImageCache.animation(gif);
+        assertNotNull(animation);
+        assertEquals(0xFFFF0000, animation.strip().getRGB(0, 0));
+        assertEquals(0xFF0000FF, animation.strip().getRGB(0, 1));
+        assertArrayEquals(new int[]{50, 200}, animation.ends());
+    }
 
     @Test
     void failedImagesAreForgottenOldestFirstInsteadOfGrowingWithoutBound() {
