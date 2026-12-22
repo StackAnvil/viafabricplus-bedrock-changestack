@@ -23,7 +23,6 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import net.pistonmaster.cubeconverter.resource.EntityLayers;
 import net.pistonmaster.cubeconverter.resource.ResourceLibrary;
-import net.pistonmaster.cubeconverter.resource.SoundDefinition;
 import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorMaterialDefinitions;
@@ -661,15 +660,16 @@ final class BedrockResourceLibrary {
                 final byte[] bytes = pack.files.get("sounds/sound_definitions.json");
                 if (bytes == null) continue;
                 final var document = GsonTrees.toViaVersion(json(bytes)).getAsJsonObject();
-                ResourceLibrary.soundDefinitions(document).forEach((name, value) -> {
+                for (final var entry : ResourceLibrary.SOUND_ENTRIES.decode(document)) {
+                    final String name = entry.name();
                     try {
-                        sounds.put(name, BedrockSoundEvent.from(SoundDefinition.DECODER.decode(value, name)));
+                        sounds.put(name, BedrockSoundEvent.from(entry.definition()));
                     } catch (IllegalArgumentException invalid) {
                         sounds.remove(name);
                         Logger.getLogger(BedrockResourceLibrary.class.getName()).log(Level.WARNING,
                                 "Skipping invalid Bedrock sound event " + name, invalid);
                     }
-                });
+                }
             }
             return Map.copyOf(sounds);
         } catch (RuntimeException invalid) {
