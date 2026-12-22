@@ -31,7 +31,9 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import org.cube.converter.data.bedrock.BedrockEntityData;
+import org.cube.converter.animation.Molang;
 import org.cube.converter.data.bedrock.controller.BedrockRenderController;
+import org.cube.converter.data.bedrock.controller.RenderEvaluation;
 import org.redlance.mocha.runtime.value.Value;
 
 /** Evaluates the server's player controller graph using one actor-local variable scope. */
@@ -42,7 +44,8 @@ public final class BedrockPlayerControllers {
     private final Map<String, BedrockControllerColor> colors;
     private final Map<String, BedrockBonePattern> visibilityPatterns;
     private final BedrockMolang molang = new BedrockMolang();
-    private final Map<String, BedrockMolang.Program> programs = new HashMap<>();
+    private final Molang<BedrockMolang, BedrockMolang.Program, Value, IOException> programs = new Molang<>(
+            source -> BedrockMolang.Program.parse(new JsonPrimitive(source), 0), BedrockMolang::value);
     private final Map<List<String>, BedrockMolang.Program> scripts = new HashMap<>();
     private boolean initialized;
     private float previousTime;
@@ -138,24 +141,16 @@ public final class BedrockPlayerControllers {
             if (!reference.condition().isBlank() && !this.value(molang, reference.condition()).getAsBoolean()) continue;
             final BedrockRenderController controller = this.controllers.get(reference.identifier());
             if (controller == null) continue;
-            final Map<String, Object> arrays = new HashMap<>();
-            for (final var group : List.of(controller.geometries(), controller.textures(), controller.materials())) {
-                for (final var array : group) {
-                    final String[] values = new String[array.values().size()];
-                    for (int index = 0; index < values.length; index++) values[index] = this.value(molang, array.values().get(index)).getAsString();
-                    final String name = array.name();
-                    arrays.put(name.regionMatches(true, 0, "array.", 0, 6) ? name.substring(6) : name, values);
-                }
+            final RenderEvaluation.Names<IOException> names = expression -> this.value(molang, expression).getAsString();
+            final RenderEvaluation.Selection selection;
+            try {
+                selection = RenderEvaluation.select(controller, names, arrays -> molang.binding("array", arrays));
+            } catch (final IllegalArgumentException invalid) {
+                throw new IOException("Invalid render controller " + reference.identifier(), invalid);
             }
-            molang.binding("array", arrays);
-            final String geometry = this.value(molang, controller.geometryExpression()).getAsString();
-            final Map<String, String> materials = new LinkedHashMap<>();
-            for (final var assignment : controller.materialAssignments()) {
-                final String selected = this.value(molang, assignment.expression()).getAsString();
-                materials.remove(assignment.pattern());
-                materials.put(assignment.pattern(), selected);
-            }
-            if (materials.isEmpty()) materials.put("*", "entity_alphatest");
+            final String geometry = selection.geometry();
+            final Map<String, String> materials = selection.materials().isEmpty()
+                    ? Map.of("*", "entity_alphatest") : selection.materials();
             final UvAnimation animation = this.uvAnimations.get(reference.identifier());
             final Uv uv = new Uv(
                     (float) this.value(molang, animation.offsetX()).getAsNumber(), (float) this.value(molang, animation.offsetY()).getAsNumber(),
@@ -167,10 +162,7 @@ public final class BedrockPlayerControllers {
             }
             final float lightMultiplier = (float) this.value(molang, controller.lightColorMultiplierExpression()).getAsNumber();
             // Texture entries bind ordered sampler slots in one draw.
-            final List<String> textures = new ArrayList<>();
-            for (final String expression : controller.textureExpressions()) {
-                textures.add(this.value(molang, expression).getAsString());
-            }
+            final List<String> textures = RenderEvaluation.textures(controller, names);
             if (textures.isEmpty()) continue;
             final String texture = textures.getFirst();
             if ((geometry.equals("geometry.humanoid.custom") || geometry.equals("geometry.humanoid.customSlim"))
@@ -204,12 +196,7 @@ public final class BedrockPlayerControllers {
     }
 
     private Value value(final BedrockMolang molang, final String expression) throws IOException {
-        BedrockMolang.Program program = this.programs.get(expression);
-        if (program == null) {
-            program = BedrockMolang.Program.parse(new JsonPrimitive(expression), 0);
-            this.programs.put(expression, program);
-        }
-        return molang.value(program);
+        return this.programs.evaluate(molang, expression);
     }
 
     /** Attachable setup runs in the owner's controller variable scope. */
