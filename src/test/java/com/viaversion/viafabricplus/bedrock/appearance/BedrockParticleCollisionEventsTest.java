@@ -96,10 +96,10 @@ final class BedrockParticleCollisionEventsTest {
         for (final float speed : new float[] {-1, 0, 1, 2, 3}) {
             final var event = new JsonObject(); event.addProperty("event", "impact"); event.addProperty("min_speed", speed);
             final var value = new JsonObject(); value.add("events", event);
-            assertEquals(Math.max(2, speed), BedrockParticleCollision.read(value).events().getFirst().minimumSpeed());
+            assertEquals(Math.max(2, speed), BedrockParticleCollisionTest.collision(value).events().getFirst().minimumSpeed());
             final var events = new JsonArray(); events.add(event); events.add(event);
             value.add("events", events);
-            assertEquals(2, BedrockParticleCollision.read(value).events().size());
+            assertEquals(2, BedrockParticleCollisionTest.collision(value).events().size());
         }
     }
 

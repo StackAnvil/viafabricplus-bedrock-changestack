@@ -38,13 +38,15 @@ import java.util.Random;
 
 final class BedrockParticleCurvesTest {
     @Test
-    void rejectsOversizedCurvesBeforeCompilingPackScripts() {
+    void samplesPastTheFirst256CurveNodes() throws IOException {
         final var definition = json("""
-                {"variable.size":{"type":"linear","nodes":[],"input":0}}
+                {"variable.size":{"type":"linear","nodes":[],"input":1}}
                 """);
         final var nodes = definition.getAsJsonObject("variable.size").getAsJsonArray("nodes");
         for (int i = 0; i <= 256; i++) nodes.add(i);
-        assertThrows(IOException.class, () -> BedrockParticleCurves.read(definition));
+        final var environment = new BedrockMolang();
+        BedrockParticleCurves.read(definition).apply(environment);
+        assertEquals(256, evaluate(environment, "v.size"));
     }
 
     @Test

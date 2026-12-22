@@ -24,6 +24,8 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.JsonObject;
+import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
+import net.pistonmaster.cubeconverter.particle.ParticleComponents;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import javax.imageio.ImageIO;
@@ -46,6 +48,11 @@ import java.util.Map;
 import java.util.Random;
 
 final class BedrockParticleEffectTest {
+    static BedrockParticleEffect.ParametricMotion parametric(final JsonObject value) throws IOException {
+        final var tree = GsonTrees.toViaVersion(value).getAsJsonObject();
+        return BedrockParticleEffect.ParametricMotion.read(ParticleComponents.Parametric.read(tree));
+    }
+
     @Test
     void composesDynamicMotionWithOptionalParametricOverrides() throws Exception {
         final var document = burst();
@@ -69,11 +76,11 @@ final class BedrockParticleEffectTest {
         final var position = new Vector3f(7, 8, 9);
         final var velocity = new Vector3f(1, 2, 2);
         final var environment = new BedrockMolang();
-        final var empty = BedrockParticleEffect.ParametricMotion.read(new JsonObject());
+        final var empty = parametric(new JsonObject());
         assertEquals(13, empty.advance(position, velocity, 13, environment));
         assertEquals(new Vector3f(7, 8, 9), position);
         assertEquals(new Vector3f(1, 2, 2), velocity);
-        final var redirected = BedrockParticleEffect.ParametricMotion.read(json("""
+        final var redirected = parametric(json("""
                 {"relative_position":[4,5,6],"direction":[3,4,0]}
                 """));
         redirected.advance(position, velocity, 13, environment);
@@ -83,7 +90,7 @@ final class BedrockParticleEffectTest {
         velocity.zero();
         redirected.advance(position, velocity, 13, environment);
         assertEquals(new Vector3f(3, 4, 0), velocity);
-        final var tiny = BedrockParticleEffect.ParametricMotion.read(json("{\"direction\":[0.000001,0,0]}"));
+        final var tiny = parametric(json("{\"direction\":[0.000001,0,0]}"));
         tiny.advance(position, velocity, 13, environment);
         assertEquals(new Vector3f(), velocity);
     }
@@ -99,7 +106,7 @@ final class BedrockParticleEffectTest {
                 if (!row.get(field).isJsonNull()) definition.add(field.equals("position") ? "relative_position" : field, row.get(field));
             final var position = new Vector3f(7, 8, 9);
             final var velocity = vector(row, "velocity");
-            final float rotation = BedrockParticleEffect.ParametricMotion.read(definition).advance(position, velocity, 13, new BedrockMolang());
+            final float rotation = parametric(definition).advance(position, velocity, 13, new BedrockMolang());
             final var expected = row.getAsJsonObject("result");
             compare(vector(expected, "position"), position);
             for (int axis = 0; axis < 3; axis++) assertEquals(vector(expected, "velocity").get(axis), velocity.get(axis), .000001F);
@@ -609,7 +616,9 @@ final class BedrockParticleEffectTest {
             motion.add("linear_drag_coefficient", config.get("drag"));
             motion.add("rotation_acceleration", config.get("rotation_acceleration"));
             motion.add("rotation_drag_coefficient", config.get("rotation_drag"));
-            final var parsed = BedrockParticleEffect.Motion.read(motion);
+            final var components = new JsonObject();
+            components.add("minecraft:particle_motion_dynamic", motion);
+            final var parsed = BedrockParticleEffect.Motion.read(new ParticleComponents(GsonTrees.toViaVersion(components).getAsJsonObject()).dynamic());
             final var environment = new BedrockMolang();
             final var position = vector(config, "position");
             final var velocity = vector(config, "velocity");

@@ -40,7 +40,7 @@ import java.util.random.RandomGenerator;
 
 /** Named particle event trees, with source expressions and isolated child initialization. */
 final class BedrockParticleEvents {
-    private static final int MAX_NODES = 1024, MAX_DEPTH = 16;
+    private static final int MAX_NODES = 1024;
     private final Map<String, Node> events;
 
     private BedrockParticleEvents(final Map<String, Node> events) { this.events = Map.copyOf(events); }
@@ -48,11 +48,11 @@ final class BedrockParticleEvents {
     static BedrockParticleEvents read(final JsonElement value) throws IOException {
         final Map<String, Node> events = new LinkedHashMap<>();
         if (value != null) {
-            if (!value.isJsonObject() || value.getAsJsonObject().size() > 256) throw new IOException("Invalid particle events");
+            if (!value.isJsonObject()) throw new IOException("Invalid particle events");
             try {
-                final var definitions = ParticleEvents.read(GsonTrees.toViaVersion(value).getAsJsonObject(), MAX_DEPTH, MAX_NODES);
+                final var definitions = ParticleEvents.read(GsonTrees.toViaVersion(value).getAsJsonObject());
                 for (var entry : definitions.entrySet()) {
-                    if (entry.getKey().isEmpty() || entry.getKey().length() > 256) throw new IOException("Invalid particle event name");
+                    if (entry.getKey().isEmpty()) throw new IOException("Invalid particle event name");
                     events.put(entry.getKey(), node(entry.getValue()));
                 }
             } catch (RuntimeException invalid) {
@@ -74,20 +74,18 @@ final class BedrockParticleEvents {
         if (event.actions().has("sequence") || event.actions().has("randomize"))
             return new Node(List.copyOf(sequence), List.copyOf(randomize), event.totalWeight(), null, null, null, null);
         final String eventName = event.sound();
-        if (eventName != null && eventName.length() > 256) throw new IOException("Invalid particle level sound event");
         final String sound = eventName == null ? null : BedrockLevelSounds.name(eventName);
         final var particle = event.spawn();
         Spawn spawn = null;
         if (particle != null) {
             final String effect = particle.effect();
-            if (!effect.matches("[a-z0-9_.-]+:[a-z0-9_./-]+") || effect.length() > 256) throw new IOException("Invalid child particle effect");
+            if (!effect.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")) throw new IOException("Invalid child particle effect");
             final Kind kind;
             try { kind = Kind.valueOf(particle.type().toUpperCase(Locale.ROOT)); }
             catch (IllegalArgumentException invalid) { throw new IOException("Invalid child particle emission type", invalid); }
             spawn = new Spawn(effect, kind, BedrockMolang.Program.parse(GsonTrees.toMinecraft(particle.initialization()), 0));
         }
         final String log = event.actions().has("log") ? event.actions().get("log").getAsString() : "";
-        if (log.length() > 4096) throw new IOException("Particle event log exceeds its limit");
         return new Node(List.of(), List.of(), 0, spawn, sound, BedrockMolang.Program.parse(GsonTrees.toMinecraft(event.expression()), 0), log);
     }
 

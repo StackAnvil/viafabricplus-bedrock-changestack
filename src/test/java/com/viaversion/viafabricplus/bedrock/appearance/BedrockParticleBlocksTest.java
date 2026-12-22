@@ -23,6 +23,8 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
+import net.pistonmaster.cubeconverter.particle.ParticleComponents;
 import com.google.gson.JsonParser;
 import net.raphimc.viabedrock.api.model.MolangVariables;
 import net.raphimc.viabedrock.api.model.NativeBlockView;
@@ -46,6 +48,11 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class BedrockParticleBlocksTest {
+    static BedrockParticleBlocks filters(final JsonObject value) throws IOException {
+        final var tree = GsonTrees.toViaVersion(value).getAsJsonObject();
+        return BedrockParticleBlocks.read(new ParticleComponents(tree));
+    }
+
     @Test
     @EnabledIfEnvironmentVariable(named = "STACKANVIL_PARTICLE_REFERENCE", matches = ".+")
     void matchesNativeEmptyListsMembershipAndWorldCoordinates() throws Exception {
@@ -75,14 +82,14 @@ final class BedrockParticleBlocksTest {
     void disablesEmptyFiltersAndSharesTheFirstBlockSet() throws Exception {
         final var components = new JsonObject();
         components.add("minecraft:particle_expire_if_not_in_blocks", new JsonArray());
-        assertFalse(BedrockParticleBlocks.read(components).required());
+        assertFalse(filters(components).required());
         components.add("minecraft:particle_expire_if_in_blocks", JsonParser.parseString("[\"water\"]"));
         components.add("minecraft:particle_expire_if_not_in_blocks", JsonParser.parseString("[\"minecraft:air\"]"));
-        final var filters = BedrockParticleBlocks.read(components);
+        final var filters = filters(components);
         assertTrue(filters.expires(new Vector3f(), Vec3.ZERO, (x, y, z) -> "minecraft:water"));
         assertTrue(filters.expires(new Vector3f(), Vec3.ZERO, (x, y, z) -> "minecraft:stone"));
         assertTrue(filters.expires(new Vector3f(), Vec3.ZERO, (x, y, z) -> null));
-        assertThrows(IOException.class, () -> BedrockParticleBlocks.read(JsonParser.parseString(
+        assertThrows(IllegalArgumentException.class, () -> filters(JsonParser.parseString(
                 "{\"minecraft:particle_expire_if_in_blocks\":[{}]}").getAsJsonObject()));
     }
 

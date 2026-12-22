@@ -21,7 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
-import com.google.gson.JsonObject;
+import net.pistonmaster.cubeconverter.particle.ParticleComponents;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 
@@ -44,27 +44,23 @@ record BedrockParticleBlocks(List<Filter> filters) {
         Filter { blocks = Set.copyOf(blocks); }
     }
 
-    static BedrockParticleBlocks read(final JsonObject components) throws IOException {
+    static BedrockParticleBlocks read(final ParticleComponents components) throws IOException {
         final List<Filter> filters = new ArrayList<>();
         // Both native predicates use the emitter's first initialized block set.
-        for (final String name : List.of("minecraft:particle_expire_if_in_blocks", "minecraft:particle_expire_if_not_in_blocks")) {
-            final var value = components.get(name);
-            if (value == null) continue;
-            if (!value.isJsonArray() || value.getAsJsonArray().size() > 1024)
-                throw new IOException("Invalid particle expiration blocks");
-            final Set<String> blocks = new HashSet<>();
-            for (final var entry : value.getAsJsonArray()) {
-                if (!entry.isJsonPrimitive() || !entry.getAsJsonPrimitive().isString())
-                    throw new IOException("Invalid particle expiration block");
-                final String declared = entry.getAsString();
-                final String identifier = declared.contains(":") ? declared : "minecraft:" + declared;
-                if (identifier.length() > 256 || !identifier.matches("[a-z0-9_.-]+:[a-z0-9_./-]+"))
-                    throw new IOException("Invalid particle expiration block identifier");
-                blocks.add(identifier);
-            }
-            if (!blocks.isEmpty()) filters.add(new Filter(blocks, name.equals("minecraft:particle_expire_if_in_blocks")));
-        }
+        add(filters, components.expireInBlocks(), true);
+        add(filters, components.expireOutsideBlocks(), false);
         return new BedrockParticleBlocks(filters);
+    }
+
+    private static void add(final List<Filter> filters, final List<String> names, final boolean inBlocks) throws IOException {
+        final Set<String> blocks = new HashSet<>();
+        for (final String declared : names) {
+            final String identifier = declared.contains(":") ? declared : "minecraft:" + declared;
+            if (!identifier.matches("[a-z0-9_.-]+:[a-z0-9_./-]+"))
+                throw new IOException("Invalid particle expiration block identifier");
+            blocks.add(identifier);
+        }
+        if (!blocks.isEmpty()) filters.add(new Filter(blocks, inBlocks));
     }
 
     boolean required() { return !this.filters.isEmpty(); }

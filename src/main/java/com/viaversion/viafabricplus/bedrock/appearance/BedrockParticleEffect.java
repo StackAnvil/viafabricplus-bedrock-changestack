@@ -87,54 +87,43 @@ final class BedrockParticleEffect {
         BedrockBuiltinAssets.validPath(this.texture);
         this.material = render.get("material").getAsString();
         final JsonObject components = definition.getAsJsonObject("components");
-        if (components == null || components.size() > 64) throw new IOException("Invalid particle components");
+        if (components == null) throw new IOException("Invalid particle components");
         for (final String component : components.keySet())
             if (!COMPONENTS.contains(component)) throw new IOException("Unsupported particle component: " + component);
-        this.blocks = BedrockParticleBlocks.read(components);
+        final var emitter = new ParticleComponents(GsonTrees.toViaVersion(components).getAsJsonObject());
+        this.blocks = BedrockParticleBlocks.read(emitter);
         final List<Rate> rates = new ArrayList<>();
-        for (final var component : components.entrySet()) {
-            final RateKind kind = switch (component.getKey()) {
-                case "minecraft:emitter_rate_instant" -> RateKind.INSTANT;
-                case "minecraft:emitter_rate_steady" -> RateKind.STEADY;
-                case "minecraft:emitter_rate_manual" -> RateKind.MANUAL;
-                default -> null;
-            };
-            if (kind == null) continue;
-            final JsonObject rate = component.getValue().getAsJsonObject();
-            rates.add(new Rate(kind, switch (kind) {
-                case INSTANT -> program(rate, "num_particles", 10);
-                case STEADY -> program(rate, "spawn_rate", 1);
-                case MANUAL -> program(rate, "max_particles", 50);
-            }, kind == RateKind.STEADY ? program(rate, "max_particles", 50) : null));
+        for (final var rate : emitter.rates()) {
+            rates.add(new Rate(rate.kind(), switch (rate.kind()) {
+                case INSTANT -> BedrockMolang.Program.parse(GsonTrees.toMinecraft(rate.count()), 10);
+                case STEADY -> BedrockMolang.Program.parse(GsonTrees.toMinecraft(rate.spawnRate()), 1);
+                case MANUAL -> BedrockMolang.Program.parse(GsonTrees.toMinecraft(rate.maximum()), 50);
+            }, rate.kind() == ParticleComponents.RateKind.STEADY
+                    ? BedrockMolang.Program.parse(GsonTrees.toMinecraft(rate.maximum()), 50) : null));
         }
         this.rates = List.copyOf(rates);
         this.particleEvents = BedrockParticleLifetimeEvents.read(object(components, "particle_lifetime_events"));
         this.emitterEvents = BedrockEmitterEvents.read(object(components, "emitter_lifetime_events"));
-        final JsonObject emitterInit = object(components, "emitter_initialization");
-        this.creation = program(emitterInit, "creation_expression", 0);
-        this.update = program(emitterInit, "per_update_expression", 0);
-        final JsonObject particleInit = object(components, "particle_initialization");
-        this.particleCreation = program(particleInit, "creation_expression", 0);
-        this.particleUpdate = program(particleInit, "per_update_expression", 0);
-        this.particleRender = program(particleInit, "per_render_expression", 0);
-        final var emitter = new ParticleComponents(GsonTrees.toViaVersion(components).getAsJsonObject());
+        final var emitterInit = emitter.emitterInitialization();
+        this.creation = BedrockMolang.Program.parse(GsonTrees.toMinecraft(emitterInit.creation()), 0);
+        this.update = BedrockMolang.Program.parse(GsonTrees.toMinecraft(emitterInit.update()), 0);
+        final var particleInit = emitter.particleInitialization();
+        this.particleCreation = BedrockMolang.Program.parse(GsonTrees.toMinecraft(particleInit.creation()), 0);
+        this.particleUpdate = BedrockMolang.Program.parse(GsonTrees.toMinecraft(particleInit.update()), 0);
+        this.particleRender = BedrockMolang.Program.parse(GsonTrees.toMinecraft(particleInit.render()), 0);
         this.emitterLifetime = BedrockParticleLifetime.read(emitter);
         this.space = BedrockParticleSpace.read(emitter);
         this.shape = BedrockParticleShape.read(emitter);
-        final JsonElement speed = components.get("minecraft:particle_initial_speed");
-        this.speed = InitialSpeed.read(speed);
+        this.speed = InitialSpeed.read(GsonTrees.toMinecraft(emitter.initialSpeed()));
         final var life = emitter.particleLifetime();
         this.lifetime = BedrockMolang.Program.parse(GsonTrees.toMinecraft(life.maximum()), 1);
         this.expiration = BedrockMolang.Program.parse(GsonTrees.toMinecraft(life.expiration()), 0);
-        final JsonObject spin = object(components, "particle_initial_spin");
-        this.rotation = program(spin, "rotation", 0);
-        this.rotationRate = program(spin, "rotation_rate", 0);
-        this.motion = components.has("minecraft:particle_motion_dynamic")
-                ? Motion.read(object(components, "particle_motion_dynamic")) : null;
-        this.collision = components.has("minecraft:particle_motion_collision")
-                ? BedrockParticleCollision.read(object(components, "particle_motion_collision")) : null;
-        final JsonObject parameter = components.getAsJsonObject("minecraft:particle_motion_parametric");
-        this.parametric = parameter == null ? null : ParametricMotion.read(parameter);
+        final var spin = emitter.spin();
+        this.rotation = BedrockMolang.Program.parse(GsonTrees.toMinecraft(spin.rotation()), 0);
+        this.rotationRate = BedrockMolang.Program.parse(GsonTrees.toMinecraft(spin.rotationRate()), 0);
+        this.motion = Motion.read(emitter.dynamic());
+        this.collision = BedrockParticleCollision.read(emitter.collision());
+        this.parametric = ParametricMotion.read(emitter.parametric());
         this.billboard = Billboard.read(object(components, "particle_appearance_billboard"));
         if (!Set.of("particles_alpha", "particles_blend", "particles_opaque", "particles_add").contains(this.material))
             throw new IOException("Unsupported particle material: " + this.material);
@@ -349,7 +338,7 @@ final class BedrockParticleEffect {
         private int manualLimit() {
             int limit = 0;
             for (final Rate rate : rates)
-                if (rate.kind == RateKind.MANUAL)
+                if (rate.kind == ParticleComponents.RateKind.MANUAL)
                     limit = Math.max(limit, manualCapacity(this.environment.evaluate(rate.expression, 50)));
             return limit;
         }
@@ -572,10 +561,11 @@ final class BedrockParticleEffect {
 
     /** Native optional overrides run after dynamic motion and preserve fields absent from the component. */
     record ParametricMotion(List<BedrockMolang.Program> position, List<BedrockMolang.Program> direction, BedrockMolang.Program rotation) {
-        static ParametricMotion read(final JsonObject value) throws IOException {
-            return new ParametricMotion(value.has("relative_position") ? vector(value.get("relative_position"), 3, 0) : null,
-                    value.has("direction") ? vector(value.get("direction"), 3, 0) : null,
-                    value.has("rotation") ? program(value, "rotation", 0) : null);
+        static ParametricMotion read(final ParticleComponents.Parametric value) throws IOException {
+            if (value == null) return null;
+            return new ParametricMotion(value.position() == null ? null : vector(GsonTrees.toMinecraft(value.position()), 3, 0),
+                    value.direction() == null ? null : vector(GsonTrees.toMinecraft(value.direction()), 3, 0),
+                    value.rotation() == null ? null : BedrockMolang.Program.parse(GsonTrees.toMinecraft(value.rotation()), 0));
         }
 
         float advance(final Vector3f position, final Vector3f velocity, final float angle, final BedrockMolang environment) {
@@ -611,10 +601,12 @@ final class BedrockParticleEffect {
 
     record Motion(List<BedrockMolang.Program> acceleration, BedrockMolang.Program drag,
                   BedrockMolang.Program angularAcceleration, BedrockMolang.Program angularDrag) {
-        static Motion read(final JsonObject value) throws IOException {
-            return new Motion(vector(value.get("linear_acceleration"), 3, 0),
-                    program(value, "linear_drag_coefficient", 0), program(value, "rotation_acceleration", 0),
-                    program(value, "rotation_drag_coefficient", 0));
+        static Motion read(final ParticleComponents.Dynamic value) throws IOException {
+            if (value == null) return null;
+            return new Motion(vector(GsonTrees.toMinecraft(value.acceleration()), 3, 0),
+                    BedrockMolang.Program.parse(GsonTrees.toMinecraft(value.drag()), 0),
+                    BedrockMolang.Program.parse(GsonTrees.toMinecraft(value.rotationAcceleration()), 0),
+                    BedrockMolang.Program.parse(GsonTrees.toMinecraft(value.rotationDrag()), 0));
         }
 
         void advance(final Vector3f position, final Vector3f velocity, final long nanos, final BedrockMolang environment) {
@@ -860,10 +852,6 @@ final class BedrockParticleEffect {
     private record Tint(List<Stop> stops, BedrockMolang.Program interpolant) {
         static Tint read(final JsonElement color) throws IOException {
             if (color == null || !color.isJsonObject()) return new Tint(List.of(new Stop(0, color(color))), null);
-            final var gradient = color.getAsJsonObject().get("gradient");
-            if (gradient != null && (gradient.isJsonArray() && gradient.getAsJsonArray().size() > 256
-                    || gradient.isJsonObject() && gradient.getAsJsonObject().size() > 256))
-                throw new IOException("Too many particle tint stops");
             final var tint = ParticleComponents.Tint.read(GsonTrees.toViaVersion(color));
             final List<Stop> stops = new ArrayList<>();
             for (var stop : tint.stops()) stops.add(new Stop(stop.time(), color(GsonTrees.toMinecraft(stop.color()))));
@@ -906,9 +894,7 @@ final class BedrockParticleEffect {
         }
     }
 
-    private enum RateKind { INSTANT, STEADY, MANUAL }
-
-    private record Rate(RateKind kind, BedrockMolang.Program expression, BedrockMolang.Program capacity) {}
+    private record Rate(ParticleComponents.RateKind kind, BedrockMolang.Program expression, BedrockMolang.Program capacity) {}
 
     static int manualCapacity(final float value) {
         // Native converts through unsigned 64-bit before applying the 2,000-particle cap.
@@ -930,16 +916,7 @@ final class BedrockParticleEffect {
         return List.copyOf(result);
     }
     private static BedrockMolang.Program constant(final float value) { return new BedrockMolang.Program(value, null); }
-    static BedrockMolang.Program program(final JsonObject value, final String name, final float fallback) throws IOException {
-        return BedrockMolang.Program.parse(value.get(name), fallback);
-    }
     static JsonObject object(final JsonObject value, final String name) {
         return value.has("minecraft:" + name) ? value.getAsJsonObject("minecraft:" + name) : new JsonObject();
-    }
-    static boolean bool(final JsonObject value, final String name) { return value.has(name) && value.get(name).getAsBoolean(); }
-    private static float number(final JsonObject value, final String name, final float fallback) throws IOException {
-        final float result = value.has(name) ? value.get(name).getAsFloat() : fallback;
-        if (!Float.isFinite(result) || Math.abs(result) > 32768) throw new IOException("Invalid particle number");
-        return result;
     }
 }

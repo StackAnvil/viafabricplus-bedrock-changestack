@@ -22,6 +22,8 @@
 package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.google.gson.JsonObject;
+import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
+import net.pistonmaster.cubeconverter.particle.ParticleComponents;
 import com.google.gson.JsonParser;
 import org.joml.Vector3f;
 import net.minecraft.world.phys.Vec3;
@@ -38,6 +40,11 @@ import java.util.Random;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class BedrockParticleCollisionTest {
+    static BedrockParticleCollision collision(final JsonObject value) throws IOException {
+        final var tree = GsonTrees.toViaVersion(value).getAsJsonObject();
+        return BedrockParticleCollision.read(ParticleComponents.Collision.read(tree));
+    }
+
     @Test
     @EnabledIfEnvironmentVariable(named = "STACKANVIL_PARTICLE_REFERENCE", matches = ".+")
     void matchesNativeSweepsResponseDragAndWorldCollection() throws Exception {
@@ -53,7 +60,7 @@ final class BedrockParticleCollisionTest {
             declaration.addProperty("collision_radius", number(config, "radius", .1F));
             declaration.addProperty("collision_drag", number(config, "drag", 0));
             declaration.addProperty("coefficient_of_restitution", number(config, "restitution", .5F));
-            final var component = BedrockParticleCollision.read(declaration);
+            final var component = collision(declaration);
             final Vector3f position = vector(config, "current"), previous = vector(config, "previous"), velocity = vector(config, "velocity");
             final var origin = config.has("origin") && !config.get("absolute").getAsBoolean() ? vector(config, "origin") : new Vector3f();
             final List<List<Integer>> queried = new ArrayList<>();
@@ -123,18 +130,18 @@ final class BedrockParticleCollisionTest {
     @Test
     void boundsRadiusAndValidatesContactEvents() throws Exception {
         final var value = new JsonObject();
-        assertEquals(0, BedrockParticleCollision.read(value).radius());
+        assertEquals(0, collision(value).radius());
         for (final float radius : new float[]{-1, 0, .2F, .5F, 1}) {
             value.addProperty("collision_radius", radius);
-            assertEquals(Math.clamp(radius, 0, .5F), BedrockParticleCollision.read(value).radius());
+            assertEquals(Math.clamp(radius, 0, .5F), collision(value).radius());
         }
         value.add("events", JsonParser.parseString("[{\"event\":\"impact\"}]"));
-        assertEquals(2, BedrockParticleCollision.read(value).events().getFirst().minimumSpeed());
+        assertEquals(2, collision(value).events().getFirst().minimumSpeed());
         value.add("events", JsonParser.parseString("[{\"min_speed\":2}]"));
-        assertThrows(IOException.class, () -> BedrockParticleCollision.read(value));
+        assertThrows(IllegalArgumentException.class, () -> collision(value));
         value.remove("events");
         value.addProperty("expire_on_contact", 1);
-        assertThrows(IOException.class, () -> BedrockParticleCollision.read(value));
+        assertThrows(IllegalArgumentException.class, () -> collision(value));
     }
 
     private static float number(final JsonObject value, final String name, final float fallback) {

@@ -39,14 +39,14 @@ record BedrockEmitterEvents(BedrockParticleLifetimeEvents lifetime, List<Distanc
         final List<Distance> travel = new ArrayList<>(), looping = new ArrayList<>();
         if (value.has("travel_distance_events")) {
             final var entries = value.get("travel_distance_events");
-            if (!entries.isJsonObject() || entries.getAsJsonObject().size() > 256)
+            if (!entries.isJsonObject())
                 throw new IOException("Invalid emitter travel events");
             for (final var entry : new TreeMap<>(entries.getAsJsonObject().asMap()).entrySet())
                 travel.add(new Distance(distance(entry.getKey()), BedrockParticleLifetimeEvents.names(entry.getValue())));
         }
         if (value.has("looping_travel_distance_events")) {
             final var entries = value.get("looping_travel_distance_events");
-            if (!entries.isJsonArray() || entries.getAsJsonArray().size() > 256)
+            if (!entries.isJsonArray())
                 throw new IOException("Invalid repeating emitter travel events");
             for (final JsonElement entry : entries.getAsJsonArray()) {
                 if (!entry.isJsonObject()) throw new IOException("Invalid repeating emitter travel event");
@@ -74,7 +74,7 @@ record BedrockEmitterEvents(BedrockParticleLifetimeEvents lifetime, List<Distanc
     private static float distance(final String value) throws IOException {
         try {
             final float distance = Float.parseFloat(value);
-            if (Float.isFinite(distance) && Math.abs(distance) <= 1_000_000) return distance;
+            if (Float.isFinite(distance)) return distance;
         } catch (NumberFormatException invalid) { throw new IOException("Invalid emitter event distance", invalid); }
         throw new IOException("Invalid emitter event distance");
     }

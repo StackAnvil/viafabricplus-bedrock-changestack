@@ -43,7 +43,7 @@ record BedrockParticleLifetimeEvents(List<String> creation, List<String> expirat
         for (final String field : value.keySet())
             if (!fields.contains(field))
                 throw new IOException("Unsupported particle lifetime event field: " + field);
-        if (value.has("timeline") && (!value.get("timeline").isJsonObject() || value.getAsJsonObject("timeline").size() > 256))
+        if (value.has("timeline") && !value.get("timeline").isJsonObject())
             throw new IOException("Invalid particle event timeline");
         try {
             final var events = ParticleEvents.lifetime(GsonTrees.toViaVersion(value).getAsJsonObject());
@@ -52,10 +52,9 @@ record BedrockParticleLifetimeEvents(List<String> creation, List<String> expirat
             ordered.sort(Comparator.comparing(ParticleEvents.Timed::key));
             final List<Timed> times = new ArrayList<>();
             for (var event : ordered) {
-                if (event.seconds() > 1_000_000) throw new IOException("Invalid particle event time");
-                times.add(new Timed(BedrockParticleLifetime.duration(event.seconds()), checked(event.names())));
+                times.add(new Timed(BedrockParticleLifetime.duration(event.seconds()), event.names()));
             }
-            return new BedrockParticleLifetimeEvents(checked(events.creation()), checked(events.expiration()), List.copyOf(times));
+            return new BedrockParticleLifetimeEvents(events.creation(), events.expiration(), List.copyOf(times));
         } catch (RuntimeException invalid) {
             throw new IOException("Invalid particle lifetime events", invalid);
         }
@@ -69,16 +68,10 @@ record BedrockParticleLifetimeEvents(List<String> creation, List<String> expirat
     static List<String> names(final JsonElement value) throws IOException {
         if (value == null) return List.of();
         try {
-            return checked(ParticleEvents.names(GsonTrees.toViaVersion(value)));
+            return ParticleEvents.names(GsonTrees.toViaVersion(value));
         } catch (RuntimeException invalid) {
             throw new IOException("Invalid particle event names", invalid);
         }
-    }
-
-    private static List<String> checked(final List<String> names) throws IOException {
-        if (names.size() > 256 || names.stream().anyMatch(name -> name.length() > 256))
-            throw new IOException("Particle event list exceeds its limit");
-        return names;
     }
 
     record Timed(long nanos, List<String> names) {}

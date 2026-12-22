@@ -21,7 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
-import com.google.gson.JsonObject;
+import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
+import net.pistonmaster.cubeconverter.particle.ParticleComponents;
 import org.joml.Vector3f;
 import net.minecraft.world.phys.Vec3;
 
@@ -50,36 +51,13 @@ record BedrockParticleCollision(BedrockMolang.Program enabled, float drag, float
         float max(final int axis) { return axis == 0 ? this.maxX : axis == 1 ? this.maxY : this.maxZ; }
     }
 
-    static BedrockParticleCollision read(final JsonObject value) throws IOException {
-        final List<Trigger> events = new ArrayList<>();
-        if (value.has("events")) {
-            final var declared = value.get("events");
-            if (declared.isJsonArray()) {
-                if (declared.getAsJsonArray().size() > 256) throw new IOException("Particle collision events exceed their limit");
-                for (final var event : declared.getAsJsonArray()) {
-                    if (!event.isJsonObject()) throw new IOException("Invalid particle collision event");
-                    events.add(trigger(event.getAsJsonObject()));
-                }
-            } else if (declared.isJsonObject()) events.add(trigger(declared.getAsJsonObject()));
-            else throw new IOException("Invalid particle collision events");
-        }
-        final var enabled = value.get("enabled");
+    static BedrockParticleCollision read(final ParticleComponents.Collision value) throws IOException {
+        if (value == null) return null;
+        final var enabled = GsonTrees.toMinecraft(value.enabled());
         final BedrockMolang.Program program = enabled != null && enabled.isJsonPrimitive() && enabled.getAsJsonPrimitive().isBoolean()
                 ? new BedrockMolang.Program(enabled.getAsBoolean() ? 1 : 0, null) : BedrockMolang.Program.parse(enabled, 1);
-        final var expire = value.get("expire_on_contact");
-        if (expire != null && (!expire.isJsonPrimitive() || !expire.getAsJsonPrimitive().isBoolean()))
-            throw new IOException("Invalid particle contact expiration");
-        return new BedrockParticleCollision(program, number(value, "collision_drag", 0),
-                number(value, "coefficient_of_restitution", 0), Math.clamp(number(value, "collision_radius", 0), 0, .5F),
-                expire != null && expire.getAsBoolean(), events);
-    }
-
-    private static Trigger trigger(final JsonObject value) throws IOException {
-        final var event = value.get("event");
-        if (event == null || !event.isJsonPrimitive() || !event.getAsJsonPrimitive().isString()
-                || event.getAsString().isEmpty() || event.getAsString().length() > 256)
-            throw new IOException("Invalid particle collision event name");
-        return new Trigger(event.getAsString(), Math.max(2, number(value, "min_speed", 2)));
+        return new BedrockParticleCollision(program, value.drag(), value.restitution(), value.radius(), value.expireOnContact(),
+                value.events().stream().map(event -> new Trigger(event.event(), event.minimumSpeed())).toList());
     }
 
     /** Positions are relative to the supplied world origin. Returns whether any pass made contact. */
@@ -220,9 +198,4 @@ record BedrockParticleCollision(BedrockMolang.Program enabled, float drag, float
     }
 
     private static int floor(final float value) { return (int) Math.floor(value); }
-    private static float number(final JsonObject value, final String name, final float fallback) throws IOException {
-        final float number = value.has(name) ? value.get(name).getAsFloat() : fallback;
-        if (!Float.isFinite(number) || Math.abs(number) > 32768) throw new IOException("Invalid particle collision number");
-        return number;
-    }
 }

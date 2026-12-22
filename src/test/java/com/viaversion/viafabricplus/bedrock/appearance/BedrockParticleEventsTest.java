@@ -292,16 +292,23 @@ final class BedrockParticleEventsTest {
     }
 
     @Test
-    void rejectsMalformedActionsAndBoundsRecursiveInput() throws Exception {
+    void rejectsMalformedActions() throws Exception {
         assertThrows(IOException.class, () -> BedrockParticleEvents.read(json("{\"run\":{\"sound_effect\":{\"event_name\":[]}}}")));
         assertThrows(IOException.class, () -> BedrockParticleEvents.read(json("{\"run\":{\"randomize\":[{\"weight\":-1}]}}")));
-        JsonObject node = new JsonObject();
+    }
+
+    @Test
+    void executesDeeplyNestedParticleSequences() throws Exception {
+        JsonObject node = json("{\"expression\":\"v.trace=42;\"}");
         for (int index = 0; index < 18; index++) {
             final var array = new JsonArray(); array.add(node);
             node = new JsonObject(); node.add("sequence", array);
         }
         final var events = new JsonObject(); events.add("run", node);
-        assertThrows(IOException.class, () -> BedrockParticleEvents.read(events));
+        final var environment = new BedrockMolang();
+        BedrockParticleEvents.read(events).run(List.of("run"), environment, new Random(1),
+                new Vector3f(), new Vector3f(), _ -> fail(), _ -> fail());
+        assertEquals(42, environment.evaluate(BedrockMolang.Program.parse(JsonParser.parseString("\"v.trace\""), 0), 0));
     }
 
     private static BedrockParticleAttachment.Matrix matrix(final JsonArray array) {
