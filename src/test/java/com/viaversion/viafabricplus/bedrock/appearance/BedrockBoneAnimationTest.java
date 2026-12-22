@@ -43,6 +43,16 @@ final class BedrockBoneAnimationTest {
     }
 
     @Test
+    void compiledChannelsUseActorQueriesOnBothSidesOfAJump() throws Exception {
+        final var playback = animation("""
+                {"animation_length":2,"bones":{"head":{"position":{
+                  "0":0,"1":{"pre":"q.speed","post":"q.speed * 3"}}}}}
+                """).playback();
+        assertEquals(2F, playback.sample(.5F, Map.of("speed", 4F)).get("head").position().x());
+        assertEquals(15F, playback.sample(1F, Map.of("speed", 5F)).get("head").position().x());
+    }
+
+    @Test
     void interpolatesIncomingPreAndOutgoingPostWithAnExactDiscontinuity() throws Exception {
         final var playback =
                 animation(

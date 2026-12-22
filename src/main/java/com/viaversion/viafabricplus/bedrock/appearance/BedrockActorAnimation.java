@@ -41,7 +41,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeMap;
+import org.cube.converter.animation.AnimationController;
+import org.cube.converter.animation.AnimationEvents;
+import org.cube.converter.animation.Expression;
 import java.util.WeakHashMap;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -1080,10 +1082,10 @@ public final class BedrockActorAnimation {
 
     private record Point(float input, float output) {}
 
-    private record Variable(BedrockMolang.Program input, List<Point> curve) {
+    private record Variable(BedrockMolang.Program input, AnimationController.Variable definition) {
         float sample(final BedrockMolang molang) {
             final float value = molang.evaluate(this.input, 0);
-            return this.curve.isEmpty() ? value : BedrockActorAnimation.curve(this.curve, value);
+            return definition.remap(value);
         }
     }
 
@@ -1144,78 +1146,42 @@ public final class BedrockActorAnimation {
             boolean deferredEntry) {
         static Controller read(final JsonObject definition, final boolean deferredEntry)
                 throws IOException {
-            final Map<String, State> states = new LinkedHashMap<>();
-            final JsonObject source = definition.getAsJsonObject("states");
-            if (source == null || source.isEmpty() || source.size() > 128)
-                throw new IOException("Invalid actor controller state count");
-            for (final var entry : source.entrySet()) {
-                final JsonObject state = entry.getValue().getAsJsonObject();
-                final List<Transition> transitions = new ArrayList<>();
-                if (state.has("transitions"))
-                    for (final JsonElement transition : state.getAsJsonArray("transitions")) {
-                        if (transition.getAsJsonObject().size() != 1)
-                            throw new IOException("Invalid actor controller transition");
-                        final var target =
-                                transition.getAsJsonObject().entrySet().iterator().next();
-                        if (!source.has(target.getKey()))
-                            throw new IOException(
-                                    "The actor controller transition target is missing");
-                        transitions.add(
-                                new Transition(
-                                        target.getKey(),
-                                        BedrockMolang.Program.parse(target.getValue(), 0), target.getValue().getAsString()));
+            try {
+                final var source = AnimationInput.document(definition);
+                final var controller = AnimationController.read(source, 128, 256);
+                final Map<String, State> states = new LinkedHashMap<>();
+                final Set<String> names = new HashSet<>();
+                for (final var entry : controller.states().entrySet()) {
+                    final var state = entry.getValue();
+                    final var events = AnimationEvents.read(source.getAsJsonObject("states")
+                            .getAsJsonObject(entry.getKey()), true, 4096, 600);
+                    final List<Reference> animations = new ArrayList<>();
+                    for (final var ref : state.animations())
+                        animations.add(new Reference(ref.name(), AnimationInput.compile(ref.weight())));
+                    final List<Transition> transitions = new ArrayList<>();
+                    for (final var next : state.transitions()) {
+                        final var condition = next.condition();
+                        final String text = condition instanceof Expression.Script script ? script.source()
+                                : Float.toString(((Expression.Constant) condition).value());
+                        transitions.add(new Transition(next.target(), AnimationInput.compile(condition), text));
                     }
-                final Map<String, Variable> variables = new LinkedHashMap<>();
-                if (state.has("variables"))
-                    for (final var variable : state.getAsJsonObject("variables").entrySet()) {
-                        final JsonObject data = variable.getValue().getAsJsonObject();
-                        final List<Point> curve = new ArrayList<>();
-                        if (data.has("remap_curve"))
-                            for (final var point : data.getAsJsonObject("remap_curve").entrySet()) {
-                                final float input = Float.parseFloat(point.getKey()),
-                                        output = point.getValue().getAsFloat();
-                                if (!Float.isFinite(input) || !Float.isFinite(output))
-                                    throw new IOException("Invalid actor variable curve");
-                                curve.add(new Point(input, output));
-                            }
-                        curve.sort(Comparator.comparingDouble(Point::input));
-                        for (int index = 1; index < curve.size(); index++)
-                            if (curve.get(index).input == curve.get(index - 1).input)
-                                throw new IOException("Duplicate actor variable curve point");
-                        variables.put(
-                                variable.getKey(),
-                                new Variable(
-                                        BedrockMolang.Program.parse(data.get("input"), 0),
-                                        List.copyOf(curve)));
+                    final Map<String, Variable> variables = new LinkedHashMap<>();
+                    for (final var variable : state.variables().entrySet()) {
+                        final var data = variable.getValue();
+                        variables.put(variable.getKey(), new Variable(AnimationInput.compile(data.input()), data));
                     }
-                states.put(
-                        entry.getKey(),
-                        new State(
-                                references(state.get("animations")),
-                                List.copyOf(transitions),
-                                programs(state.get("on_entry")),
-                                programs(state.get("on_exit")),
-                                BedrockAnimationSound.entries(state.get("sound_effects")),
-                                BedrockAnimationParticle.entries(state.get("particle_effects")),
-                                Collections.unmodifiableMap(variables),
-                                blend(state.get("blend_transition")),
-                                state.has("blend_via_shortest_path")
-                                        && state.get("blend_via_shortest_path").getAsBoolean()));
+                    names.addAll(variables.keySet());
+                    final float duration = state.blend();
+                    if (duration > 600) throw new IOException("Invalid actor transition duration");
+                    states.put(entry.getKey(), new State(List.copyOf(animations), List.copyOf(transitions),
+                            scriptLines(state.entry()), scriptLines(state.exit()), BedrockAnimationSound.from(events),
+                            BedrockAnimationParticle.from(events), Collections.unmodifiableMap(variables),
+                            duration == 0 ? List.of() : List.of(new Point(0, 1), new Point(duration, 0)), state.shortestPath()));
+                }
+                return new Controller(controller.initial(), Map.copyOf(states), Set.copyOf(names), deferredEntry);
+            } catch (RuntimeException invalid) {
+                throw new IOException("Invalid animation controller", invalid);
             }
-            final String declared =
-                    definition.has("initial_state")
-                            ? definition.get("initial_state").getAsString()
-                            : "default";
-            if (states.isEmpty())
-                throw new IOException("The actor controller has no states");
-            // Native falls back to state 0, the alphabetically first state name, when the initial state does not
-            // exist: Dedicated Server 1.26.66.1 logs "state absent not found - defaulting to using state 0".
-            // The Hive's Murder Mystery bux_store controller declares neither initial_state nor a default state.
-            final String initial = states.containsKey(declared) ? declared : new TreeMap<>(states).firstKey();
-            final Set<String> variables = new HashSet<>();
-            states.values().forEach(state -> variables.addAll(state.variables.keySet()));
-            return new Controller(
-                    initial, Map.copyOf(states), Set.copyOf(variables), deferredEntry);
         }
     }
 
@@ -1236,16 +1202,6 @@ public final class BedrockActorAnimation {
             if (comparison == 0) comparison = Integer.compare(value, threshold[index]);
         }
         return comparison >= 0;
-    }
-
-    private static List<Point> blend(final JsonElement definition) throws IOException {
-        if (definition == null) return List.of();
-        if (!definition.isJsonPrimitive() || !definition.getAsJsonPrimitive().isNumber())
-            throw new IOException("Invalid actor transition blend");
-        final float duration = definition.getAsFloat();
-        if (!Float.isFinite(duration) || duration < 0 || duration > 600)
-            throw new IOException("Invalid actor transition duration");
-        return duration == 0 ? List.of() : List.of(new Point(0, 1), new Point(duration, 0));
     }
 
     private static Map<String, String> checkedAliases(final Map<String, String> aliases, final String kind)

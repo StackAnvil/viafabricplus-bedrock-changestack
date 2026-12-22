@@ -88,7 +88,7 @@ final class BedrockMolang {
     private static final Object NO_QUERY = new Object();
     private final BedrockMolangVariables variables = new BedrockMolangVariables();
     private float time, elapsed, delta;
-    /** Target query.key_frame_lerp_time (0x142cbfb40) reads the keyframe interpolation time the animation sets. */
+    /** Expose the current segment fraction to keyframe expressions. */
     private float keyFrameLerpTime;
     private MoLangEngine.Evaluation evaluation;
     // Particles evaluate a billboard group every frame, and a new group evaluator copied the scope each time.

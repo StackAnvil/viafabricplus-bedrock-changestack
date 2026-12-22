@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import org.cube.converter.animation.AnimationEvents;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -83,11 +84,15 @@ final class BedrockAnimationParticleTest {
         assertEquals(3.5F, BedrockBoneAnimation.parse(definition).length());
         for (final float time : new float[] {-1, Float.NaN, Float.POSITIVE_INFINITY, 601}) {
             final var events = new JsonObject(); events.add(Float.toString(time), new JsonObject());
-            assertThrows(IOException.class, () -> BedrockAnimationParticle.timeline(events));
+            final var animation = new JsonObject();
+            animation.add("particle_effects", events);
+            assertThrows(IOException.class, () -> BedrockBoneAnimation.parse(animation));
         }
         final var entries = new JsonArray();
         for (int index = 0; index < 4097; index++) entries.add(new JsonObject());
-        assertThrows(IOException.class, () -> BedrockAnimationParticle.entries(entries));
+        final var state = new JsonObject();
+        state.add("particle_effects", entries);
+        assertThrows(IllegalArgumentException.class, () -> AnimationEvents.read(AnimationInput.document(state), true, 4096, 600));
     }
 
     @Test

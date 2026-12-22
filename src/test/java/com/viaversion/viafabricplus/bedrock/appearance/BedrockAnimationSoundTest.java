@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import org.cube.converter.animation.AnimationEvents;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
@@ -45,19 +46,22 @@ final class BedrockAnimationSoundTest {
             sound.addProperty("effect", Integer.toString(index));
             effects.add((index % 2 == 0 ? "0.5" : "0.25") + "0".repeat(index), sound);
         }
-        final var events = BedrockAnimationSound.read(effects);
+        final var animation = new JsonObject();
+        animation.add("sound_effects", effects);
+        final var events = BedrockAnimationSound.from(AnimationEvents.read(AnimationInput.document(animation), false, 4096, 600));
         assertEquals(List.of(1, 3, 5, 0, 2, 4), events.stream().map(sound -> Integer.parseInt(sound.effect())).toList());
         assertThrows(UnsupportedOperationException.class, () -> events.clear());
         final JsonObject invalid = new JsonObject();
+        animation.add("sound_effects", invalid);
         for (final float time : new float[] {-1, Float.NaN, Float.POSITIVE_INFINITY, 601}) {
             invalid.add(Float.toString(time), new JsonObject());
-            assertThrows(IOException.class, () -> BedrockAnimationSound.read(invalid));
+            assertThrows(IOException.class, () -> BedrockBoneAnimation.parse(animation));
             invalid.remove(Float.toString(time));
         }
         final JsonArray excessive = new JsonArray();
         for (int index = 0; index < 4097; index++) excessive.add(new JsonObject());
         invalid.add("0", excessive);
-        assertThrows(IOException.class, () -> BedrockAnimationSound.read(invalid));
+        assertThrows(IOException.class, () -> BedrockBoneAnimation.parse(animation));
     }
 
     @Test
