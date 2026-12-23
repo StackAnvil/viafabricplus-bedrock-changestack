@@ -57,7 +57,8 @@ final class BedrockParticleEffect {
             "minecraft:particle_initial_spin", "minecraft:particle_lifetime_expression", "minecraft:particle_lifetime_events",
             "minecraft:particle_motion_dynamic", "minecraft:particle_motion_parametric", "minecraft:particle_motion_collision",
             "minecraft:particle_appearance_billboard", "minecraft:particle_appearance_tinting",
-            "minecraft:particle_appearance_lighting", "minecraft:particle_expire_if_in_blocks", "minecraft:particle_expire_if_not_in_blocks");
+            "minecraft:particle_appearance_lighting", "minecraft:particle_kill_plane",
+            "minecraft:particle_expire_if_in_blocks", "minecraft:particle_expire_if_not_in_blocks");
     final String identifier, texture, material;
     final boolean lighting;
     private final BedrockMolang.Program creation, update, particleCreation, particleUpdate, particleRender;
@@ -70,6 +71,7 @@ final class BedrockParticleEffect {
     private final Motion motion;
     private final BedrockParticleCollision collision;
     private final BedrockParticleBlocks blocks;
+    private final ParticleComponents.Plane killPlane;
     private final ParametricMotion parametric;
     private final Billboard billboard;
     private final Tint tint;
@@ -94,6 +96,7 @@ final class BedrockParticleEffect {
             if (!COMPONENTS.contains(component)) throw new IOException("Unsupported particle component: " + component);
         final var emitter = new ParticleComponents(GsonTrees.toViaVersion(components).getAsJsonObject());
         this.blocks = BedrockParticleBlocks.read(emitter);
+        this.killPlane = emitter.killPlane();
         final List<Rate> rates = new ArrayList<>();
         for (final var rate : emitter.rates()) {
             rates.add(new Rate(rate.kind(), switch (rate.kind()) {
@@ -485,6 +488,8 @@ final class BedrockParticleEffect {
                 final boolean contact = collision.collide(previous, this.position, this.velocity, nanos, this.environment, collisionOrigin, terrain, this.duration, eventVelocity, contactEvent);
                 if (contact && collision.expireOnContact() && this.duration > 0) return false;
             }
+            // Newborns have no previous simulation sample. Compare only after collision correction.
+            if (this.hadDynamics && killPlane != null && killPlane.crossed(this.previousPosition, this.position)) return false;
             if (!this.hadDynamics) {
                 this.hadDynamics = true;
                 this.snapshotMotion();

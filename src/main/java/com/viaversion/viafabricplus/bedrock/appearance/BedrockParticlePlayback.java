@@ -224,11 +224,12 @@ public final class BedrockParticlePlayback {
             final var effect = BedrockParticleEffect.read(document);
             for (final String diagnostic : effect.diagnostics())
                 ViaFabricPlusBedrock.impl().logger().warn("Bedrock particle {}: {}", key.event, diagnostic);
-            if (effect.renderable() && "atlas.terrain".equals(effect.texture)) {
+            final Identifier atlas = sharedAtlas(effect.texture);
+            if (effect.renderable() && atlas != null) {
                 Minecraft.getInstance().execute(() -> {
                     try {
                         if (generation != GENERATION.get()) throw new IOException("Particle resource load was cancelled");
-                        result.complete(rendered(effect, TextureAtlas.LOCATION_BLOCKS, 0));
+                        result.complete(rendered(effect, atlas, 0));
                     } catch (IOException | RuntimeException error) {
                         result.completeExceptionally(error);
                     }
@@ -273,6 +274,14 @@ public final class BedrockParticlePlayback {
             result.completeExceptionally(invalid);
             ViaFabricPlusBedrock.impl().logger().warn("Could not load Bedrock particle {}", key.event, invalid);
         }
+    }
+
+    static Identifier sharedAtlas(final String texture) {
+        return switch (texture) {
+            case "atlas.terrain" -> TextureAtlas.LOCATION_BLOCKS;
+            case "atlas.items" -> TextureAtlas.LOCATION_ITEMS;
+            default -> null;
+        };
     }
 
     private static Loaded rendered(final BedrockParticleEffect effect, final Identifier texture, final long bytes) {

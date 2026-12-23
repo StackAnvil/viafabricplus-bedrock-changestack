@@ -29,6 +29,7 @@ import net.pistonmaster.cubeconverter.particle.ParticleComponents;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import javax.imageio.ImageIO;
+import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
@@ -606,6 +607,27 @@ final class BedrockParticleEffectTest {
             emitter.advance(deltas[index], 50, null, (x, y, z) -> List.of());
             assertEquals(counts[index], emitter.size());
         }
+    }
+
+    @Test
+    void expiresPortalParticlesWhenTheyReachThePlaneFromThePositiveSide() throws Exception {
+        final var document = burst();
+        final var components = components(document);
+        components.add("minecraft:particle_kill_plane", JsonParser.parseString("[1,0,0,0]"));
+        components.add("minecraft:emitter_shape_point", json("{\"offset\":[0.5,0,0],\"direction\":[-1,0,0]}"));
+        components.addProperty("minecraft:particle_initial_speed", 1);
+        final var emitter = BedrockParticleEffect.read(document).emitter(new BedrockMolang(), new Random(2), new Vec3(8, 0, 0));
+        emitter.advance(250_000_000L, 10, null, (x, y, z) -> List.of());
+        assertEquals(2, emitter.size());
+        emitter.advance(250_000_000L, 10, null, (x, y, z) -> List.of());
+        assertEquals(0, emitter.size());
+    }
+
+    @Test
+    void resolvesSharedParticleAtlasesWithoutTreatingThemAsPackImages() {
+        assertEquals(TextureAtlas.LOCATION_ITEMS, BedrockParticlePlayback.sharedAtlas("atlas.items"));
+        assertEquals(TextureAtlas.LOCATION_BLOCKS, BedrockParticlePlayback.sharedAtlas("atlas.terrain"));
+        assertNull(BedrockParticlePlayback.sharedAtlas("textures/particle/particles"));
     }
 
     @Test

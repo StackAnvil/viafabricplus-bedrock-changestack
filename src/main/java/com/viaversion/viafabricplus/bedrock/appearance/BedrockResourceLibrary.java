@@ -290,14 +290,15 @@ final class BedrockResourceLibrary {
             for (final var entry : pack.files.entrySet()) {
                 final String path = entry.getKey();
                 if (path.equals("textures/item_texture.json") || path.equals("textures/terrain_texture.json")
+                        || path.equals("textures/flipbook_textures.json")
                         || path.startsWith("materials/") && path.endsWith(".material")
                         || path.endsWith(".json") && List.of("attachables/", "models/", "animations/",
                             "animation_controllers/", "render_controllers/").stream().anyMatch(path::startsWith)
                         || path.startsWith("ui/") && path.endsWith(".json")
                         || path.startsWith("font/") && (path.endsWith(".ttf") || path.endsWith(".png") || path.endsWith(".json"))
                         || path.startsWith("textures/")
-                        && (path.endsWith(".png") || path.endsWith(".jpg") || path.endsWith(".tga")
-                            || path.endsWith(".json") && Stream.of("png", "jpg", "tga")
+                        && (path.endsWith(".png") || path.endsWith(".jpg") || path.endsWith(".jpeg") || path.endsWith(".tga")
+                            || path.endsWith(".json") && PackFiles.TEXTURE_EXTENSIONS.stream()
                                 .anyMatch(extension -> pack.files.containsKey(path.substring(0, path.length() - 4) + extension))))
                     content.put(path, entry.getValue());
             }
@@ -394,16 +395,8 @@ final class BedrockResourceLibrary {
 
     byte[] particleTexture(final String path) throws IOException {
         BedrockBuiltinAssets.validPath(path);
-        for (int index = this.packs.size() - 1; index >= 0; index--) {
-            final Map<String, byte[]> files = this.packs.get(index).files;
-            if (path.endsWith(".png") || path.endsWith(".tga")) {
-                if (files.containsKey(path)) return files.get(path);
-            } else {
-                for (final String extension : List.of(".png", ".tga"))
-                    if (files.containsKey(path + extension)) return files.get(path + extension);
-            }
-        }
-        return null;
+        final var texture = this.resources.texture(path);
+        return texture == null ? null : texture.bytes();
     }
 
     byte[] sound(final String path) throws IOException {
