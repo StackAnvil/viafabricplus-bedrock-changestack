@@ -23,7 +23,7 @@ package com.viaversion.viafabricplus.bedrock.resourcepack;
 
 import java.util.List;
 import java.util.UUID;
-import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.pistonmaster.cubeconverter.resource.PackManifest;
 import net.raphimc.viabedrock.protocol.provider.ResourcePackDownloadProvider.Choice;
 import net.raphimc.viabedrock.protocol.provider.ResourcePackDownloadProvider.Offer;
 import net.raphimc.viabedrock.protocol.provider.ResourcePackDownloadProvider.Pack;
@@ -34,8 +34,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 class BedrockResourcePackPromptTest {
 
-    private static final Pack ADD_ON = new Pack(new ResourcePack.Key(UUID.randomUUID(), "1.0.0"), 1, true);
-    private static final Pack TEXTURES = new Pack(new ResourcePack.Key(UUID.randomUUID(), "1.0.0"), 1, false);
+    private static final Pack ADD_ON = new Pack(new PackManifest.Id(UUID.randomUUID(), "1.0.0"), 1, true);
+    private static final Pack TEXTURES = new Pack(new PackManifest.Id(UUID.randomUUID(), "1.0.0"), 1, false);
 
     @Test
     void onlyOptionalPacksCanBeSkippedWhileJoining() {
