@@ -71,11 +71,12 @@ final class BedrockParticleEvents {
         final List<Weighted> randomize = new ArrayList<>();
         for (var choice : event.randomize()) randomize.add(new Weighted(choice.weight(), node(choice.event())));
         // Both native parsers omit the leaf actions when sequence or randomize is present.
-        if (event.actions().has("sequence") || event.actions().has("randomize"))
+        if (event.composite())
             return new Node(List.copyOf(sequence), List.copyOf(randomize), event.totalWeight(), null, null, null, null);
-        final String eventName = event.sound();
+        final var actions = event.leaf();
+        final String eventName = actions.sound();
         final String sound = eventName == null ? null : BedrockLevelSounds.name(eventName);
-        final var particle = event.spawn();
+        final var particle = actions.spawn();
         Spawn spawn = null;
         if (particle != null) {
             final String effect = particle.effect();
@@ -85,8 +86,7 @@ final class BedrockParticleEvents {
             catch (IllegalArgumentException invalid) { throw new IOException("Invalid child particle emission type", invalid); }
             spawn = new Spawn(effect, kind, BedrockMolang.Program.parse(GsonTrees.toMinecraft(particle.initialization()), 0));
         }
-        final String log = event.actions().has("log") ? event.actions().get("log").getAsString() : "";
-        return new Node(List.of(), List.of(), 0, spawn, sound, BedrockMolang.Program.parse(GsonTrees.toMinecraft(event.expression()), 0), log);
+        return new Node(List.of(), List.of(), 0, spawn, sound, BedrockMolang.Program.parse(GsonTrees.toMinecraft(actions.expression()), 0), actions.log());
     }
 
     Set<String> effects() {
