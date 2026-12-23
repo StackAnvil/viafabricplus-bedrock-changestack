@@ -21,6 +21,9 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.cubeconverter.resource.GeometrySource;
+import net.pistonmaster.cubeconverter.resource.PackFiles;
+import net.pistonmaster.cubeconverter.resource.PackResources;
 import net.pistonmaster.cubeconverter.resource.EntityLayers;
 import net.pistonmaster.cubeconverter.resource.ResourceLibrary;
 import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
@@ -91,6 +94,7 @@ final class BedrockResourceLibrary {
     private List<NativeActorLibrary.Layer> actorLayers;
     // Model identifiers index their source bytes, and only models an actor reads stay parsed. Keeping every parsed
     // geometry held about 300 MB per library on Mineville, whose packs ship 48 MB of model JSON.
+    private final PackResources resources;
     private final Map<String, List<ModelSource>> models;
     private final Map<String, JsonObject> parsedModels = new ConcurrentHashMap<>();
     private final Map<String, BedrockSoundEvent> sounds;
@@ -126,6 +130,9 @@ final class BedrockResourceLibrary {
         this.baseGameVersion = version;
         this.vanillaSource = source == null ? this : source;
         this.packs = List.copyOf(packs);
+        this.resources = new PackResources(packs.stream()
+                .map(pack -> new PackResources.Layer(pack.name, PackFiles.of(pack.files))).toList(),
+                version.toString(), problem -> { throw problem.cause(); });
         this.inherited = builtin;
         final Map<String, List<ModelSource>> models = new LinkedHashMap<>();
         if (builtin != null) models.putAll(builtin.models);
@@ -136,23 +143,10 @@ final class BedrockResourceLibrary {
                 if (!entry.getKey().startsWith("models/") || !entry.getKey().endsWith(".json"))
                     continue;
                 final JsonObject document = json(entry.getValue());
-                if (document.has("minecraft:geometry")) {
-                    final JsonArray elements = document.getAsJsonArray("minecraft:geometry");
-                    for (int element = 0; element < elements.size(); element++) {
-                        final String identifier =
-                                elements.get(element).getAsJsonObject()
-                                        .getAsJsonObject("description")
-                                        .get("identifier")
-                                        .getAsString();
-                        final ModelSource model = new ModelSource(entry.getValue(), null, element);
-                        addModel(local, identifier, model, model.select(document));
-                    }
-                } else {
-                    for (final var definition : document.entrySet()) {
-                        if (!definition.getKey().startsWith("geometry.")) continue;
-                        final ModelSource model = new ModelSource(entry.getValue(), definition.getKey(), -1);
-                        addModel(local, definition.getKey().split(":", -1)[0], model, model.select(document));
-                    }
+                final var tree = GsonTrees.toViaVersion(document).getAsJsonObject();
+                for (final var pointer : GeometrySource.discover(tree)) {
+                    final ModelSource model = new ModelSource(entry.getValue(), pointer);
+                    addModel(local, pointer.identifier(), model, model.select(document));
                 }
             }
             // Identifier overrides replace the entire lower-pack definition, except that Windows 1.26.60.5 keeps a
@@ -352,24 +346,17 @@ final class BedrockResourceLibrary {
     /** Resolve a short texture name within the highest matching pack before considering its format. */
     BufferedImage image(final String path) throws IOException {
         BedrockBuiltinAssets.validPath(path);
-        for (int index = this.packs.size() - 1; index >= 0; index--) {
-            final var content = new InMemoryContent();
-            final var files = this.packs.get(index).files;
-            if (files.containsKey(path)) content.put(path, files.get(path));
-            for (final String extension : List.of(".png", ".jpg", ".tga")) {
-                final byte[] bytes = files.get(path + extension);
-                if (bytes != null) content.put(path + extension, bytes);
-            }
-            if (content.size() == 0) continue;
-            final var resource = content.getShortnameImage(path);
-            if (resource == null) throw new IOException("Invalid native actor texture " + path);
-            final var image = resource.getImage();
-            if (image == null || image.getWidth() < 1 || image.getHeight() < 1
-                    || image.getWidth() > 4096 || image.getHeight() > 4096)
-                throw new IOException("Invalid native actor texture dimensions " + path);
-            return image;
-        }
-        throw new IOException("Missing native actor texture " + path);
+        final var texture = this.resources.texture(path);
+        if (texture == null) throw new IOException("Missing native actor texture " + path);
+        final var content = new InMemoryContent();
+        content.put(texture.path(), texture.bytes());
+        final var resource = content.getImage(texture.path());
+        if (resource == null) throw new IOException("Invalid native actor texture " + path);
+        final var image = resource.getImage();
+        if (image == null || image.getWidth() < 1 || image.getHeight() < 1
+                || image.getWidth() > 4096 || image.getHeight() > 4096)
+            throw new IOException("Invalid native actor texture dimensions " + path);
+        return image;
     }
 
     BedrockActorMaterialDefinitions materials() throws IOException {
@@ -420,16 +407,9 @@ final class BedrockResourceLibrary {
     byte[] sound(final String path) throws IOException {
         BedrockBuiltinAssets.validPath(path);
         if (!path.startsWith("sounds/")) throw new IOException("Invalid built-in sound path");
-        if (path.endsWith(".fsb") || path.endsWith(".ogg") || path.endsWith(".wav")) return this.file(path);
-        // Search the highest pack first, then the native FSB, OGG, WAV format order.
-        for (int index = this.packs.size() - 1; index >= 0; index--) {
-            final Map<String, byte[]> files = this.packs.get(index).files;
-            for (final String extension : List.of(".fsb", ".ogg", ".wav")) {
-                final byte[] bytes = files.get(path + extension);
-                if (bytes != null) return bytes;
-            }
-        }
-        return null;
+        final boolean explicit = path.endsWith(".fsb") || path.endsWith(".ogg") || path.endsWith(".wav");
+        final var file = this.resources.soundFile(path, explicit ? List.of("") : List.of("fsb", "ogg", "wav"));
+        return file == null ? null : file.bytes();
     }
 
     BedrockSoundEvent soundDefinition(final String event) { return this.sounds.get(event); }
@@ -495,18 +475,18 @@ final class BedrockResourceLibrary {
         }
     }
 
-    /** One geometry in a model file: an element of its "minecraft:geometry" array, or a legacy top-level key. */
-    private record ModelSource(byte[] bytes, String key, int element) {
-        boolean geometryArray() { return this.element >= 0; }
+    private record ModelSource(byte[] bytes, GeometrySource pointer) {
+        boolean geometryArray() { return this.pointer.modern(); }
 
         JsonObject select(final JsonObject document) {
             final JsonObject selected = format(document);
-            if (this.element >= 0) {
+            final String key = this.pointer.key();
+            if (this.pointer.modern()) {
                 final JsonArray geometries = new JsonArray();
-                geometries.add(document.getAsJsonArray("minecraft:geometry").get(this.element).deepCopy());
-                selected.add("minecraft:geometry", geometries);
+                geometries.add(document.getAsJsonArray(key).get(this.pointer.element()).deepCopy());
+                selected.add(key, geometries);
             } else {
-                selected.add(this.key, document.get(this.key).deepCopy());
+                selected.add(key, document.get(key).deepCopy());
             }
             return selected;
         }

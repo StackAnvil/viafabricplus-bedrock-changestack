@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.cubeconverter.particle.ParticleMath;
 import net.pistonmaster.cubeconverter.molang.runtime.value.MolangColor;
 import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 import net.pistonmaster.cubeconverter.particle.ParticleComponents;
@@ -322,11 +323,10 @@ final class BedrockParticleEffect {
                             this.maximum = boundedCount(this.environment.evaluate(rate.capacity, 50), 1000);
                             this.cachedRate = Math.max(0, this.environment.evaluate(rate.expression, 1));
                         }
-                        this.remainder += seconds;
-                        final float interval = 1F / this.cachedRate;
-                        if (this.remainder >= interval) {
-                            requested += boundedCount((float) Math.floor(this.remainder / interval), 1000);
-                            this.remainder %= interval;
+                        final var emission = ParticleMath.emit(this.remainder + seconds, this.cachedRate);
+                        this.remainder = emission.remainder();
+                        if (emission.count() > 0) {
+                            requested += boundedCount(emission.count(), 1000);
                             this.cachedRate = Math.max(0, this.environment.evaluate(rate.expression, 1));
                         }
                     }
@@ -573,14 +573,7 @@ final class BedrockParticleEffect {
             if (this.position != null) position.set(evaluated(this.position, environment));
             if (this.direction != null) {
                 final Vector3f direction = evaluated(this.direction, environment);
-                final float speed = velocity.length();
-                if (speed >= Math.ulp(1F)) {
-                    final float length = direction.length();
-                    if (length < 0.0001F) direction.zero();
-                    else direction.div(length);
-                    direction.mul(speed);
-                }
-                velocity.set(direction);
+                ParticleMath.redirect(velocity, direction);
             }
             return this.rotation == null ? angle : environment.evaluate(this.rotation, 0);
         }
@@ -614,25 +607,18 @@ final class BedrockParticleEffect {
             final float seconds = (float) nanos / 1_000_000_000F;
             final float drag = environment.evaluate(this.drag, 0);
             final Vector3f acceleration = evaluated(this.acceleration, environment);
-            velocity.set(nextVelocity(velocity.x, acceleration.x, drag, seconds),
-                    nextVelocity(velocity.y, acceleration.y, drag, seconds),
-                    nextVelocity(velocity.z, acceleration.z, drag, seconds));
-            position.add(velocity.x * seconds, velocity.y * seconds, velocity.z * seconds);
+            ParticleMath.advance(position, velocity, acceleration, drag, seconds);
         }
 
         Spin spin(final float angle, final float speed, final long nanos, final BedrockMolang environment) {
             final float seconds = (float) nanos / 1_000_000_000F;
-            final float next = (environment.evaluate(this.angularAcceleration, 0)
-                    - environment.evaluate(this.angularDrag, 0) * speed) * seconds + speed;
-            return new Spin(angle + next * seconds, next);
+            final var spin = ParticleMath.spin(angle, speed, environment.evaluate(this.angularAcceleration, 0),
+                    environment.evaluate(this.angularDrag, 0), seconds);
+            return new Spin(spin.angle(), spin.speed());
         }
 
         static float nextVelocity(final float velocity, final float acceleration, final float drag, final float seconds) {
-            if (Math.abs(drag) <= Math.ulp(1F)) return acceleration * seconds + velocity;
-            final float exponential = (float) Math.exp(seconds * drag);
-            if (exponential >= Float.MAX_VALUE) return 0;
-            final float terminal = acceleration * (1F / drag);
-            return (terminal * exponential + (velocity - terminal)) * (1F / exponential);
+            return ParticleMath.velocity(velocity, acceleration, drag, seconds);
         }
     }
 
@@ -699,10 +685,7 @@ final class BedrockParticleEffect {
 
         float frame(final BedrockMolang environment, final float age, final float lifetime) {
             final float frames = environment.evaluate(this.frames, 1);
-            final float rate = this.stretch ? 1F / (lifetime / frames) : this.fps;
-            final float clock = rate * age;
-            final float frame = (float) Math.copySign(Math.floor(Math.abs(clock) + .5D), clock);
-            return this.loop ? frame % frames : frame >= frames ? frames - 1 : frame;
+            return ParticleMath.frame(age, lifetime, frames, this.fps, this.stretch, this.loop);
         }
     }
 
@@ -739,13 +722,9 @@ final class BedrockParticleEffect {
 
         MolangColor sample(final BedrockMolang environment) {
             final float time = environment.evaluate(this.interpolant, 0);
-            Stop before = this.stops.getFirst(), after = before;
-            for (final Stop stop : this.stops) {
-                after = stop;
-                if (stop.time >= time) break;
-                before = stop;
-            }
-            final float blend = after.time == before.time ? 0 : Math.clamp((time - before.time) / (after.time - before.time), 0, 1);
+            final var segment = ParticleMath.gradient(this.stops, Stop::time, time);
+            final Stop before = segment.before(), after = segment.after();
+            final float blend = segment.weight();
             final float[] channels = new float[4];
             for (int channel = 0; channel < 4; channel++) {
                 final float from = environment.evaluate(before.color.get(channel), 1);

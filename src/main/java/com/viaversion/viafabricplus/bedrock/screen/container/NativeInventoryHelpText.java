@@ -28,7 +28,7 @@ import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.regex.Matcher;
-import net.raphimc.viabedrock.api.resourcepack.ui.UiExpression;
+import net.pistonmaster.cubeconverter.ui.UiExpressions;
 
 /** Input instructions use this client's actual bindings; unsupported inline glyphs cannot leak as token names. */
 final class NativeInventoryHelpText {
@@ -41,8 +41,8 @@ final class NativeInventoryHelpText {
     }
 
     private static void resolveNode(final JsonObject node, final boolean parentVisible, final Function<String, String> input) {
-        final boolean visible = parentVisible && (!node.has("visible") || UiExpression.truth(node.get("visible")))
-                && (!UiExpression.truth(node.get("ignored")));
+        final boolean visible = parentVisible && (!node.has("visible") || UiExpressions.truth(node.get("visible")))
+                && (!UiExpressions.truth(node.get("ignored")));
         if (visible && node.has("type") && node.get("type").getAsString().equals("label") && node.has("text")) {
             node.addProperty("text", expand(node.get("text").getAsString(), input));
             if (node.has("text_component")) node.add("text_component", component(node.get("text_component"), input));

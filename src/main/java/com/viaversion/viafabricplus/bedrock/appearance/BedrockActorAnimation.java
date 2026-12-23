@@ -296,7 +296,10 @@ public final class BedrockActorAnimation {
         this.scale = BedrockActorScale.read(parsed.scale(), authored != null && authored.has("scale"));
         this.initialize = programs(scripts == null ? null : scripts.get("initialize"));
         this.preAnimation = scriptLines(parsed.preAnimation());
-        legacy.addAll(references(scripts == null ? null : scripts.get("animate")));
+        for (final var animation : parsed.animates()) {
+            final var weight = animation.expression().isEmpty() ? null : new JsonPrimitive(animation.expression());
+            legacy.add(new Reference(animation.name(), BedrockMolang.Program.parse(weight, 1)));
+        }
         if (legacy.size() > 256) throw new IOException("Too many actor animation roots");
         this.roots = List.copyOf(legacy);
         this.graph = new Graph(this.aliases);
@@ -1127,27 +1130,6 @@ public final class BedrockActorAnimation {
 
     private static List<BedrockMolang.Program> scriptLines(final List<String> lines) throws IOException {
         return lines.isEmpty() ? List.of() : List.of(BedrockMolang.Program.script(lines));
-    }
-
-    private static List<Reference> references(final JsonElement definitions) throws IOException {
-        if (definitions == null) return List.of();
-        final List<Reference> result = new ArrayList<>();
-        for (final JsonElement element : definitions.getAsJsonArray()) {
-            if (element.isJsonPrimitive() && element.getAsJsonPrimitive().isString())
-                result.add(
-                        new Reference(element.getAsString(), BedrockMolang.Program.parse(null, 1)));
-            else {
-                if (element.getAsJsonObject().isEmpty())
-                    throw new IOException("Invalid actor animation reference");
-                for (final var entry : element.getAsJsonObject().entrySet()) {
-                    result.add(
-                            new Reference(
-                                    entry.getKey(), BedrockMolang.Program.parse(entry.getValue(), 1)));
-                }
-            }
-        }
-        if (result.size() > 256) throw new IOException("Too many actor animation references");
-        return List.copyOf(result);
     }
 
     private static List<BedrockMolang.Program> programs(final JsonElement definitions)

@@ -50,7 +50,18 @@ final class BedrockModelLocators {
     static Map<String, Locator> model(final BedrockGeometryModel model, final boolean modern) {
         final Map<String, Locator> locators = new LinkedHashMap<>();
         for (final var bone : model.bones()) {
-            add(locators, bone.getName(), bone.getPivot(), bone.getGeometry(), modern);
+            for (final var locator : bone.getGeometry().locators().values()) {
+                checkVector(bone.getPivot());
+                checkVector(locator.offset());
+                if (modern) checkVector(locator.rotation());
+            }
+        }
+        for (final var entry : BoneTransforms.locators(model.bones(), modern).entrySet()) {
+            final var resolved = entry.getValue().attachment();
+            if (entry.getKey().length() > 512 || locators.size() >= 4096)
+                throw new IllegalArgumentException("Invalid model locator");
+            locators.put(entry.getKey(), new Locator(entry.getValue().bone(), resolved.x(), resolved.y(), resolved.z(),
+                    resolved.rotationX(), resolved.rotationY(), resolved.rotationZ(), resolved.ignoreScale()));
         }
         return Map.copyOf(locators);
     }

@@ -22,13 +22,14 @@
 package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
+import net.pistonmaster.cubeconverter.io.PackArchive;
+import net.pistonmaster.cubeconverter.resource.PackFiles;
 import net.pistonmaster.cubeconverter.resource.LanguageFile;
 import net.pistonmaster.cubeconverter.resource.SkinPack;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -36,11 +37,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.HashSet;
-import java.util.Set;
 import java.util.UUID;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipFile;
 
 /** Reads local or account-downloaded Classic Skin packs through the same bounded format reader. */
 public record BedrockClassicSkinPack(String name, List<Skin> skins, Map<String, byte[]> files) {
@@ -62,12 +59,10 @@ public record BedrockClassicSkinPack(String name, List<Skin> skins, Map<String, 
         if (!Files.isRegularFile(path) || Files.size(path) > MAX_ARCHIVE_BYTES) {
             throw new IOException("The skin pack is missing or too large");
         }
-        try (ZipFile zip = new ZipFile(path.toFile())) {
-            validateEntries(zip);
+        try (var zip = new PackArchive(path, MAX_ARCHIVE_BYTES, 4096, BedrockClassicSkinPack::safePath)) {
+            final var contents = zip.materialize();
             final Map<String, byte[]> files = new HashMap<>();
-            for (final var entry : zip.stream().filter(entry -> !entry.isDirectory()).toList()) {
-                files.put(entry.getName(), bytes(zip, entry.getName(), MAX_ARCHIVE_BYTES));
-            }
+            for (final String name : contents.files()) files.put(name, contents.get(name));
             return read(path.getFileName().toString(), files, source);
         }
     }
@@ -86,7 +81,7 @@ public record BedrockClassicSkinPack(String name, List<Skin> skins, Map<String, 
                                                final BedrockClassicModel.ModelSource source, final boolean trusted) throws IOException {
         validateFiles(files);
         try {
-            final String root = packRoot(files);
+            final String root = SkinPack.root(PackFiles.of(files));
             final JsonObject manifest = json(files, root + "manifest.json");
             if (!SkinPack.matches(GsonTrees.toViaVersion(manifest).getAsJsonObject())) {
                 throw new IOException("The archive is not a Bedrock skin pack");
@@ -154,40 +149,6 @@ public record BedrockClassicSkinPack(String name, List<Skin> skins, Map<String, 
         return models.keySet().stream().anyMatch(name -> name.equals(identifier) || name.startsWith(identifier + ":"));
     }
 
-    private static String packRoot(final Map<String, byte[]> files) throws IOException {
-        final List<String> roots = files.keySet().stream()
-            .filter(name -> name.equals("manifest.json") || name.endsWith("/manifest.json"))
-            .map(name -> name.substring(0, name.length() - "manifest.json".length()))
-            .filter(root -> files.containsKey(root + "skins.json"))
-            .toList();
-        if (roots.size() != 1) {
-            throw new IOException("The archive must contain one skin pack manifest and skins.json");
-        }
-        return roots.getFirst();
-    }
-
-    private static void validateEntries(final ZipFile zip) throws IOException {
-        if (zip.size() > 4096) {
-            throw new IOException("The skin pack contains too many files");
-        }
-        final Set<String> names = new HashSet<>();
-        long size = 0;
-        final var entries = zip.entries();
-        while (entries.hasMoreElements()) {
-            final ZipEntry entry = entries.nextElement();
-            final String name = entry.getName();
-            final String path = entry.isDirectory() && name.endsWith("/")
-                ? name.substring(0, name.length() - 1) : name;
-            if (!safePath(path) || !names.add(name)) {
-                throw new IOException("The skin pack contains an invalid or duplicate path");
-            }
-            if (entry.getSize() < 0 || entry.getSize() > MAX_ARCHIVE_BYTES
-                || (size += entry.getSize()) > MAX_ARCHIVE_BYTES) {
-                throw new IOException("The expanded skin pack is too large");
-            }
-        }
-    }
-
     private static void validateFiles(final Map<String, byte[]> files) throws IOException {
         if (files.size() > 4096) throw new IOException("The skin pack contains too many files");
         long size = 0;
@@ -230,20 +191,6 @@ public record BedrockClassicSkinPack(String name, List<Skin> skins, Map<String, 
             return Map.of();
         }
         return LanguageFile.parse(bytes(files, root + "texts/en_US.lang", MAX_METADATA_BYTES)).translations();
-    }
-
-    private static byte[] bytes(final ZipFile zip, final String name, final int maxBytes) throws IOException {
-        final ZipEntry entry = zip.getEntry(name);
-        if (entry == null || entry.isDirectory() || entry.getSize() > maxBytes) {
-            throw new IOException("Missing or oversized " + name + " in skin pack");
-        }
-        try (InputStream input = zip.getInputStream(entry)) {
-            final byte[] bytes = input.readNBytes(maxBytes + 1);
-            if (bytes.length > maxBytes) {
-                throw new IOException("Oversized " + name + " in skin pack");
-            }
-            return bytes;
-        }
     }
 
     private static String string(final JsonObject object, final String key) {
