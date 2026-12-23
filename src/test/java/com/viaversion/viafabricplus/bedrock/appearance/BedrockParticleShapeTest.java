@@ -104,7 +104,10 @@ final class BedrockParticleShapeTest {
                             : new Vector3f((2F / length) * 2F * .05F, (-3F / length) * 2F * .05F, (.5F / length) * 2F * .05F),
                     BedrockParticleEffectTest.sample(emitter).getFirst().position());
         }
-        final var speed = BedrockParticleEffect.InitialSpeed.read(JsonParser.parseString("\"v.step=v.step+1;return v.step;\""));
+        final var components = new JsonObject();
+        components.addProperty("minecraft:particle_initial_speed", "v.step=v.step+1;return v.step;");
+        final var speed = BedrockParticleEffect.InitialSpeed.compile(
+                new ParticleComponents(GsonTrees.toViaVersion(components).getAsJsonObject()).initialSpeed());
         final var direction = new Vector3f(1, 1, 1);
         final float length = (float) Math.sqrt(3);
         final var environment = new BedrockMolang();

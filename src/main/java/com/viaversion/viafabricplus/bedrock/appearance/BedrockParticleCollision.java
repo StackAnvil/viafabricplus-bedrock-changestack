@@ -21,7 +21,6 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
-import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 import net.pistonmaster.cubeconverter.particle.ParticleComponents;
 import org.joml.Vector3f;
 import net.minecraft.world.phys.Vec3;
@@ -53,9 +52,7 @@ record BedrockParticleCollision(BedrockMolang.Program enabled, float drag, float
 
     static BedrockParticleCollision read(final ParticleComponents.Collision value) throws IOException {
         if (value == null) return null;
-        final var enabled = GsonTrees.toMinecraft(value.enabled());
-        final BedrockMolang.Program program = enabled != null && enabled.isJsonPrimitive() && enabled.getAsJsonPrimitive().isBoolean()
-                ? new BedrockMolang.Program(enabled.getAsBoolean() ? 1 : 0, null) : BedrockMolang.Program.parse(enabled, 1);
+        final var program = AnimationInput.compile(value.enabled(), 1);
         return new BedrockParticleCollision(program, value.drag(), value.restitution(), value.radius(), value.expireOnContact(),
                 value.events().stream().map(event -> new Trigger(event.event(), event.minimumSpeed())).toList());
     }

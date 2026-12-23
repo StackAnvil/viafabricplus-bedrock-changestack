@@ -389,11 +389,14 @@ final class BedrockMolang {
                     throw new IOException("Invalid animation value");
                 return new Program(value, null);
             }
-            if (!json.getAsJsonPrimitive().isString() || json.getAsString().length() > maxLength)
-                throw new IOException("Invalid animation expression");
+            if (!json.getAsJsonPrimitive().isString()) throw new IOException("Invalid animation expression");
+            return compile(json.getAsString(), maxLength, maxNodes);
+        }
+
+        static Program compile(final String source, final int maxLength, final int maxNodes) throws IOException {
+            if (source.length() > maxLength) throw new IOException("Invalid animation expression");
             try {
-                final List<Expression> expressions =
-                        MoLangParser.parse(json.getAsString());
+                final List<Expression> expressions = MoLangParser.parse(source);
                 final Limits limits = new Limits(maxNodes);
                 final List<Expression> bounded = new ArrayList<>();
                 for (final Expression expression : expressions)

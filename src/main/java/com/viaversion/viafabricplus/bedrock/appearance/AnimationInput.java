@@ -22,12 +22,13 @@
 package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.google.gson.JsonElement;
-import com.google.gson.JsonPrimitive;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import net.pistonmaster.cubeconverter.animation.Expression;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 
 /** Cross the Minecraft and ViaVersion Gson boundary only when loading a resource. */
 final class AnimationInput {
@@ -49,6 +50,17 @@ final class AnimationInput {
 
     static BedrockMolang.Program compile(final Expression value) throws IOException {
         if (value instanceof Expression.Constant constant) return new BedrockMolang.Program(constant.value(), null);
-        return BedrockMolang.Program.parse(new JsonPrimitive(((Expression.Script) value).source()), 0);
+        return BedrockMolang.Program.compile(((Expression.Script) value).source(), 4096, 512);
+    }
+
+    static BedrockMolang.Program compile(final Expression value, final float fallback) throws IOException {
+        return value == null ? new BedrockMolang.Program(fallback, null) : compile(value);
+    }
+
+    static List<BedrockMolang.Program> vector(final List<Expression> values, final int size, final float fallback)
+            throws IOException {
+        final List<BedrockMolang.Program> programs = new ArrayList<>(size);
+        for (int i = 0; i < size; i++) programs.add(compile(values == null ? null : values.get(i), fallback));
+        return List.copyOf(programs);
     }
 }

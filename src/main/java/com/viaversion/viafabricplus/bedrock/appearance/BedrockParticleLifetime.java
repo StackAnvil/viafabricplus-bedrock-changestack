@@ -21,7 +21,6 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
-import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 import net.pistonmaster.cubeconverter.particle.ParticleComponents;
 
 import java.io.IOException;
@@ -39,10 +38,10 @@ record BedrockParticleLifetime(Kind kind, BedrockMolang.Program activeTime, Bedr
             throw new IOException("Invalid particle lifetime", invalid);
         }
         return new BedrockParticleLifetime(Kind.valueOf(lifetime.kind().name()),
-                BedrockMolang.Program.parse(GsonTrees.toMinecraft(lifetime.activeTime()), 0),
-                BedrockMolang.Program.parse(GsonTrees.toMinecraft(lifetime.sleepTime()), 0),
-                !lifetime.hasExpression() ? null : BedrockMolang.Program.parse(GsonTrees.toMinecraft(lifetime.activation()), 1),
-                !lifetime.hasExpression() ? null : BedrockMolang.Program.parse(GsonTrees.toMinecraft(lifetime.expiration()), 0));
+                AnimationInput.compile(lifetime.activeTime(), 0),
+                AnimationInput.compile(lifetime.sleepTime(), 0),
+                !lifetime.hasExpression() ? null : AnimationInput.compile(lifetime.activation(), 1),
+                !lifetime.hasExpression() ? null : AnimationInput.compile(lifetime.expiration(), 0));
     }
 
     Clock clock(final BedrockMolang environment) { return new Clock(environment); }

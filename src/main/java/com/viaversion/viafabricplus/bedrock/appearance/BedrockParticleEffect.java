@@ -24,6 +24,7 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 import net.pistonmaster.cubeconverter.molang.runtime.value.MolangColor;
 import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 import net.pistonmaster.cubeconverter.particle.ParticleComponents;
+import net.pistonmaster.cubeconverter.particle.ParticleBillboard;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.minecraft.world.phys.Vec3;
@@ -95,36 +96,36 @@ final class BedrockParticleEffect {
         final List<Rate> rates = new ArrayList<>();
         for (final var rate : emitter.rates()) {
             rates.add(new Rate(rate.kind(), switch (rate.kind()) {
-                case INSTANT -> BedrockMolang.Program.parse(GsonTrees.toMinecraft(rate.count()), 10);
-                case STEADY -> BedrockMolang.Program.parse(GsonTrees.toMinecraft(rate.spawnRate()), 1);
-                case MANUAL -> BedrockMolang.Program.parse(GsonTrees.toMinecraft(rate.maximum()), 50);
+                case INSTANT -> AnimationInput.compile(rate.count(), 10);
+                case STEADY -> AnimationInput.compile(rate.spawnRate(), 1);
+                case MANUAL -> AnimationInput.compile(rate.maximum(), 50);
             }, rate.kind() == ParticleComponents.RateKind.STEADY
-                    ? BedrockMolang.Program.parse(GsonTrees.toMinecraft(rate.maximum()), 50) : null));
+                    ? AnimationInput.compile(rate.maximum(), 50) : null));
         }
         this.rates = List.copyOf(rates);
         this.particleEvents = BedrockParticleLifetimeEvents.read(object(components, "particle_lifetime_events"));
         this.emitterEvents = BedrockEmitterEvents.read(object(components, "emitter_lifetime_events"));
         final var emitterInit = emitter.emitterInitialization();
-        this.creation = BedrockMolang.Program.parse(GsonTrees.toMinecraft(emitterInit.creation()), 0);
-        this.update = BedrockMolang.Program.parse(GsonTrees.toMinecraft(emitterInit.update()), 0);
+        this.creation = AnimationInput.compile(emitterInit.creation(), 0);
+        this.update = AnimationInput.compile(emitterInit.update(), 0);
         final var particleInit = emitter.particleInitialization();
-        this.particleCreation = BedrockMolang.Program.parse(GsonTrees.toMinecraft(particleInit.creation()), 0);
-        this.particleUpdate = BedrockMolang.Program.parse(GsonTrees.toMinecraft(particleInit.update()), 0);
-        this.particleRender = BedrockMolang.Program.parse(GsonTrees.toMinecraft(particleInit.render()), 0);
+        this.particleCreation = AnimationInput.compile(particleInit.creation(), 0);
+        this.particleUpdate = AnimationInput.compile(particleInit.update(), 0);
+        this.particleRender = AnimationInput.compile(particleInit.render(), 0);
         this.emitterLifetime = BedrockParticleLifetime.read(emitter);
         this.space = BedrockParticleSpace.read(emitter);
         this.shape = BedrockParticleShape.read(emitter);
-        this.speed = InitialSpeed.read(GsonTrees.toMinecraft(emitter.initialSpeed()));
+        this.speed = InitialSpeed.compile(emitter.initialSpeed());
         final var life = emitter.particleLifetime();
-        this.lifetime = BedrockMolang.Program.parse(GsonTrees.toMinecraft(life.maximum()), 1);
-        this.expiration = BedrockMolang.Program.parse(GsonTrees.toMinecraft(life.expiration()), 0);
+        this.lifetime = AnimationInput.compile(life.maximum(), 1);
+        this.expiration = AnimationInput.compile(life.expiration(), 0);
         final var spin = emitter.spin();
-        this.rotation = BedrockMolang.Program.parse(GsonTrees.toMinecraft(spin.rotation()), 0);
-        this.rotationRate = BedrockMolang.Program.parse(GsonTrees.toMinecraft(spin.rotationRate()), 0);
+        this.rotation = AnimationInput.compile(spin.rotation(), 0);
+        this.rotationRate = AnimationInput.compile(spin.rotationRate(), 0);
         this.motion = Motion.read(emitter.get(ParticleComponents.DYNAMIC));
         this.collision = BedrockParticleCollision.read(emitter.get(ParticleComponents.COLLISION));
         this.parametric = ParametricMotion.read(emitter.get(ParticleComponents.PARAMETRIC));
-        this.billboard = Billboard.read(object(components, "particle_appearance_billboard"));
+        this.billboard = Billboard.compile(emitter.billboard());
         if (!Set.of("particles_alpha", "particles_blend", "particles_opaque", "particles_add").contains(this.material))
             throw new IOException("Unsupported particle material: " + this.material);
         this.tint = Tint.read(object(components, "particle_appearance_tinting").get("color"));
@@ -563,9 +564,9 @@ final class BedrockParticleEffect {
     record ParametricMotion(List<BedrockMolang.Program> position, List<BedrockMolang.Program> direction, BedrockMolang.Program rotation) {
         static ParametricMotion read(final ParticleComponents.Parametric value) throws IOException {
             if (value == null) return null;
-            return new ParametricMotion(value.position() == null ? null : vector(GsonTrees.toMinecraft(value.position()), 3, 0),
-                    value.direction() == null ? null : vector(GsonTrees.toMinecraft(value.direction()), 3, 0),
-                    value.rotation() == null ? null : BedrockMolang.Program.parse(GsonTrees.toMinecraft(value.rotation()), 0));
+            return new ParametricMotion(value.position() == null ? null : AnimationInput.vector(value.position(), 3, 0),
+                    value.direction() == null ? null : AnimationInput.vector(value.direction(), 3, 0),
+                    value.rotation() == null ? null : AnimationInput.compile(value.rotation(), 0));
         }
 
         float advance(final Vector3f position, final Vector3f velocity, final float angle, final BedrockMolang environment) {
@@ -586,9 +587,9 @@ final class BedrockParticleEffect {
     }
 
     record InitialSpeed(List<BedrockMolang.Program> values, boolean vector) {
-        static InitialSpeed read(final JsonElement value) throws IOException {
-            if (value != null && value.isJsonArray()) return new InitialSpeed(BedrockParticleEffect.vector(value, 3, 0), true);
-            final var scalar = BedrockMolang.Program.parse(value, 0);
+        static InitialSpeed compile(final ParticleComponents.Speed value) throws IOException {
+            if (value != null && value.vector()) return new InitialSpeed(AnimationInput.vector(value.values(), 3, 0), true);
+            final var scalar = AnimationInput.compile(value == null ? null : value.values().getFirst(), 0);
             return new InitialSpeed(List.of(scalar, scalar, scalar), false);
         }
 
@@ -603,10 +604,10 @@ final class BedrockParticleEffect {
                   BedrockMolang.Program angularAcceleration, BedrockMolang.Program angularDrag) {
         static Motion read(final ParticleComponents.Dynamic value) throws IOException {
             if (value == null) return null;
-            return new Motion(vector(GsonTrees.toMinecraft(value.acceleration()), 3, 0),
-                    BedrockMolang.Program.parse(GsonTrees.toMinecraft(value.drag()), 0),
-                    BedrockMolang.Program.parse(GsonTrees.toMinecraft(value.rotationAcceleration()), 0),
-                    BedrockMolang.Program.parse(GsonTrees.toMinecraft(value.rotationDrag()), 0));
+            return new Motion(AnimationInput.vector(value.acceleration(), 3, 0),
+                    AnimationInput.compile(value.drag(), 0),
+                    AnimationInput.compile(value.rotationAcceleration(), 0),
+                    AnimationInput.compile(value.rotationDrag(), 0));
         }
 
         void advance(final Vector3f position, final Vector3f velocity, final long nanos, final BedrockMolang environment) {
@@ -647,34 +648,18 @@ final class BedrockParticleEffect {
         }
 
         static Billboard read(final JsonObject value) throws IOException {
-            final var mode = BedrockParticleFacing.Mode.read(value.has("facing_camera_mode")
-                    ? value.get("facing_camera_mode").getAsString() : "lookat_xyz");
-            final Direction direction = Direction.read(value.get("direction"));
-            final List<String> diagnostics = new ArrayList<>(direction.diagnostics);
-            final var uv = ParticleComponents.billboard(GsonTrees.toViaVersion(
-                    direction.readUv ? value : new JsonObject()).getAsJsonObject());
-            final float inverseWidth = inverseDimension(GsonTrees.toMinecraft(uv.textureWidth()), diagnostics);
-            final float inverseHeight = inverseDimension(GsonTrees.toMinecraft(uv.textureHeight()), diagnostics);
-            final boolean declaresFlipbook = uv.flipbook() != null;
-            final Flipbook flipbook;
-            if (declaresFlipbook && (uv.flipbook().isJsonObject() || uv.flipbook().isJsonNull())) {
-                final var fields = uv.flipbook().isJsonNull() ? GsonTrees.toViaVersion(new JsonObject()) : uv.flipbook();
-                flipbook = Flipbook.read(ParticleComponents.Flipbook.read(fields.getAsJsonObject()), diagnostics);
-            } else flipbook = null;
-            return new Billboard(vector(value.get("size"), 2, 1),
-                    vector(declaresFlipbook ? null : GsonTrees.toMinecraft(uv.uv()), 2, 0),
-                    vector(declaresFlipbook ? null : GsonTrees.toMinecraft(uv.uvSize()), 2, 1),
-                    inverseWidth, inverseHeight, flipbook, mode, direction, List.copyOf(diagnostics));
+            return compile(ParticleBillboard.DECODER.decode(GsonTrees.toViaVersion(value)));
         }
 
-        private static float inverseDimension(final JsonElement value, final List<String> diagnostics) {
-            if (value == null || value.isJsonNull()) return 1;
-            if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isBoolean()) return 1;
-            if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber()
-                    && value.getAsString().matches("-?[0-9]+"))
-                return 1F / Math.max(1, value.getAsBigInteger().intValue());
-            diagnostics.add("Particle texture dimension must be an integer. Used one.");
-            return 1;
+        static Billboard compile(final ParticleBillboard value) throws IOException {
+            final var mode = BedrockParticleFacing.Mode.read(value.facing() == null ? "lookat_xyz" : value.facing());
+            final var direction = Direction.compile(value.direction());
+            final List<String> diagnostics = new ArrayList<>(direction.diagnostics());
+            diagnostics.addAll(value.diagnostics());
+            final var flipbook = value.flipbook() == null ? null : Flipbook.read(value.flipbook(), diagnostics);
+            return new Billboard(AnimationInput.vector(value.size(), 2, 1),
+                    AnimationInput.vector(value.uv(), 2, 0), AnimationInput.vector(value.uvSize(), 2, 1),
+                    1F / value.width(), 1F / value.height(), flipbook, mode, direction, List.copyOf(diagnostics));
         }
 
         View sample(final BedrockMolang environment, final float age, final float lifetime,
@@ -704,75 +689,12 @@ final class BedrockParticleEffect {
 
     record Flipbook(List<BedrockMolang.Program> base, float sizeU, float sizeV, float stepU, float stepV,
                     BedrockMolang.Program frames, float fps, boolean stretch, boolean loop) {
-        static Flipbook read(final ParticleComponents.Flipbook animation, final List<String> diagnostics) throws IOException {
-            final List<BedrockMolang.Program> base;
-            final JsonElement declaredBase = GsonTrees.toMinecraft(animation.base());
-            if (declaredBase == null || declaredBase.isJsonNull()) {
-                diagnostics.add("Particle flipbook base UV is missing. Used zero.");
-                base = vector(null, 2, 0);
-            } else if (!declaredBase.isJsonArray() || declaredBase.getAsJsonArray().size() != 2) {
-                diagnostics.add("Particle flipbook base UV must have two components. Used zero.");
-                base = vector(null, 2, 0);
-            } else {
-                final List<BedrockMolang.Program> programs = new ArrayList<>(2);
-                for (final JsonElement axis : declaredBase.getAsJsonArray())
-                    programs.add(expression(axis, 0, false, diagnostics));
-                base = List.copyOf(programs);
-            }
-            final float[] size = constantVector(GsonTrees.toMinecraft(animation.size()), 1, diagnostics);
-            final float[] step = constantVector(GsonTrees.toMinecraft(animation.step()), 0, diagnostics);
-            return new Flipbook(base, size[0], size[1], step[0], step[1],
-                    expression(GsonTrees.toMinecraft(animation.maxFrame()), 1, true, diagnostics),
-                    constant(GsonTrees.toMinecraft(animation.framesPerSecond()), 0, diagnostics),
-                    flag(GsonTrees.toMinecraft(animation.stretch()), diagnostics), flag(GsonTrees.toMinecraft(animation.loop()), diagnostics));
-        }
-
-        private static BedrockMolang.Program expression(final JsonElement value, final float fallback,
-                                                        final boolean required, final List<String> diagnostics) throws IOException {
-            if (value == null || value.isJsonNull()) {
-                diagnostics.add(required ? "Particle flipbook frame count is missing. Used one."
-                        : "Particle flipbook base component must be a number or Molang expression. Used zero.");
-                return new BedrockMolang.Program(fallback, null);
-            }
-            if (value.isJsonPrimitive()) {
-                if (value.getAsJsonPrimitive().isNumber()) return new BedrockMolang.Program(value.getAsFloat(), null);
-                if (value.getAsJsonPrimitive().isBoolean()) return new BedrockMolang.Program(value.getAsBoolean() ? 1 : 0, null);
-                try {
-                    return BedrockMolang.Program.parse(value, fallback);
-                } catch (ParseException invalid) {
-                    diagnostics.add("Could not parse particle flipbook expression. Retained its default.");
-                    return new BedrockMolang.Program(fallback, null);
-                }
-            }
-            diagnostics.add("Particle flipbook field must be a number or Molang expression. Retained its default.");
-            return new BedrockMolang.Program(fallback, null);
-        }
-
-        private static float[] constantVector(final JsonElement value, final float fallback, final List<String> diagnostics) {
-            if (value == null || value.isJsonNull()) return new float[]{fallback, fallback};
-            if (!value.isJsonArray() || value.getAsJsonArray().size() != 2) {
-                diagnostics.add("Particle flipbook size and step must have two numeric components. Retained their defaults.");
-                return new float[]{fallback, fallback};
-            }
-            return new float[]{constant(value.getAsJsonArray().get(0), fallback, diagnostics),
-                    constant(value.getAsJsonArray().get(1), fallback, diagnostics)};
-        }
-
-        private static float constant(final JsonElement value, final float fallback, final List<String> diagnostics) {
-            if (value == null || value.isJsonNull()) return fallback;
-            if (value.isJsonPrimitive()) {
-                if (value.getAsJsonPrimitive().isNumber()) return value.getAsFloat();
-                if (value.getAsJsonPrimitive().isBoolean()) return value.getAsBoolean() ? 1 : 0;
-            }
-            diagnostics.add("Particle flipbook numeric field has an invalid type. Retained its default.");
-            return fallback;
-        }
-
-        private static boolean flag(final JsonElement value, final List<String> diagnostics) {
-            if (value == null || value.isJsonNull()) return false;
-            if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isBoolean()) return value.getAsBoolean();
-            diagnostics.add("Particle flipbook flag must be a Boolean. Used false.");
-            return false;
+        static Flipbook read(final ParticleBillboard.Flipbook animation, final List<String> diagnostics) throws IOException {
+            final List<BedrockMolang.Program> base = new ArrayList<>(2);
+            for (final var axis : animation.base()) base.add(operand(axis, 0, diagnostics));
+            return new Flipbook(List.copyOf(base), animation.size().get(0), animation.size().get(1),
+                    animation.step().get(0), animation.step().get(1), operand(animation.maxFrame(), 1, diagnostics),
+                    animation.framesPerSecond(), animation.stretch(), animation.loop());
         }
 
         float frame(final BedrockMolang environment, final float age, final float lifetime) {
@@ -786,58 +708,15 @@ final class BedrockParticleEffect {
 
     record Direction(boolean custom, List<BedrockMolang.Program> vector, float thresholdSquared,
                      boolean readUv, List<String> diagnostics) {
-        private static final float DEFAULT_THRESHOLD_SQUARED = .01F;
-
         static Direction read(final JsonElement value) throws IOException {
-            final List<BedrockMolang.Program> zero = BedrockParticleEffect.vector(null, 3, 0);
-            if (value == null) return new Direction(false, zero, DEFAULT_THRESHOLD_SQUARED, true, List.of());
-            // Native JSON treats null as an empty object here, rather than an absent section.
-            if (!value.isJsonNull() && !value.isJsonObject())
-                return new Direction(false, zero, DEFAULT_THRESHOLD_SQUARED, false,
-                        List.of("Invalid particle direction section. Retained defaults and skipped UV settings."));
-            final JsonObject object = value.isJsonNull() ? new JsonObject() : value.getAsJsonObject();
-            final JsonElement declaredMode = object.get("mode");
-            final String mode = declaredMode != null && declaredMode.isJsonPrimitive() && declaredMode.getAsJsonPrimitive().isString()
-                    ? declaredMode.getAsString() : "derive_from_velocity";
-            if (mode.equals("derive_from_velocity")) {
-                final JsonElement speed = object.get("min_speed_threshold");
-                if (speed == null || speed.isJsonNull()) return new Direction(false, zero, 0, true, List.of());
-                if (!speed.isJsonPrimitive() || speed.getAsJsonPrimitive().isString())
-                    return new Direction(false, zero, 0, true, List.of("Particle speed threshold must be a number. Used zero."));
-                final float threshold = speed.getAsJsonPrimitive().isBoolean() ? (speed.getAsBoolean() ? 1 : 0) : speed.getAsFloat();
-                return new Direction(false, zero, threshold * threshold, true, List.of());
-            }
-            if (!mode.equals("custom"))
-                return new Direction(false, zero, DEFAULT_THRESHOLD_SQUARED, true,
-                        List.of("Unknown particle direction mode. Retained the default direction."));
-            if (!object.has("custom_direction"))
-                return new Direction(false, zero, DEFAULT_THRESHOLD_SQUARED, false,
-                        List.of("Custom particle direction is missing. Retained defaults and skipped UV settings."));
-            final JsonElement vector = object.get("custom_direction");
-            if (!vector.isJsonArray() || vector.getAsJsonArray().size() != 3)
-                return new Direction(true, zero, DEFAULT_THRESHOLD_SQUARED, true,
-                        List.of("Custom particle direction must have three components. Used the zero vector."));
+            return compile(ParticleBillboard.DIRECTION.decode(GsonTrees.toViaVersion(value)));
+        }
+
+        static Direction compile(final ParticleBillboard.Direction value) throws IOException {
+            final List<String> diagnostics = new ArrayList<>(value.diagnostics());
             final List<BedrockMolang.Program> programs = new ArrayList<>(3);
-            final List<String> diagnostics = new ArrayList<>();
-            for (final JsonElement axis : vector.getAsJsonArray()) {
-                if (!axis.isJsonPrimitive()) {
-                    diagnostics.add("Custom particle direction component " + programs.size() + " must be a number or Molang expression. Used zero.");
-                    programs.add(new BedrockMolang.Program(0, null));
-                } else if (axis.getAsJsonPrimitive().isBoolean()) {
-                    programs.add(new BedrockMolang.Program(axis.getAsBoolean() ? 1 : 0, null));
-                } else if (axis.getAsJsonPrimitive().isNumber()) {
-                    // Native numeric array fields retain their float value, including overflow.
-                    programs.add(new BedrockMolang.Program(axis.getAsFloat(), null));
-                } else {
-                    try {
-                        programs.add(BedrockMolang.Program.parse(axis, 0));
-                    } catch (ParseException invalid) {
-                        diagnostics.add("Could not parse custom particle direction component " + programs.size() + ". Used zero.");
-                        programs.add(new BedrockMolang.Program(0, null));
-                    }
-                }
-            }
-            return new Direction(true, List.copyOf(programs), DEFAULT_THRESHOLD_SQUARED, true, List.copyOf(diagnostics));
+            for (final var axis : value.vector()) programs.add(operand(axis, 0, diagnostics));
+            return new Direction(value.custom(), List.copyOf(programs), value.thresholdSquared(), value.readUv(), List.copyOf(diagnostics));
         }
 
         void sample(final BedrockMolang environment, final Vector3f velocity, final Vector3f previous) {
@@ -851,11 +730,11 @@ final class BedrockParticleEffect {
     private record Stop(float time, List<BedrockMolang.Program> color) {}
     private record Tint(List<Stop> stops, BedrockMolang.Program interpolant) {
         static Tint read(final JsonElement color) throws IOException {
-            if (color == null || !color.isJsonObject()) return new Tint(List.of(new Stop(0, color(color))), null);
+            if (color == null) return new Tint(List.of(new Stop(0, AnimationInput.vector(null, 4, 1))), null);
             final var tint = ParticleComponents.Tint.read(GsonTrees.toViaVersion(color));
             final List<Stop> stops = new ArrayList<>();
-            for (var stop : tint.stops()) stops.add(new Stop(stop.time(), color(GsonTrees.toMinecraft(stop.color()))));
-            return new Tint(List.copyOf(stops), BedrockMolang.Program.parse(GsonTrees.toMinecraft(tint.interpolant()), 0));
+            for (var stop : tint.stops()) stops.add(new Stop(stop.time(), AnimationInput.vector(stop.color(), 4, 1)));
+            return new Tint(List.copyOf(stops), AnimationInput.compile(tint.interpolant(), 0));
         }
 
         MolangColor sample(final BedrockMolang environment) {
@@ -876,21 +755,16 @@ final class BedrockParticleEffect {
             return new MolangColor(channels[0], channels[1], channels[2], channels[3]);
         }
 
-        private static List<BedrockMolang.Program> color(final JsonElement value) throws IOException {
-            if (value == null) return vector(null, 4, 1);
-            if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()) {
-                final String hex = value.getAsString();
-                if (!hex.matches("#[a-fA-F0-9]{6}(?:[a-fA-F0-9]{2})?")) throw new IOException("Invalid particle tint color");
-                final long packed = Long.parseLong(hex.substring(1), 16);
-                return List.of(constant((packed >>> 16 & 255) / 255F), constant((packed >>> 8 & 255) / 255F),
-                        constant((packed & 255) / 255F), constant(hex.length() == 7 ? 1 : (packed >>> 24 & 255) / 255F));
-            }
-            final var array = value.getAsJsonArray();
-            if (array.size() != 3 && array.size() != 4) throw new IOException("Invalid particle tint channels");
-            final List<BedrockMolang.Program> result = new ArrayList<>();
-            for (final JsonElement channel : array) result.add(BedrockMolang.Program.parse(channel, 1));
-            if (result.size() == 3) result.add(constant(1));
-            return List.copyOf(result);
+    }
+
+    private static BedrockMolang.Program operand(final ParticleBillboard.Operand value, final float fallback,
+                                                  final List<String> diagnostics) throws IOException {
+        if (value.script() == null) return new BedrockMolang.Program(value.number(), null);
+        try {
+            return BedrockMolang.Program.compile(value.script(), 4096, 512);
+        } catch (ParseException invalid) {
+            diagnostics.add("Could not parse particle expression. Retained its default.");
+            return new BedrockMolang.Program(fallback, null);
         }
     }
 
@@ -915,7 +789,6 @@ final class BedrockParticleEffect {
         for (int index = 0; index < length; index++) result.add(BedrockMolang.Program.parse(value == null ? null : value.getAsJsonArray().get(index), fallback));
         return List.copyOf(result);
     }
-    private static BedrockMolang.Program constant(final float value) { return new BedrockMolang.Program(value, null); }
     static JsonObject object(final JsonObject value, final String name) {
         return value.has("minecraft:" + name) ? value.getAsJsonObject("minecraft:" + name) : new JsonObject();
     }

@@ -21,9 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
-import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 import net.pistonmaster.cubeconverter.particle.ParticleComponents;
-import com.google.gson.JsonElement;
 import net.minecraft.world.phys.AABB;
 import org.joml.Vector3f;
 
@@ -32,7 +30,6 @@ import java.util.List;
 import java.util.random.RandomGenerator;
 
 import static com.viaversion.viafabricplus.bedrock.appearance.BedrockParticleEffect.evaluated;
-import static com.viaversion.viafabricplus.bedrock.appearance.BedrockParticleEffect.vector;
 
 /** Target float32 sampling, including evaluation order and random stream consumption. */
 record BedrockParticleShape(Kind kind, List<BedrockMolang.Program> offset,
@@ -52,21 +49,11 @@ record BedrockParticleShape(Kind kind, List<BedrockMolang.Program> offset,
         }
         final Kind kind = Kind.valueOf(shape.kind().name());
         final Direction mode = Direction.valueOf(shape.direction().name());
-        final JsonElement normal = GsonTrees.toMinecraft(shape.planeNormal());
-        final List<BedrockMolang.Program> plane;
-        if (normal == null) plane = axis(1);
-        else if (normal.isJsonPrimitive() && normal.getAsJsonPrimitive().isString()) {
-            plane = axis(switch (normal.getAsString()) {
-                case "x" -> 0;
-                case "y" -> 1;
-                case "z" -> 2;
-                default -> throw new IOException("Invalid particle disc plane");
-            });
-        } else plane = vector(normal, 3, 0);
-        return new BedrockParticleShape(kind, vector(GsonTrees.toMinecraft(shape.offset()), 3, 0),
-                vector(GsonTrees.toMinecraft(shape.halfDimensions()), 3, 0),
-                BedrockMolang.Program.parse(GsonTrees.toMinecraft(shape.radius()), 1),
-                plane, mode, vector(GsonTrees.toMinecraft(shape.vector()), 3, 0), shape.surfaceOnly());
+        final var plane = shape.planeNormal() == null ? axis(1) : AnimationInput.vector(shape.planeNormal(), 3, 0);
+        return new BedrockParticleShape(kind, AnimationInput.vector(shape.offset(), 3, 0),
+                AnimationInput.vector(shape.halfDimensions(), 3, 0),
+                AnimationInput.compile(shape.radius(), 1),
+                plane, mode, AnimationInput.vector(shape.vector(), 3, 0), shape.surfaceOnly());
     }
 
     private static List<BedrockMolang.Program> axis(final int axis) {
