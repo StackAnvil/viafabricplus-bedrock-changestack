@@ -28,6 +28,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import net.pistonmaster.cubeconverter.parser.bedrock.controller.BedrockControllerParser;
 import net.pistonmaster.cubeconverter.parser.bedrock.controller.RenderVisibility;
 
 /** Render-controller part visibility evaluated in the animated actor's variable scope. */
@@ -41,10 +42,12 @@ final class BedrockActorVisibility {
     static BedrockActorVisibility read(final JsonObject entity,
                                        final Map<String, JsonObject> definitions) throws IOException {
         try {
-            return new BedrockActorVisibility(RenderVisibility.read(GsonTrees.toViaVersion(entity).getAsJsonObject(),
+            final var description = RenderVisibility.DESCRIPTION.decode(GsonTrees.toViaVersion(entity));
+            return new BedrockActorVisibility(RenderVisibility.compile(description,
                     name -> {
                         final var definition = definitions.get(name);
-                        return definition == null ? null : GsonTrees.toViaVersion(definition).getAsJsonObject();
+                        return definition == null ? null : BedrockControllerParser.VISIBILITY_FIELDS.decode(
+                                GsonTrees.toViaVersion(definition), name);
                     }, source -> BedrockMolang.Program.parse(new JsonPrimitive(source), 1), BedrockBonePattern::wildcard));
         } catch (IllegalArgumentException | IllegalStateException failure) {
             throw new IOException("Invalid render controller", failure);

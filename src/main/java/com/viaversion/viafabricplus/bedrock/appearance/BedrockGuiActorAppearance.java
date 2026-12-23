@@ -58,15 +58,14 @@ public final class BedrockGuiActorAppearance {
         if (entity == null) throw new IOException("Missing native GUI actor " + identifier);
         final var description = entity.getAsJsonObject("description");
         this.playback = BedrockActorAnimation.read(description, Map.of(), library).playback();
-        final var document = new JsonObject();
         final var definitions = new JsonObject();
         library.definitions("render_controllers", "render_controllers").forEach((name, value) -> definitions.add(name, value.value()));
-        document.add("render_controllers", definitions);
         final var controllers = new HashMap<String, BedrockRenderController>();
-        BedrockControllerParser.parse(document.toString()).forEach(value -> controllers.put(value.identifier(), value));
+        BedrockControllerParser.DEFINITIONS.decode(GsonTrees.toViaVersion(definitions))
+                .forEach(value -> controllers.put(value.identifier(), value));
         final var wrapper = new JsonObject();
         wrapper.add("minecraft:client_entity", entity);
-        this.controllers = new BedrockPlayerControllers(BedrockEntityParser.parse(wrapper.toString()), controllers);
+        this.controllers = new BedrockPlayerControllers(BedrockEntityParser.parse(GsonTrees.toViaVersion(wrapper).getAsJsonObject()), controllers);
     }
 
     public Frame sample(final float seconds, final NativeActorMessage.Snapshot actor, final int variant,
