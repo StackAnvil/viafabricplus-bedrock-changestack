@@ -243,7 +243,7 @@ final class BedrockServerEntityAnimationTest {
         assertEquals(1F, second.sample(0, input(0, 0)).get("root").rotation().x());
 
         final var replacement = new CountingContent();
-        for (final String file : content.getFilesDeep("", ".json")) replacement.putString(file, content.getString(file));
+        for (final String file : content.files("", ".json")) replacement.putString(file, content.getString(file));
         replacement.putString("animations/actor.json", animation.formatted(3));
         final var replacementStack = stack(replacement);
         replacement.animationReads = 0;

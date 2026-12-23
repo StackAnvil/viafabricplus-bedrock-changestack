@@ -120,8 +120,7 @@ final class BedrockServerActorResourcesTest {
 
     private static BedrockActorAnimation graph(final ResourcePackStorage stack, final BedrockResourceLibrary library)
             throws Exception {
-        final JsonObject effective = JsonParser.parseString(stack.getEntities()
-                .getDescription("minecraft:player").toString()).getAsJsonObject();
+        final JsonObject effective = JsonParser.parseString(stack.resources().entityDescription("minecraft:player").toString()).getAsJsonObject();
         return BedrockActorAnimation.read(effective, Map.of(), library);
     }
 

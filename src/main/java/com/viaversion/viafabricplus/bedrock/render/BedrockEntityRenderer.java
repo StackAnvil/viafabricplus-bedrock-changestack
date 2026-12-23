@@ -135,9 +135,9 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
             if (frustum.isVisible(box)) return true;
         }
         if (!inRange) return suspend(actor);
-        final var definition = packs.getEntities().get(data.identifier());
+        final var definition = packs.resources().entities().get(data.identifier());
         if (definition == null) return suspend(actor);
-        final var scripts = definition.entityData().scripts();
+        final var scripts = definition.scripts();
         if (scripts.shouldUpdateBonesAndEffectsOffscreen() == null && scripts.shouldUpdateEffectsOffscreen() == null) return suspend(actor);
         // Extract a state for animation and event submission, never for a hidden model draw.
         this.offscreen.add(entity);
@@ -509,7 +509,7 @@ public final class BedrockEntityRenderer extends EntityRenderer<Interaction, Ent
     private List<BedrockModelLocatorIndex.Document> effectLocatorDocuments() {
         final List<BedrockModelLocatorIndex.Document> documents = new ArrayList<>();
         for (final var pack : this.currentPacks.getPackStackBottomToTop()) {
-            for (final String file : pack.content().getFilesDeep("models/", ".json")) {
+            for (final String file : pack.content().files("models/", ".json")) {
                 documents.add(new BedrockModelLocatorIndex.Document(file, () -> pack.content().getJson(file)));
             }
         }

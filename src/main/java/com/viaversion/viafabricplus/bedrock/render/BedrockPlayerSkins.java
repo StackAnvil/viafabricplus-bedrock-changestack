@@ -329,8 +329,8 @@ public final class BedrockPlayerSkins {
             appearance.serverActor = null;
             appearance.renderer = null;
             if (serverPlayer) {
-                final var definition = packs.getEntities().get("minecraft:player");
-                appearance.serverControllers = new BedrockPlayerControllers(definition.entityData(), packs.getRenderControllers().renderControllers(), resources.uvAnimations());
+                final var definition = packs.resources().entities().get("minecraft:player");
+                appearance.serverControllers = new BedrockPlayerControllers(definition, packs.getRenderControllers().renderControllers(), resources.uvAnimations());
             }
             if (graphActive && resources.graph() != null) {
                 try {
@@ -364,14 +364,14 @@ public final class BedrockPlayerSkins {
         if (cachedServerPacks == packs) return cachedServerResources;
         cachedServerPacks = packs;
         cachedServerResources = null;
-        if (packs == null || packs.getEntities() == null || packs.getEntities().get("minecraft:player") == null) return null;
+        if (packs == null || packs.resources().entities().get("minecraft:player") == null) return null;
         boolean override = false;
         for (final var pack : packs.getPackStackTopToBottom()) {
             if (!packs.isServerPack(pack)) continue;
-            if (!pack.content().getFilesDeep("animations/", ".json").isEmpty()
-                    || !pack.content().getFilesDeep("animation_controllers/", ".json").isEmpty()
-                    || !pack.content().getFilesDeep("render_controllers/", ".json").isEmpty()) override = true;
-            for (final String path : pack.content().getFilesDeep("entity/", ".json")) {
+            if (!pack.content().files("animations/", ".json").isEmpty()
+                    || !pack.content().files("animation_controllers/", ".json").isEmpty()
+                    || !pack.content().files("render_controllers/", ".json").isEmpty()) override = true;
+            for (final String path : pack.content().files("entity/", ".json")) {
                 final JsonObject entity = pack.content().getJson(path).getAsJsonObject("minecraft:client_entity");
                 if (entity != null && "minecraft:player".equals(entity.getAsJsonObject("description").get("identifier").getAsString())) override = true;
             }
@@ -392,7 +392,7 @@ public final class BedrockPlayerSkins {
     private static Map<String, BedrockPlayerControllers.UvAnimation> uvAnimations(final ResourcePackStorage packs) {
         final Map<String, BedrockPlayerControllers.UvAnimation> result = new HashMap<>();
         for (final var pack : packs.getPackStackBottomToTop()) {
-            for (final String path : pack.content().getFilesDeep("render_controllers/", ".json")) {
+            for (final String path : pack.content().files("render_controllers/", ".json")) {
                 final JsonObject controllers = pack.content().getJson(path).getAsJsonObject("render_controllers");
                 if (controllers == null) continue;
                 for (final var entry : controllers.entrySet()) {

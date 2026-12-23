@@ -85,7 +85,7 @@ public final class BedrockActorAnimation {
         // Accepted files keep their established override order, including repeated identifiers in one pack.
         for (final var pack : packs.getPackStackBottomToTop()) {
             for (final String folder : List.of("animations/", "animation_controllers/")) {
-                for (final String path : pack.content().getFilesDeep(folder, ".json")) {
+                for (final String path : pack.content().files(folder, ".json")) {
                     final JsonObject document = builtin.document(path, pack.content().get(path));
                     final String field = folder.equals("animations/") ? "animations" : "animation_controllers";
                     final JsonObject definitions = document.getAsJsonObject(field);
@@ -137,7 +137,7 @@ public final class BedrockActorAnimation {
     /** Resolve the shared server graph before the first custom entity is drawn. */
     public static void prepareServerEntities(final ResourcePackStorage packs) throws IOException {
         for (final var pack : packs.getPackStackBottomToTop()) {
-            if (packs.isServerPack(pack) && !pack.content().getFilesDeep("entity/", ".json").isEmpty()) {
+            if (packs.isServerPack(pack) && !pack.content().files("entity/", ".json").isEmpty()) {
                 serverResources(packs).effects().renderControllers();
                 return;
             }
@@ -150,7 +150,7 @@ public final class BedrockActorAnimation {
 
     public static BedrockActorAnimation serverPlayer(final ResourcePackStorage packs, final BedrockClassicOptions options) throws IOException {
         final var resources = serverResources(packs);
-        final var definition = packs.getEntities().getDescription("minecraft:player");
+        final var definition = packs.resources().entityDescription("minecraft:player");
         return definition == null ? null : new BedrockActorAnimation(
                 GsonTrees.toMinecraft(definition).getAsJsonObject(), options.animations(),
                 resources.animations(), resources.controllers(), resources.effects());
@@ -163,7 +163,7 @@ public final class BedrockActorAnimation {
 
     public static BedrockActorAnimation serverEntity(final ResourcePackStorage packs,
                                                      final String identifier) throws IOException {
-        final var effective = packs.getEntities().getDescription(identifier);
+        final var effective = packs.resources().entityDescription(identifier);
         return effective == null ? null : serverActor(packs, GsonTrees.toMinecraft(effective).getAsJsonObject());
     }
 
@@ -181,7 +181,7 @@ public final class BedrockActorAnimation {
         final Map<String, JsonObject> descriptions = new LinkedHashMap<>();
         try {
             for (final var pack : packs.getPackStackBottomToTop()) {
-                for (final String path : pack.content().getFilesDeep("attachables/", ".json")) {
+                for (final String path : pack.content().files("attachables/", ".json")) {
                     final JsonObject document = JsonParser.parseString(pack.content().getString(path)).getAsJsonObject();
                     final JsonObject attachable = document.getAsJsonObject("minecraft:attachable");
                     if (attachable == null) continue;

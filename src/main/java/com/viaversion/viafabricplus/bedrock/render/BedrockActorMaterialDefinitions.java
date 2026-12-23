@@ -70,7 +70,7 @@ public final class BedrockActorMaterialDefinitions {
         final List<JsonObject> documents = new ArrayList<>();
         final Map<String, JsonElement> nativeSources = new HashMap<>();
         for (var pack : packs.getPackStackBottomToTop()) {
-            for (String path : pack.content().getFilesDeep("materials/", ".material")) {
+            for (String path : pack.content().files("materials/", ".material")) {
                 try {
                     final JsonObject document = pack.content().getJson(path);
                     if (packs.isServerPack(pack)) {

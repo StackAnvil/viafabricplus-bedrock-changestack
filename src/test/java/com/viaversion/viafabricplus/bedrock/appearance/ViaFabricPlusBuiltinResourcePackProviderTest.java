@@ -125,7 +125,7 @@ final class ViaFabricPlusBuiltinResourcePackProviderTest {
             assertEquals(family.startsWith("entity_emissive"), material.emissive());
         }
         assertTrue(stack.getPackStackTopToBottom().stream()
-                .anyMatch(pack -> !pack.content().getFilesDeep("attachables/", ".json").isEmpty()));
+                .anyMatch(pack -> !pack.content().files("attachables/", ".json").isEmpty()));
     }
 
     @Test
@@ -208,7 +208,7 @@ final class ViaFabricPlusBuiltinResourcePackProviderTest {
 
     private static byte[] selectedImage(final ResourcePackStorage stack, final String path) {
         for (final ResourcePack pack : stack.getPackStackTopToBottom()) {
-            final String fullPath = pack.content().getFullPath(path, "png", "jpg", "tga");
+            final String fullPath = pack.content().resolvePath(path, "png", "jpg", "tga");
             if (fullPath != null) return pack.content().get(fullPath);
         }
         return null;

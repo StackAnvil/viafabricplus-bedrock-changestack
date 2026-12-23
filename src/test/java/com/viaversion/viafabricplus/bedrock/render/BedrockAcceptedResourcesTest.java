@@ -183,7 +183,7 @@ class BedrockAcceptedResourcesTest {
     void decodedCacheCannotHideChangedPayloadBytesUnderTheSameMetadata() throws Exception {
         final Content source = payloads((byte) 9);
         assertFalse(BedrockAcceptedResources.layers(resources(List.of(payloadResource(PackSource.SERVER, source, new AtomicInteger())))).isEmpty());
-        final String path = source.getFilesDeep(BedrockResourcePackPayloads.PAYLOAD_DIRECTORY, ".mcpack").getFirst();
+        final String path = source.files(BedrockResourcePackPayloads.PAYLOAD_DIRECTORY, ".mcpack").getFirst();
         source.get(path)[0] ^= 1;
         final var replacement = resources(List.of(payloadResource(PackSource.SERVER, source, new AtomicInteger())));
         assertThrows(IOException.class, () -> BedrockAcceptedResources.layers(replacement));

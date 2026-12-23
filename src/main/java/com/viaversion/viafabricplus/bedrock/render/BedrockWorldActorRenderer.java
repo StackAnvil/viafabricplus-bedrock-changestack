@@ -335,7 +335,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         final var index = this.locators.computeIfAbsent(actor.packs, packs -> new BedrockModelLocatorIndex(() -> {
             final List<BedrockModelLocatorIndex.Document> documents = new ArrayList<>();
             for (final var pack : packs.getPackStackBottomToTop()) {
-                for (final String file : pack.content().getFilesDeep("models/", ".json")) {
+                for (final String file : pack.content().files("models/", ".json")) {
                     documents.add(new BedrockModelLocatorIndex.Document(file, () -> pack.content().getJson(file)));
                 }
             }

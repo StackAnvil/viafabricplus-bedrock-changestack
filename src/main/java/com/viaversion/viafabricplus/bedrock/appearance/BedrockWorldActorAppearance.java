@@ -50,7 +50,7 @@ public final class BedrockWorldActorAppearance {
     public BedrockWorldActorAppearance(final BedrockEntityResources.Definition resources, final String identifier) throws IOException {
         final var packs = resources.packs();
         this.packs = packs;
-        this.definition = packs.getEntities().get(identifier).entityData();
+        this.definition = packs.resources().entities().get(identifier);
         this.graph = resources.animation();
         this.materials = BedrockActorMaterialDefinitions.load(packs);
         this.hardcoded = BedrockHardcodedActor.of(identifier);

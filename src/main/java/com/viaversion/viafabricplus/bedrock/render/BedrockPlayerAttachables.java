@@ -357,7 +357,7 @@ public final class BedrockPlayerAttachables {
 
     private static void explicitBindings(final ResourcePackStorage packs) {
         for (final var pack : packs.getPackStackBottomToTop()) {
-            for (final String path : pack.content().getFilesDeep("models/entity/", ".json")) {
+            for (final String path : pack.content().files("models/entity/", ".json")) {
                 try {
                     final var document = pack.content().getJson(path);
                     if (document.has("minecraft:geometry")) {

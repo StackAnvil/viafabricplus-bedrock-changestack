@@ -76,7 +76,7 @@ final class BedrockEntityResourcesTest {
                 """)));
         final var definition = BedrockEntityResources.merge(BedrockBuiltinAssets.load().library(), List.of(override), "minecraft:player");
         final var packs = definition.packs();
-        assertNotNull(packs.getEntities().get("minecraft:player"));
+        assertNotNull(packs.resources().entities().get("minecraft:player"));
         assertFalse(packs.getRenderControllers().renderControllers().isEmpty());
         assertTrue(packs.getPackStackBottomToTop().stream().anyMatch(packs::isServerPack));
         final var graph = definition.animation().playback();
