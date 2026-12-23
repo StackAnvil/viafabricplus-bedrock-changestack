@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.cubeconverter.particle.ParticleDocument;
 import net.pistonmaster.cubeconverter.resource.GeometrySource;
 import net.pistonmaster.cubeconverter.resource.PackFiles;
 import net.pistonmaster.cubeconverter.resource.PackResources;
@@ -380,8 +381,9 @@ final class BedrockResourceLibrary {
             final Map<String, JsonObject> local = new LinkedHashMap<>();
             for (final var entry : pack.files.entrySet()) {
                 if (!entry.getKey().startsWith("particles/") || !entry.getKey().endsWith(".json")) continue;
-                final JsonObject document = BedrockParticleDefinition.read(entry.getValue());
-                final String name = ResourceLibrary.identifier(GsonTrees.toViaVersion(document).getAsJsonObject(), "particle_effect");
+                final var definition = ParticleDocument.read(entry.getValue());
+                final String name = ResourceLibrary.identifier(definition, "particle_effect");
+                final JsonObject document = GsonTrees.toMinecraft(definition).getAsJsonObject();
                 final JsonObject previous = local.putIfAbsent(name, document);
                 if (previous != null && !previous.equals(document)) throw new IOException("Conflicting particle identifiers");
             }
