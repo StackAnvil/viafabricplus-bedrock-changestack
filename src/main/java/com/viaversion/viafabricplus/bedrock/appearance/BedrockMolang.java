@@ -351,7 +351,7 @@ final class BedrockMolang {
         private static final int MAX_SCRIPT_NODES = 8192;
 
         static Program parse(final JsonElement json, final float fallback) throws IOException {
-            return parse(json, fallback, 4096, 512);
+            return parse(json, fallback, 4096, 2048);
         }
 
         static Program script(final JsonElement json) throws IOException {
@@ -418,7 +418,7 @@ final class BedrockMolang {
         }
 
         Expression normalize(final Expression expression, final int depth) throws IOException {
-            if (++this.nodes > this.maxNodes || depth > 32)
+            if (++this.nodes > this.maxNodes || depth > 256)
                 throw new IOException("The animation expression is too complex");
             return switch (expression) {
                 case FloatExpression _,

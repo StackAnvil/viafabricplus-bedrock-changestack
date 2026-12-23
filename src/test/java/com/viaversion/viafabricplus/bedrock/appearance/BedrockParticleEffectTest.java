@@ -446,8 +446,19 @@ final class BedrockParticleEffectTest {
     }
 
     @Test
+    void evaluatesNestedParticleDirectionWithoutReplacingItWithZero() throws IOException {
+        final var direction = json("""
+                {"mode":"custom","custom_direction":[2,0,4]}
+                """);
+        direction.getAsJsonArray("custom_direction").set(1, new JsonPrimitive("(".repeat(70) + "3" + ")".repeat(70)));
+        final var result = new Vector3f();
+        BedrockParticleEffect.Direction.read(direction).sample(new BedrockMolang(), new Vector3f(), result);
+        assertEquals(new Vector3f(2, 3, 4), result);
+    }
+
+    @Test
     void keepsExpressionBoundsSeparateFromRecoverableSyntaxErrors() {
-        for (final String expression : List.of("0+".repeat(3000) + "0", "(".repeat(70) + "1" + ")".repeat(70),
+        for (final String expression : List.of("0+".repeat(3000) + "0", "(".repeat(1024) + "1" + ")".repeat(1024),
                 "1+".repeat(1000) + "1")) {
             final var direction = json("{\"mode\":\"custom\",\"custom_direction\":[2,0,4]}");
             direction.getAsJsonArray("custom_direction").set(1, new JsonPrimitive(expression));

@@ -202,7 +202,14 @@ final class BedrockMolangTest {
                 IOException.class,
                 () ->
                         BedrockMolang.Program.parse(
-                                new JsonPrimitive("(".repeat(100) + "1" + ")".repeat(100)), 0));
+                                new JsonPrimitive("(".repeat(1024) + "1" + ")".repeat(1024)), 0));
+    }
+
+    @Test
+    void samplesDeeplyNestedTextureFrameTables() throws IOException {
+        final var context = new BedrockMolang();
+        context.variable("frame", 1);
+        assertEquals(7, evaluate(context, "(math.mod(v.frame,60)==0?0:".repeat(59) + "7" + ")".repeat(59)));
     }
 
     @Test

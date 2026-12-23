@@ -963,7 +963,7 @@ public final class BedrockActorAnimation {
                 }
                 this.definition = new State(this.definition.animations, List.copyOf(transitions),
                         this.definition.entry, this.definition.exit, this.definition.sounds, this.definition.particles,
-                        this.definition.variables, command.blendOutTime(), true);
+                        this.definition.variables, new AnimationController.Blend(command.blendOutTime()), true);
                 this.commandRevision = command.selection();
             }
 
@@ -988,7 +988,8 @@ public final class BedrockActorAnimation {
 
             protected void enter() { run(this.definition.entry); }
             protected void exit() { run(this.definition.exit); }
-            protected float blendDuration() { return this.definition.blend; }
+            protected float blendDuration() { return this.definition.blend.seconds(); }
+            protected float outgoingWeight(final float elapsed) { return this.definition.blend.outgoingWeight(elapsed); }
             protected boolean shortestPath() { return this.definition.shortestPath; }
 
             protected void effects() {
@@ -1031,11 +1032,11 @@ public final class BedrockActorAnimation {
             List<BedrockAnimationSound> sounds,
             List<BedrockAnimationParticle> particles,
             Map<String, Variable> variables,
-            float blend,
+            AnimationController.Blend blend,
             boolean shortestPath) {}
 
     private static final State EMPTY_STATE = new State(List.of(), List.of(), List.of(), List.of(),
-            List.of(), List.of(), Map.of(), 0, false);
+            List.of(), List.of(), Map.of(), new AnimationController.Blend(0), false);
 
     private record ControllerResource(JsonObject definition, boolean deferredEntry) {}
 
@@ -1094,11 +1095,10 @@ public final class BedrockActorAnimation {
                         variables.put(variable.getKey(), new Variable(AnimationInput.compile(data.input()), data));
                     }
                     names.addAll(variables.keySet());
-                    final float duration = state.blend();
                     states.put(entry.getKey(), new State(List.copyOf(animations), List.copyOf(transitions),
                             scriptLines(state.entry()), scriptLines(state.exit()), BedrockAnimationSound.from(events),
                             BedrockAnimationParticle.from(events), Collections.unmodifiableMap(variables),
-                            duration, state.shortestPath()));
+                            state.transition(), state.shortestPath()));
                 }
                 return new Controller(controller.initial(), Map.copyOf(states), Set.copyOf(names), deferredEntry);
             } catch (RuntimeException invalid) {
