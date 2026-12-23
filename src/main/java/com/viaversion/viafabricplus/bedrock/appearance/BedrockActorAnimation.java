@@ -46,7 +46,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import net.pistonmaster.cubeconverter.animation.AnimationController;
-import net.pistonmaster.cubeconverter.animation.AnimationEvents;
 import net.pistonmaster.cubeconverter.animation.Expression;
 import net.pistonmaster.cubeconverter.codec.JsonDecoder;
 import java.util.WeakHashMap;
@@ -1066,8 +1065,8 @@ public final class BedrockActorAnimation {
             Map<String, State> states,
             Set<String> variables,
             boolean deferredEntry) {
-        private static final JsonDecoder<AnimationController> CONTROLLER = AnimationController.decoder(128, 256);
-        private static final JsonDecoder<AnimationEvents> EVENTS = AnimationEvents.decoder(true, 4096, 600);
+        private static final JsonDecoder<AnimationController> CONTROLLER = AnimationController.decoder(
+                new AnimationController.Limits(128, 256, 4096, 600));
 
         static Controller read(final JsonObject definition, final boolean deferredEntry)
                 throws IOException {
@@ -1078,8 +1077,7 @@ public final class BedrockActorAnimation {
                 final Set<String> names = new HashSet<>();
                 for (final var entry : controller.states().entrySet()) {
                     final var state = entry.getValue();
-                    final var events = EVENTS.decode(source.getAsJsonObject("states").get(entry.getKey()),
-                            "animation_controller.states." + entry.getKey());
+                    final var events = state.events();
                     final List<Reference> animations = new ArrayList<>();
                     for (final var ref : state.animations())
                         animations.add(new Reference(ref.name(), AnimationInput.compile(ref.weight())));
@@ -1097,7 +1095,6 @@ public final class BedrockActorAnimation {
                     }
                     names.addAll(variables.keySet());
                     final float duration = state.blend();
-                    if (duration > 600) throw new IOException("Invalid actor transition duration");
                     states.put(entry.getKey(), new State(List.copyOf(animations), List.copyOf(transitions),
                             scriptLines(state.entry()), scriptLines(state.exit()), BedrockAnimationSound.from(events),
                             BedrockAnimationParticle.from(events), Collections.unmodifiableMap(variables),
