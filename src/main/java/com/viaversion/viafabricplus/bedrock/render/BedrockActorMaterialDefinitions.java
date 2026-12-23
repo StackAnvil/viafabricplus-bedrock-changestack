@@ -23,7 +23,6 @@ package com.viaversion.viafabricplus.bedrock.render;
 
 import net.pistonmaster.cubeconverter.resource.ActorMaterials;
 
-import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
@@ -69,21 +68,15 @@ public final class BedrockActorMaterialDefinitions {
     public static BedrockActorMaterialDefinitions load(final ResourcePackStorage packs) {
         final List<JsonObject> documents = new ArrayList<>();
         final Map<String, JsonElement> nativeSources = new HashMap<>();
-        for (var pack : packs.getPackStackBottomToTop()) {
-            for (String path : pack.content().files("materials/", ".material")) {
-                try {
-                    final JsonObject document = pack.content().getJson(path);
-                    if (packs.isServerPack(pack)) {
-                        documents.add(serverDefinitions(document, nativeSources));
-                    } else {
-                        if (document.get("materials") instanceof JsonObject materials) {
-                            materials.asMap().forEach((key, value) -> nativeSources.put(key, value.deepCopy()));
-                        }
-                        documents.add(nativeDefinitions(document));
-                    }
-                } catch (RuntimeException invalid) {
-                    ViaFabricPlusBedrock.impl().logger().warn("Could not parse actor material definitions {}", path, invalid);
-                }
+        final var serverFiles = packs.getPackStackBottomToTop().stream().filter(packs::isServerPack)
+                .map(pack -> pack.content()).toList();
+        for (var file : packs.resources().materialDocuments()) {
+            final JsonObject document = file.document();
+            if (serverFiles.stream().anyMatch(content -> content == file.layer().files())) {
+                documents.add(serverDefinitions(document, nativeSources));
+            } else {
+                document.getAsJsonObject("materials").asMap().forEach((key, value) -> nativeSources.put(key, value.deepCopy()));
+                documents.add(nativeDefinitions(document));
             }
         }
         return read(documents);
