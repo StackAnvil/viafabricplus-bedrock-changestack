@@ -21,7 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
-import com.google.gson.JsonElement;
+import net.pistonmaster.cubeconverter.data.bedrock.controller.BedrockRenderController;
+import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 import com.google.gson.JsonObject;
 
 /** A render controller's per-surface color: four Molang expressions, defaulting to opaque white. */
@@ -30,18 +31,7 @@ record BedrockControllerColor(String red, String green, String blue, String alph
 
     static BedrockControllerColor read(final JsonObject color) {
         if (color == null) return WHITE;
-        return new BedrockControllerColor(component(color, "red", "r"), component(color, "green", "g"),
-                component(color, "blue", "b"), component(color, "alpha", "a"));
-    }
-
-    private static String component(final JsonObject color, final String name, final String alias) {
-        final JsonElement value = color.has(name) ? color.get(name) : color.get(alias);
-        if (value == null) return "1";
-        if (!value.isJsonPrimitive()) {
-            throw new IllegalArgumentException("Render controller color." + name + " must be a Molang expression");
-        }
-        final String expression = value.getAsString();
-        // "this" keeps the controller's current color, which is white before any damage tint.
-        return "this".equals(expression) ? "1" : expression;
+        final var channels = BedrockRenderController.Color.surface(GsonTrees.toViaVersion(color).getAsJsonObject());
+        return new BedrockControllerColor(channels.red(), channels.green(), channels.blue(), channels.alpha());
     }
 }

@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.cubeconverter.animation.ActorScripts;
+import net.pistonmaster.cubeconverter.resource.ActorDefinitions;
 import net.pistonmaster.cubeconverter.animation.AnimationGraph;
 
 import net.pistonmaster.cubeconverter.animation.ActorPlayback;
@@ -58,7 +60,6 @@ import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.api.model.NativeAnimationControllers;
 import net.pistonmaster.cubeconverter.data.bedrock.BedrockEntityOptions;
-import net.pistonmaster.cubeconverter.data.bedrock.BedrockActorData.Scripts;
 import net.pistonmaster.cubeconverter.molang.runtime.value.MutableObjectBinding;
 import net.pistonmaster.cubeconverter.molang.runtime.value.Value;
 
@@ -84,19 +85,11 @@ public final class BedrockActorAnimation {
         final Map<String, ControllerResource> controllers = new LinkedHashMap<>(inherited.controllers());
         // Accepted files keep their established override order, including repeated identifiers in one pack.
         for (final var pack : packs.getPackStackBottomToTop()) {
-            for (final String folder : List.of("animations/", "animation_controllers/")) {
-                for (final String path : pack.content().files(folder, ".json")) {
-                    final JsonObject document = builtin.document(path, pack.content().get(path));
-                    final String field = folder.equals("animations/") ? "animations" : "animation_controllers";
-                    final JsonObject definitions = document.getAsJsonObject(field);
-                    if (definitions == null) continue;
-                    final boolean deferred = deferredEntry(document.has("format_version")
-                            ? document.get("format_version").getAsString() : "1.10.0");
-                    for (final var entry : definitions.entrySet()) {
-                        if (field.equals("animations")) animations.put(Ascii.toLowerCase(entry.getKey()), entry.getValue().getAsJsonObject());
-                        else controllers.put(entry.getKey(), new ControllerResource(entry.getValue().getAsJsonObject(), deferred));
-                    }
-                }
+            ActorDefinitions.ANIMATIONS.layer(pack.content(), builtin::section, false)
+                    .forEach((name, entry) -> animations.put(name, entry.value()));
+            for (final var entry : ActorDefinitions.CONTROLLERS.layer(pack.content(), builtin::section, false).entrySet()) {
+                final var controller = entry.getValue();
+                controllers.put(entry.getKey(), new ControllerResource(controller.value(), deferredEntry(controller.formatVersion())));
             }
         }
         final ServerResources resources = new ServerResources(Map.copyOf(animations), Map.copyOf(controllers),
@@ -110,9 +103,9 @@ public final class BedrockActorAnimation {
     static ServerResources loadAnimations(final BedrockResourceLibrary library) throws IOException {
         final Map<String, JsonObject> animations = new LinkedHashMap<>();
         final Map<String, ControllerResource> controllers = new LinkedHashMap<>();
-        library.definitions("animations", "animations")
+        library.definitions(ActorDefinitions.ANIMATIONS)
                 .forEach((name, resource) -> animations.put(name, resource.value()));
-        for (final var entry : library.definitions("animation_controllers", "animation_controllers").entrySet()) {
+        for (final var entry : library.definitions(ActorDefinitions.CONTROLLERS).entrySet()) {
             final var resource = entry.getValue();
             controllers.put(entry.getKey(), new ControllerResource(resource.value(), deferredEntry(resource.formatVersion())));
         }
@@ -125,7 +118,7 @@ public final class BedrockActorAnimation {
         static RenderControllers load(final BedrockResourceLibrary library) throws IOException {
             final Map<String, JsonObject> definitions = new LinkedHashMap<>();
             final Map<String, BedrockControllerColor> colors = new LinkedHashMap<>();
-            library.definitions("render_controllers", "render_controllers").forEach((name, resource) -> {
+            library.definitions(ActorDefinitions.RENDER_CONTROLLERS).forEach((name, resource) -> {
                 final JsonObject definition = resource.value();
                 definitions.put(name, definition);
                 if (definition.get("color") instanceof JsonObject color) colors.put(name, BedrockControllerColor.read(color));
@@ -270,38 +263,21 @@ public final class BedrockActorAnimation {
         final var options = BedrockEntityOptions.parse(description);
         this.soundAliases = checkedAliases(options.soundEffects(), "sound");
         this.particleAliases = checkedAliases(options.particleEffects(), "particle");
-        final Map<String, String> aliases = new LinkedHashMap<>();
-        final JsonObject declaredAnimations = entity.getAsJsonObject("animations");
-        if (declaredAnimations != null) {
-            declaredAnimations.entrySet()
-                    .forEach(entry -> aliases.put(entry.getKey(), entry.getValue().getAsString()));
-        }
-        final List<Reference> legacy = new ArrayList<>();
-        if (entity.has("animation_controllers")) {
-            for (final JsonElement declaration : entity.getAsJsonArray("animation_controllers")) {
-                for (final var entry : declaration.getAsJsonObject().entrySet()) {
-                    legacy.add(new Reference(entry.getValue().getAsString(), BedrockMolang.Program.parse(null, 1), true));
-                }
-            }
-        }
-        aliases.putAll(overrides);
-        this.aliases = Map.copyOf(aliases);
-        final JsonObject scripts = entity.getAsJsonObject("scripts");
-        final var authored = description.getAsJsonObject("scripts");
-        // A scalar initializer is also valid in the runtime. Compile it from the original tree.
-        if (authored != null) authored.remove("initialize");
-        final Scripts parsed = authored == null ? Scripts.EMPTY : Scripts.parse(authored);
+        final var plan = ActorScripts.read(description, overrides);
+        this.aliases = plan.aliases();
+        final var parsed = plan.scripts();
         this.offscreenBones = parsed.shouldUpdateBonesAndEffectsOffscreen();
         this.offscreenEffects = parsed.shouldUpdateEffectsOffscreen();
-        this.scale = BedrockActorScale.read(parsed.scale(), authored != null && authored.has("scale"));
-        this.initialize = programs(scripts == null ? null : scripts.get("initialize"));
+        this.scale = BedrockActorScale.read(parsed.scale(), plan.explicitScale());
+        this.initialize = scriptLines(parsed.initialize());
         this.preAnimation = scriptLines(parsed.preAnimation());
-        for (final var animation : parsed.animates()) {
-            final var weight = animation.expression().isEmpty() ? null : new JsonPrimitive(animation.expression());
-            legacy.add(new Reference(animation.name(), BedrockMolang.Program.parse(weight, 1)));
+        if (plan.roots().size() > 256) throw new IOException("Too many actor animation roots");
+        final List<Reference> roots = new ArrayList<>();
+        for (final var root : plan.roots()) {
+            final var weight = root.weight().isEmpty() ? null : new JsonPrimitive(root.weight());
+            roots.add(new Reference(root.name(), BedrockMolang.Program.parse(weight, 1), root.direct()));
         }
-        if (legacy.size() > 256) throw new IOException("Too many actor animation roots");
-        this.roots = List.copyOf(legacy);
+        this.roots = List.copyOf(roots);
         this.graph = new Graph(this.aliases);
         for (final Reference root : this.roots) this.resolve(root.name, root.direct);
     }
@@ -1130,11 +1106,6 @@ public final class BedrockActorAnimation {
 
     private static List<BedrockMolang.Program> scriptLines(final List<String> lines) throws IOException {
         return lines.isEmpty() ? List.of() : List.of(BedrockMolang.Program.script(lines));
-    }
-
-    private static List<BedrockMolang.Program> programs(final JsonElement definitions)
-            throws IOException {
-        return definitions == null ? List.of() : List.of(BedrockMolang.Program.script(definitions));
     }
 
 }

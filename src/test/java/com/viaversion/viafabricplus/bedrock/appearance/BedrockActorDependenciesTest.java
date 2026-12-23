@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.cubeconverter.resource.ActorDefinitions;
 import com.google.gson.JsonObject;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -115,14 +116,14 @@ final class BedrockActorDependenciesTest {
                 {"format_version":"1.10.0","animations":{
                   "animation.retained":{"loop":true},"animation.replaced":{"loop":false}}}
                 """)));
-        final var definitions = builtin.definitions("animations", "animations");
-        assertSame(definitions, builtin.definitions("animations", "animations"));
+        final var definitions = builtin.definitions(ActorDefinitions.ANIMATIONS);
+        assertSame(definitions, builtin.definitions(ActorDefinitions.ANIMATIONS));
         final var accepted = BedrockResourceLibrary.withServerPacks(builtin, List.of(Map.of(
                 "animations/server.json", bytes("""
                 {"format_version":"1.26.0","animations":{"animation.replaced":{"loop":true}}}
                 """))));
-        final var inherited = accepted.definitions("animations", "animations");
-        assertSame(inherited, accepted.definitions("animations", "animations"));
+        final var inherited = accepted.definitions(ActorDefinitions.ANIMATIONS);
+        assertSame(inherited, accepted.definitions(ActorDefinitions.ANIMATIONS));
         assertSame(definitions.get("animation.retained"), inherited.get("animation.retained"));
         assertNotSame(definitions.get("animation.replaced"), inherited.get("animation.replaced"));
         assertTrue(inherited.get("animation.replaced").value().get("loop").getAsBoolean());
@@ -147,7 +148,7 @@ final class BedrockActorDependenciesTest {
         assertTrue(nativeDocument.getAsJsonObject("animations").getAsJsonObject("animation.probe").get("loop").getAsBoolean());
         assertNotSame(accepted, builtin.document("animations/probe.json", acceptedBytes));
         assertSame(nativeDocument.getAsJsonObject("animations").getAsJsonObject("animation.probe"),
-                builtin.definitions("animations", "animations").get("animation.probe").value());
+                builtin.definitions(ActorDefinitions.ANIMATIONS).get("animation.probe").value());
     }
 
     private static byte[] bytes(final String json) { return json.getBytes(StandardCharsets.UTF_8); }

@@ -22,7 +22,7 @@
 package com.viaversion.viafabricplus.bedrock.appearance;
 
 import net.minecraft.client.sounds.JOrbisAudioStream;
-import net.raphimc.viabedrock.api.resourcepack.WaveSound;
+import net.pistonmaster.cubeconverter.resource.WaveSound;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;

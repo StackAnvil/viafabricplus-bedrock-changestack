@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.cubeconverter.resource.ActorDefinitions;
 import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorFrame;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorMaterialDefinitions;
@@ -59,7 +60,7 @@ public final class BedrockGuiActorAppearance {
         final var description = entity.getAsJsonObject("description");
         this.playback = BedrockActorAnimation.read(description, Map.of(), library).playback();
         final var definitions = new JsonObject();
-        library.definitions("render_controllers", "render_controllers").forEach((name, value) -> definitions.add(name, value.value()));
+        library.definitions(ActorDefinitions.RENDER_CONTROLLERS).forEach((name, value) -> definitions.add(name, value.value()));
         final var controllers = new HashMap<String, BedrockRenderController>();
         BedrockControllerParser.DEFINITIONS.decode(GsonTrees.toViaVersion(definitions))
                 .forEach(value -> controllers.put(value.identifier(), value));

@@ -21,21 +21,20 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.cubeconverter.resource.EntityCatalog;
+import net.pistonmaster.cubeconverter.resource.GeometryCatalog;
+import net.pistonmaster.cubeconverter.resource.ActorDefinitions.Definition;
+import net.pistonmaster.cubeconverter.resource.ActorDefinitions;
 import net.pistonmaster.cubeconverter.particle.ParticleDocument;
-import net.pistonmaster.cubeconverter.resource.GeometrySource;
 import net.pistonmaster.cubeconverter.resource.PackFiles;
 import net.pistonmaster.cubeconverter.resource.PackResources;
-import net.pistonmaster.cubeconverter.resource.EntityLayers;
 import net.pistonmaster.cubeconverter.resource.ResourceLibrary;
 import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorMaterialDefinitions;
-import com.google.common.base.Ascii;
 import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.google.gson.JsonPrimitive;
 import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
@@ -45,9 +44,7 @@ import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import java.awt.image.BufferedImage;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import java.io.IOException;
-import java.lang.ref.SoftReference;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -64,7 +61,6 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.random.RandomGenerator;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 
 /** Vanilla resources in pack order, with identifier overrides and per-resource format versions. */
 final class BedrockResourceLibrary {
@@ -86,9 +82,8 @@ final class BedrockResourceLibrary {
     private final Map<BaseGameVersion, BedrockResourceLibrary> versions = new LinkedHashMap<>(MAX_VERSION_VIEWS, .75F, true);
     private final List<Pack> packs;
     private final BedrockResourceLibrary inherited;
-    private final Map<DefinitionKey, Map<String, Definition>> definitions = new HashMap<>();
-    private Map<String, List<EntityLayer>> entitySources;
-    private int[] entityVersion;
+    private final Map<ActorDefinitions, Map<String, Definition<JsonObject>>> definitions = new HashMap<>();
+    private EntityCatalog entitySources;
     private final Map<String, JsonObject> entities = new ConcurrentHashMap<>();
     private final Map<byte[], JsonObject> documents = new IdentityHashMap<>();
     private List<ResourcePack> resourcePacks;
@@ -96,7 +91,7 @@ final class BedrockResourceLibrary {
     // Model identifiers index their source bytes, and only models an actor reads stay parsed. Keeping every parsed
     // geometry held about 300 MB per library on Mineville, whose packs ship 48 MB of model JSON.
     private final PackResources resources;
-    private final Map<String, List<ModelSource>> models;
+    private final GeometryCatalog models;
     private final Map<String, JsonObject> parsedModels = new ConcurrentHashMap<>();
     private final Map<String, BedrockSoundEvent> sounds;
     private final SoundTranslations translations;
@@ -135,35 +130,19 @@ final class BedrockResourceLibrary {
                 .map(pack -> new PackResources.Layer(pack.name, PackFiles.of(pack.files))).toList(),
                 version.toString(), problem -> { throw problem.cause(); });
         this.inherited = builtin;
-        final Map<String, List<ModelSource>> models = new LinkedHashMap<>();
-        if (builtin != null) models.putAll(builtin.models);
-        for (int index = builtin == null ? 0 : builtin.packs.size(); index < packs.size(); index++) {
-            final Pack pack = packs.get(index);
-            final Map<String, List<ModelSource>> local = new LinkedHashMap<>();
-            for (final var entry : pack.files.entrySet()) {
-                if (!entry.getKey().startsWith("models/") || !entry.getKey().endsWith(".json"))
-                    continue;
-                final JsonObject document = json(entry.getValue());
-                final var tree = GsonTrees.toViaVersion(document).getAsJsonObject();
-                for (final var pointer : GeometrySource.discover(tree)) {
-                    final ModelSource model = new ModelSource(entry.getValue(), pointer);
-                    addModel(local, pointer.identifier(), model, model.select(document));
-                }
-            }
-            // Identifier overrides replace the entire lower-pack definition, except that Windows 1.26.60.5 keeps a
-            // legacy (1.8.0) definition over a higher "minecraft:geometry" one. The vanilla_1.21.90 villager_v2 copy
-            // omits the brim's bind_pose_rotation, and native farmers keep the base pack's flat brim.
-            local.forEach((identifier, documents) -> {
-                final List<ModelSource> lower = models.get(identifier);
-                if (lower != null && lower.stream().noneMatch(ModelSource::geometryArray)
-                        && documents.stream().allMatch(ModelSource::geometryArray)) return;
-                models.put(identifier, documents);
-            });
-        }
-        models.replaceAll((name, documents) -> List.copyOf(documents));
-        this.models = Map.copyOf(models);
         final List<Pack> added = packs.subList(builtin == null ? 0 : builtin.packs.size(), packs.size());
-        this.sounds = this.readSounds(added);
+        final var layers = added.stream().map(pack -> PackFiles.of(pack.files)).toList();
+        try {
+            this.models = new GeometryCatalog(builtin == null ? null : builtin.models, layers);
+            for (final String name : this.models.names()) {
+                if (!MODEL_IDENTIFIER.matcher(name).matches()) throw new IOException("Invalid built-in model identifier");
+            }
+            this.sounds = ResourceLibrary.overlaySounds(builtin == null ? Map.of() : builtin.sounds, layers,
+                    BedrockSoundEvent::from, (name, invalid) -> Logger.getLogger(BedrockResourceLibrary.class.getName())
+                            .log(Level.WARNING, "Skipping invalid Bedrock sound event " + name, invalid));
+        } catch (RuntimeException invalid) {
+            throw new IOException("Invalid model or sound catalog", invalid);
+        }
         final var languagePacks = added.stream().map(Pack::files).toList();
         this.translations = builtin == null
                 ? new SoundTranslations(languagePacks)
@@ -437,53 +416,14 @@ final class BedrockResourceLibrary {
     record LevelSound(String name, float volume, float pitch) {}
 
     JsonObject model(final String identifier) throws IOException {
-        final List<ModelSource> definitions = this.models.get(identifier);
-        if (definitions == null) return null;
-        if (definitions.size() != 1) throw new IOException("The built-in model name is ambiguous");
-        // An inherited model keeps one parsed copy in the library that indexed it. Sources compare their bytes by identity.
-        if (this.inherited != null && definitions.equals(this.inherited.models.get(identifier))) return this.inherited.model(identifier);
-        final JsonObject cached = this.parsedModels.get(identifier);
-        if (cached != null) return cached;
-        final JsonObject parsed = definitions.getFirst().select(parsedDocument(definitions.getFirst().bytes()));
-        final JsonObject existing = this.parsedModels.putIfAbsent(identifier, parsed);
-        return existing == null ? parsed : existing;
-    }
-
-    // Merged geometry files hold many models, so the latest few parsed files are kept while actors resolve theirs.
-    // Soft references let a full heap drop them, since one merged file can parse to hundreds of megabytes.
-    private static final int PARSED_MODEL_FILES = 4;
-    private static final Map<byte[], SoftReference<JsonObject>> PARSED_FILES = new IdentityHashMap<>();
-    private static final ArrayDeque<byte[]> PARSED_ORDER = new ArrayDeque<>();
-
-    private static JsonObject parsedDocument(final byte[] bytes) throws IOException {
-        synchronized (PARSED_FILES) {
-            final var reference = PARSED_FILES.get(bytes);
-            final JsonObject cached = reference == null ? null : reference.get();
-            if (cached != null) return cached;
-            final JsonObject document = json(bytes);
-            if (reference == null) {
-                if (PARSED_ORDER.size() == PARSED_MODEL_FILES) PARSED_FILES.remove(PARSED_ORDER.removeFirst());
-                PARSED_ORDER.addLast(bytes);
-            }
-            PARSED_FILES.put(bytes, new SoftReference<>(document));
-            return document;
-        }
-    }
-
-    private record ModelSource(byte[] bytes, GeometrySource pointer) {
-        boolean geometryArray() { return this.pointer.modern(); }
-
-        JsonObject select(final JsonObject document) {
-            final JsonObject selected = format(document);
-            final String key = this.pointer.key();
-            if (this.pointer.modern()) {
-                final JsonArray geometries = new JsonArray();
-                geometries.add(document.getAsJsonArray(key).get(this.pointer.element()).deepCopy());
-                selected.add(key, geometries);
-            } else {
-                selected.add(key, document.get(key).deepCopy());
-            }
-            return selected;
+        if (this.inherited != null && this.models.shares(identifier, this.inherited.models)) return this.inherited.model(identifier);
+        try {
+            return this.parsedModels.computeIfAbsent(identifier, name -> {
+                final var model = this.models.model(name);
+                return model == null ? null : GsonTrees.toMinecraft(model).getAsJsonObject();
+            });
+        } catch (RuntimeException invalid) {
+            throw new IOException("Cannot resolve model " + identifier, invalid);
         }
     }
 
@@ -503,96 +443,38 @@ final class BedrockResourceLibrary {
         return json(bytes);
     }
 
-    synchronized Map<String, Definition> definitions(final String directory, final String field)
-            throws IOException {
-        final var key = new DefinitionKey(directory, field);
-        final var cached = this.definitions.get(key);
+    ActorDefinitions.Section<JsonObject> section(final String path, final byte[] bytes, final String field) throws IOException {
+        final JsonObject document = this.document(path, bytes);
+        final JsonObject values = document.getAsJsonObject(field);
+        if (values == null) return null;
+        final String version = document.has("format_version") ? document.get("format_version").getAsString() : null;
+        return new ActorDefinitions.Section<>(version, values.keySet(), values::getAsJsonObject);
+    }
+
+    synchronized Map<String, Definition<JsonObject>> definitions(final ActorDefinitions type) throws IOException {
+        final var cached = this.definitions.get(type);
         if (cached != null) return cached;
         try {
-            final Map<String, Definition> resolved = new LinkedHashMap<>();
-            if (this.inherited != null) resolved.putAll(this.inherited.definitions(directory, field));
+            final Map<String, Definition<JsonObject>> resolved = new LinkedHashMap<>();
+            if (this.inherited != null) resolved.putAll(this.inherited.definitions(type));
             for (int index = this.inherited == null ? 0 : this.inherited.packs.size(); index < this.packs.size(); index++) {
-                final Pack pack = this.packs.get(index);
-                final Map<String, Definition> local = new LinkedHashMap<>();
-                for (final var entry : pack.files.entrySet()) {
-                    if (!entry.getKey().startsWith(directory + "/")
-                            || !entry.getKey().endsWith(".json")) continue;
-                    final JsonObject document = this.document(entry.getKey(), entry.getValue());
-                    final JsonObject definitions = document.getAsJsonObject(field);
-                    if (definitions == null) continue;
-                    final String version =
-                            document.has("format_version")
-                                    ? document.get("format_version").getAsString()
-                                    : "1.10.0";
-                    for (final var definition : definitions.entrySet()) {
-                        final Definition value =
-                                new Definition(definition.getValue().getAsJsonObject(), version);
-                        final String name = field.equals("animations") ? Ascii.toLowerCase(definition.getKey()) : definition.getKey();
-                        final Definition previous = local.put(name, value);
-                        // Native animation registration replaces the complete definition on every load.
-                        if (previous != null && !previous.equals(value) && !field.equals("animations"))
-                            throw new IOException("Ambiguous resource identifier in " + pack.name);
-                    }
-                }
-                resolved.putAll(local);
+                resolved.putAll(type.layer(PackFiles.of(this.packs.get(index).files), this::section, true));
             }
             final var result = Map.copyOf(resolved);
-            this.definitions.put(key, result);
+            this.definitions.put(type, result);
             return result;
         } catch (RuntimeException invalid) {
             throw new IOException("Invalid actor animation resource", invalid);
         }
     }
 
-    private synchronized int[] entityEngineVersion() throws IOException {
-        if (this.entityVersion == null) this.entityVersion = this.readEntityEngineVersion();
-        return this.entityVersion;
-    }
-
-    private int[] readEntityEngineVersion() throws IOException {
-        final int[] target = engineVersion(new JsonPrimitive(ProtocolConstants.BEDROCK_VERSION_NAME));
-        for (final Pack pack : this.packs.reversed()) {
-            final byte[] manifest = pack.files.get("manifest.json");
-            if (manifest == null) continue;
-            final JsonObject header = json(manifest).getAsJsonObject("header");
-            if (header == null || !header.has("min_engine_version")) continue;
-            final int[] version = engineVersion(header.get("min_engine_version"));
-            return Arrays.compare(version, target) <= 0 ? version : target;
-        }
-        return target;
-    }
-
-    private static int[] engineVersion(final JsonElement element) throws IOException {
-        try {
-            return EntityLayers.engineVersion(GsonTrees.toViaVersion(element));
-        } catch (IllegalArgumentException invalid) {
-            throw new IOException("Invalid entity engine version", invalid);
-        }
-    }
-
-    // Keep the original bytes, not a second parsed copy of every entity in the pack stack.
-    // Versions compete inside one pack, then the winning descriptions inherit across packs in order.
-    private synchronized List<EntityLayer> entitySources(final String identifier) throws IOException {
+    private synchronized EntityCatalog entitySources() {
         if (this.entitySources == null) {
-            final Map<String, List<EntityLayer>> sources = new LinkedHashMap<>();
-            for (final Pack pack : this.packs) {
-                final Map<String, List<byte[]>> local = new LinkedHashMap<>();
-                for (final var entry : pack.files.entrySet()) {
-                    if (!entry.getKey().startsWith("entity/") || !entry.getKey().endsWith(".json")) continue;
-                    final JsonObject entity = json(entry.getValue()).getAsJsonObject("minecraft:client_entity");
-                    if (entity == null) continue;
-                    final String id = entity.getAsJsonObject("description").get("identifier").getAsString();
-                    local.computeIfAbsent(id, _ -> new ArrayList<>()).add(entry.getValue());
-                }
-                local.forEach((id, files) -> sources.computeIfAbsent(id, _ -> new ArrayList<>())
-                        .add(new EntityLayer(pack.name, files)));
-            }
-            this.entitySources = sources;
+            this.entitySources = new EntityCatalog(this.packs.stream().map(pack -> PackFiles.of(pack.files)).toList(),
+                    ProtocolConstants.BEDROCK_VERSION_NAME);
         }
-        return this.entitySources.getOrDefault(identifier, List.of());
+        return this.entitySources;
     }
-
-    private record EntityLayer(String name, List<byte[]> files) {}
 
     JsonObject entity(final String identifier) throws IOException {
         final JsonObject cached = this.entities.get(identifier);
@@ -604,15 +486,7 @@ final class BedrockResourceLibrary {
 
     private JsonObject resolveEntity(final String identifier) throws IOException {
         try {
-            final var layers = new EntityLayers(this.entityEngineVersion());
-            for (final EntityLayer pack : this.entitySources(identifier)) {
-                final var candidates = new JsonArray();
-                for (final byte[] file : pack.files) {
-                    candidates.add(json(file).getAsJsonObject("minecraft:client_entity"));
-                }
-                layers.add(GsonTrees.toViaVersion(candidates).getAsJsonArray().asList().stream().map(value -> value.getAsJsonObject()).toList());
-            }
-            final var result = layers.result();
+            final var result = this.entitySources().resolve(identifier);
             final JsonObject resolved = result == null ? null : GsonTrees.toMinecraft(result).getAsJsonObject();
             if (resolved == null)
                 throw new IOException("The client entity resource is missing: " + identifier);
@@ -626,56 +500,6 @@ final class BedrockResourceLibrary {
         return this.sounds;
     }
 
-    // Invalid overrides still mask lower events.
-    private Map<String, BedrockSoundEvent> readSounds(final List<Pack> added) throws IOException {
-        try {
-            final Map<String, BedrockSoundEvent> sounds = new LinkedHashMap<>();
-            if (this.inherited != null) sounds.putAll(this.inherited.sounds);
-            for (final Pack pack : added) {
-                final byte[] bytes = pack.files.get("sounds/sound_definitions.json");
-                if (bytes == null) continue;
-                final var document = GsonTrees.toViaVersion(json(bytes)).getAsJsonObject();
-                for (final var entry : ResourceLibrary.SOUND_ENTRIES.decode(document)) {
-                    final String name = entry.name();
-                    try {
-                        sounds.put(name, BedrockSoundEvent.from(entry.definition()));
-                    } catch (IllegalArgumentException invalid) {
-                        sounds.remove(name);
-                        Logger.getLogger(BedrockResourceLibrary.class.getName()).log(Level.WARNING,
-                                "Skipping invalid Bedrock sound event " + name, invalid);
-                    }
-                }
-            }
-            return Map.copyOf(sounds);
-        } catch (RuntimeException invalid) {
-            throw new IOException("Invalid sound definition catalog", invalid);
-        }
-    }
-
-    private static JsonObject format(final JsonObject document) {
-        final JsonObject selected = new JsonObject();
-        if (document.has("format_version"))
-            selected.add("format_version", document.get("format_version").deepCopy());
-        return selected;
-    }
-
-    private static void addModel(
-            final Map<String, List<ModelSource>> models,
-            final String identifier,
-            final ModelSource source,
-            final JsonObject document)
-            throws IOException {
-        if (!MODEL_IDENTIFIER.matcher(identifier).matches())
-            throw new IOException("Invalid built-in model identifier");
-        final List<ModelSource> definitions =
-                models.computeIfAbsent(identifier, name -> new ArrayList<>());
-        // An identical repeated definition is one model; differing ones make the identifier ambiguous.
-        for (final ModelSource existing : definitions) {
-            if (existing.select(parsedDocument(existing.bytes())).equals(document)) return;
-        }
-        definitions.add(source);
-    }
-
     // The bytes are already in memory, so a size cap only drops content. SunRealms ships a 16 MB
     // models/blocks/merged_geometries.json that native loads, and one rejected file disables every pack.
     private static JsonObject json(final byte[] bytes) throws IOException {
@@ -687,10 +511,6 @@ final class BedrockResourceLibrary {
             throw new IOException("Invalid vanilla resource", invalid);
         }
     }
-
-    private record DefinitionKey(String directory, String field) {}
-
-    record Definition(JsonObject value, String formatVersion) {}
 
     private record Pack(String name, Map<String, byte[]> files) {}
 }

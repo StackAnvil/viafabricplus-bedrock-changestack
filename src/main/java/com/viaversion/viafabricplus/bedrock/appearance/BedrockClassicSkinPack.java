@@ -21,16 +21,12 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.cubeconverter.resource.ClassicSkinPack;
 import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 import net.pistonmaster.cubeconverter.io.PackArchive;
 import net.pistonmaster.cubeconverter.resource.PackFiles;
-import net.pistonmaster.cubeconverter.resource.LanguageFile;
-import net.pistonmaster.cubeconverter.resource.SkinPack;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -81,34 +77,24 @@ public record BedrockClassicSkinPack(String name, List<Skin> skins, Map<String, 
                                                final BedrockClassicModel.ModelSource source, final boolean trusted) throws IOException {
         validateFiles(files);
         try {
-            final String root = SkinPack.root(PackFiles.of(files));
-            final JsonObject manifest = json(files, root + "manifest.json");
-            if (!SkinPack.matches(GsonTrees.toViaVersion(manifest).getAsJsonObject())) {
-                throw new IOException("The archive is not a Bedrock skin pack");
-            }
-            final JsonObject definitions = json(files, root + "skins.json");
-            final String packId = manifest.has("header") && manifest.get("header").isJsonObject()
-                ? string(manifest.getAsJsonObject("header"), "uuid") : "";
-            final String canonicalPackId = packId.isBlank() ? "" : UUID.fromString(packId).toString();
-            final JsonObject models = !files.containsKey(root + "geometry.json") ? null : json(files, root + "geometry.json", BedrockClassicModel.MAX_DOCUMENT_CHARS);
-            final var pack = SkinPack.read(GsonTrees.toViaVersion(definitions).getAsJsonObject(), translations(files, root));
+            final var assets = new ClassicSkinPack(PackFiles.of(files), "en_US", MAX_METADATA_BYTES, BedrockClassicModel.MAX_DOCUMENT_CHARS);
+            final String canonicalPackId = assets.id().isBlank() ? "" : UUID.fromString(assets.id()).toString();
+            final var models = assets.geometry();
+            final var pack = assets.catalog();
             final List<Skin> skins = new ArrayList<>();
             for (final var skin : pack.skins()) {
                 final String geometry = skin.geometry();
                 final BedrockClassicModel model;
-                if (skin.standardGeometry() && !definesGeometry(models, geometry)) {
+                if (skin.standardGeometry() && !assets.definesGeometry(geometry)) {
                     model = null;
                 } else {
                     model = BedrockClassicModel.read(models == null ? "{}" : models.toString(), geometry, source);
                 }
-                final String texture = skin.texture();
-                if (!safePath(texture) || !texture.endsWith(".png")
-                    || !files.containsKey(root + texture)) {
-                    continue;
-                }
-                final String cape = trusted ? capePath(skin.cape(), root, files) : null;
-                final var definition = definitions.getAsJsonArray("skins").get(skin.index()).getAsJsonObject();
-                skins.add(new Skin(skin.name(), root + texture, skin.slim(), model,
+                final String texture = assets.image(skin.texture());
+                if (texture == null) continue;
+                final String cape = trusted ? assets.image(skin.cape()) : null;
+                final var definition = GsonTrees.toMinecraft(skin.source()).getAsJsonObject();
+                skins.add(new Skin(skin.name(), texture, skin.slim(), model,
                     BedrockClassicOptions.read(definition, model), cape, canonicalPackId, skin.localizationName(), skin.index()));
             }
             if (skins.isEmpty()) {
@@ -131,22 +117,6 @@ public record BedrockClassicSkinPack(String name, List<Skin> skins, Map<String, 
     public BufferedImage cape(final Skin skin) throws IOException {
         if (!this.skins.contains(skin)) throw new IOException("The skin is not in this pack");
         return skin.cape() == null ? null : BedrockAppearanceStore.readCape(bytes(this.files, skin.cape(), MAX_SKIN_BYTES));
-    }
-
-    private static String capePath(final String name, final String root, final Map<String, byte[]> files) {
-        return safePath(name) && name.endsWith(".png") && files.containsKey(root + name) ? root + name : null;
-    }
-
-    private static boolean definesGeometry(final JsonObject models, final String identifier) {
-        if (models == null) return false;
-        if (models.has("minecraft:geometry")) {
-            for (final var element : models.getAsJsonArray("minecraft:geometry")) {
-                final JsonObject description = element.getAsJsonObject().getAsJsonObject("description");
-                if (identifier.equals(string(description, "identifier"))) return true;
-            }
-            return false;
-        }
-        return models.keySet().stream().anyMatch(name -> name.equals(identifier) || name.startsWith(identifier + ":"));
     }
 
     private static void validateFiles(final Map<String, byte[]> files) throws IOException {
@@ -172,29 +142,6 @@ public record BedrockClassicSkinPack(String name, List<Skin> skins, Map<String, 
             if (part.isEmpty() || part.equals(".") || part.equals("..")) return false;
         }
         return true;
-    }
-
-    private static JsonObject json(final Map<String, byte[]> files, final String name) throws IOException {
-        return json(files, name, MAX_METADATA_BYTES);
-    }
-
-    private static JsonObject json(final Map<String, byte[]> files, final String name, final int limit) throws IOException {
-        try {
-            return JsonParser.parseString(new String(bytes(files, name, limit), StandardCharsets.UTF_8)).getAsJsonObject();
-        } catch (RuntimeException e) {
-            throw new IOException("Invalid " + name + " in skin pack", e);
-        }
-    }
-
-    private static Map<String, String> translations(final Map<String, byte[]> files, final String root) throws IOException {
-        if (!files.containsKey(root + "texts/en_US.lang")) {
-            return Map.of();
-        }
-        return LanguageFile.parse(bytes(files, root + "texts/en_US.lang", MAX_METADATA_BYTES)).translations();
-    }
-
-    private static String string(final JsonObject object, final String key) {
-        return object.has(key) && object.get(key).isJsonPrimitive() ? object.get(key).getAsString() : "";
     }
 
     public record Skin(String name, String texture, boolean slim, BedrockClassicModel model, BedrockClassicOptions options,

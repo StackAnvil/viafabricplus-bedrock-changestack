@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.cubeconverter.particle.ParticleDefinition;
 import net.pistonmaster.cubeconverter.particle.ParticleMath;
 import net.pistonmaster.cubeconverter.molang.runtime.value.MolangColor;
 import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
@@ -81,20 +82,20 @@ final class BedrockParticleEffect {
     private final BedrockParticleLifetimeEvents particleEvents;
     private final BedrockEmitterEvents emitterEvents;
 
-    private BedrockParticleEffect(final JsonObject definition) throws IOException {
+    private BedrockParticleEffect(final JsonObject document) throws IOException {
+        final JsonObject definition = document.getAsJsonObject("particle_effect");
         this.events = BedrockParticleEvents.read(definition.get("events"));
         this.curves = BedrockParticleCurves.read(definition.get("curves"));
-        final JsonObject description = definition.getAsJsonObject("description");
-        this.identifier = description.get("identifier").getAsString();
-        final JsonObject render = description.getAsJsonObject("basic_render_parameters");
-        this.texture = render.get("texture").getAsString();
+        final var particle = ParticleDefinition.read(GsonTrees.toViaVersion(document).getAsJsonObject());
+        final var appearance = particle.appearance();
+        this.identifier = particle.identifier();
+        this.texture = appearance.texture();
         BedrockBuiltinAssets.validPath(this.texture);
-        this.material = render.get("material").getAsString();
-        final JsonObject components = definition.getAsJsonObject("components");
-        if (components == null) throw new IOException("Invalid particle components");
-        for (final String component : components.keySet())
+        this.material = appearance.material();
+        final var components = definition.getAsJsonObject("components");
+        for (final String component : particle.components().keySet())
             if (!COMPONENTS.contains(component)) throw new IOException("Unsupported particle component: " + component);
-        final var emitter = new ParticleComponents(GsonTrees.toViaVersion(components).getAsJsonObject());
+        final var emitter = particle.parsedComponents();
         this.blocks = BedrockParticleBlocks.read(emitter);
         this.killPlane = emitter.killPlane();
         final List<Rate> rates = new ArrayList<>();
@@ -126,18 +127,18 @@ final class BedrockParticleEffect {
         final var spin = emitter.spin();
         this.rotation = AnimationInput.compile(spin.rotation(), 0);
         this.rotationRate = AnimationInput.compile(spin.rotationRate(), 0);
-        this.motion = Motion.read(emitter.get(ParticleComponents.DYNAMIC));
-        this.collision = BedrockParticleCollision.read(emitter.get(ParticleComponents.COLLISION));
-        this.parametric = ParametricMotion.read(emitter.get(ParticleComponents.PARAMETRIC));
+        this.motion = Motion.read(emitter.dynamic());
+        this.collision = BedrockParticleCollision.read(emitter.collision());
+        this.parametric = ParametricMotion.read(emitter.parametric());
         this.billboard = Billboard.compile(emitter.billboard());
         if (!Set.of("particles_alpha", "particles_blend", "particles_opaque", "particles_add").contains(this.material))
             throw new IOException("Unsupported particle material: " + this.material);
-        this.tint = Tint.read(object(components, "particle_appearance_tinting").get("color"));
-        this.lighting = components.has("minecraft:particle_appearance_lighting");
+        this.tint = Tint.read(appearance.tint());
+        this.lighting = appearance.lighting();
     }
 
     static BedrockParticleEffect read(final JsonObject document) throws IOException {
-        try { return new BedrockParticleEffect(document.getAsJsonObject("particle_effect")); }
+        try { return new BedrockParticleEffect(document); }
         catch (RuntimeException invalid) { throw new IOException("Invalid particle effect", invalid); }
     }
 
@@ -717,9 +718,8 @@ final class BedrockParticleEffect {
     record View(float width, float height, float u0, float v0, float u1, float v1) {}
     private record Stop(float time, List<BedrockMolang.Program> color) {}
     private record Tint(List<Stop> stops, BedrockMolang.Program interpolant) {
-        static Tint read(final JsonElement color) throws IOException {
-            if (color == null) return new Tint(List.of(new Stop(0, AnimationInput.vector(null, 4, 1))), null);
-            final var tint = ParticleComponents.Tint.read(GsonTrees.toViaVersion(color));
+        static Tint read(final ParticleComponents.Tint tint) throws IOException {
+            if (tint == null) return new Tint(List.of(new Stop(0, AnimationInput.vector(null, 4, 1))), null);
             final List<Stop> stops = new ArrayList<>();
             for (var stop : tint.stops()) stops.add(new Stop(stop.time(), AnimationInput.vector(stop.color(), 4, 1)));
             return new Tint(List.copyOf(stops), AnimationInput.compile(tint.interpolant(), 0));
