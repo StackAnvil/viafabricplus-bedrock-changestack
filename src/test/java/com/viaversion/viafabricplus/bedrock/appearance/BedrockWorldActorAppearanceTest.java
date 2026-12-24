@@ -100,7 +100,7 @@ final class BedrockWorldActorAppearanceTest {
     }
 
     @Test
-    void bundledHorseHidesItsBagsAndUnsaddledTackDespiteLowerCaseBoneNames() throws Exception {
+    void bundledHorseHidesItsBagsAndUnsaddledTackRegardlessOfBoneCase() throws Exception {
         Assumptions.assumeTrue(BedrockWorldActorAppearance.class.getResource("/assets/viafabricplus-bedrock/builtin/manifest.json") != null);
         final var resources = BedrockEntityResources.merge(BedrockBuiltinAssets.load().library(), List.of(), "minecraft:horse");
         final var actor = new BedrockWorldActorAppearance(resources, "minecraft:horse").playback();
@@ -120,10 +120,15 @@ final class BedrockWorldActorAppearanceTest {
         final var frame = actor.sample(0, new BedrockActorAnimation.Frame(queries, Map.of()), false);
         assertNotNull(frame, () -> "missing " + actor.missingQueries() + ", unsupported " + actor.unsupported());
         final var draw = frame.draws().getFirst();
-        // ViaBedrock loads the geometry bones in lower case; the vanilla controller names them "Bag*" and "Saddle".
-        assertTrue(draw.bones().contains("bagl"));
-        for (final String hidden : List.of("bagl", "bagr", "saddle", "bridle", "muleearl")) assertFalse(draw.surface().visible(hidden), hidden);
-        for (final String shown : List.of("body", "head", "legfl")) assertTrue(draw.surface().visible(shown), shown);
+        for (final String hidden : List.of("bagl", "bagr", "saddle", "bridle", "muleearl")) {
+            final String bone = draw.bones().stream().filter(hidden::equalsIgnoreCase).findFirst().orElseThrow();
+            assertFalse(draw.surface().visible(bone), bone);
+            assertFalse(draw.surface().visible(hidden), hidden);
+        }
+        for (final String shown : List.of("body", "head", "legfl")) {
+            final String bone = draw.bones().stream().filter(shown::equalsIgnoreCase).findFirst().orElseThrow();
+            assertTrue(draw.surface().visible(bone), bone);
+        }
     }
 
     @Test

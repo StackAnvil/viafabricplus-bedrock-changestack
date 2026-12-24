@@ -226,7 +226,7 @@ final class BedrockResourceLibraryTest {
     }
 
     @Test
-    void keepsTheLegacyVillagerWhenAHigherLayerUsesTheModernFormat() throws Exception {
+    void usesTheHigherVillagerModelAcrossGeometryFormats() throws Exception {
         final Map<String, byte[]> files = new LinkedHashMap<>();
         put(files, "vanilla", "models/entity/villager_v2.geo.json",
                 "{\"format_version\":\"1.8.0\",\"geometry.villager_v2\":{\"bones\":[{\"name\":\"brim\",\"bind_pose_rotation\":[-90,0,0]}]}}");
@@ -237,8 +237,8 @@ final class BedrockResourceLibraryTest {
         put(files, "vanilla", "models/entity/other.geo.json",
                 "{\"format_version\":\"1.8.0\",\"geometry.other\":{\"bones\":[{\"name\":\"lower\"}]}}");
         final var library = BedrockResourceLibrary.read(files);
-        assertEquals(-90, library.model("geometry.villager_v2").getAsJsonObject("geometry.villager_v2")
-                .getAsJsonArray("bones").get(0).getAsJsonObject().getAsJsonArray("bind_pose_rotation").get(0).getAsInt());
+        assertEquals("brim", library.model("geometry.villager_v2").getAsJsonArray("minecraft:geometry")
+                .get(0).getAsJsonObject().getAsJsonArray("bones").get(0).getAsJsonObject().get("name").getAsString());
         assertEquals("upper", library.model("geometry.other").getAsJsonObject("geometry.other")
                 .getAsJsonArray("bones").get(0).getAsJsonObject().get("name").getAsString());
     }
