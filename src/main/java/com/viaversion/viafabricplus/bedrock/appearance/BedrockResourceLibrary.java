@@ -39,6 +39,7 @@ import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.SoundTranslations;
+import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import java.awt.image.BufferedImage;
@@ -327,11 +328,12 @@ final class BedrockResourceLibrary {
     /** Resolve a short texture name within the highest matching pack before considering its format. */
     BufferedImage image(final String path) throws IOException {
         BedrockBuiltinAssets.validPath(path);
-        final var texture = this.resources.texture(path);
-        if (texture == null) throw new IOException("Missing native actor texture " + path);
-        final var content = new InMemoryContent();
-        content.put(texture.path(), texture.bytes());
-        final var resource = content.getImage(texture.path());
+        var resource = this.textureSetColor(path);
+        if (resource == null) {
+            final var texture = this.resources.texture(path);
+            if (texture == null) throw new IOException("Missing native actor texture " + path);
+            resource = Content.of(texture.layer().files()).getImage(texture.path());
+        }
         if (resource == null) throw new IOException("Invalid native actor texture " + path);
         final var image = resource.getImage();
         if (image == null || image.getWidth() < 1 || image.getHeight() < 1
@@ -372,8 +374,19 @@ final class BedrockResourceLibrary {
         return selected;
     }
 
+    private Content.LazyImage textureSetColor(final String path) {
+        try {
+            return Content.textureSetColor(this.resources, path);
+        } catch (final IllegalArgumentException invalid) {
+            // The built-in subset can contain the definition without its referenced material images.
+            return null;
+        }
+    }
+
     byte[] particleTexture(final String path) throws IOException {
         BedrockBuiltinAssets.validPath(path);
+        final var color = this.textureSetColor(path);
+        if (color != null) return color.getPngBytes();
         final var texture = this.resources.texture(path);
         return texture == null ? null : texture.bytes();
     }

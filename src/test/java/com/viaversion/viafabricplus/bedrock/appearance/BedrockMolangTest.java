@@ -44,6 +44,17 @@ final class BedrockMolangTest {
     }
 
     @Test
+    void evaluatesBooleanAndVersionedParticleExpressions() throws IOException {
+        final var context = new BedrockMolang();
+        final var expression = JsonParser.parseString("""
+                {"expression":"2 + 3","version":12}
+                """);
+        assertEquals(5F, context.evaluate(BedrockMolang.Program.parse(expression, 0), 0));
+        assertEquals(1F, context.evaluate(BedrockMolang.Program.parse(new JsonPrimitive(true), 0), 0));
+        assertThrows(IOException.class, () -> AnimationInput.parse(expression, 2, 1024));
+    }
+
+    @Test
     void readsTheOwnerQueriesOnlyWhileAnAttachableHasAnOwner() throws IOException {
         // Galaxite blasters pick their team texture, tier and reload slot from the holder this way.
         final var context = new BedrockMolang();

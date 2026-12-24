@@ -263,6 +263,16 @@ final class BedrockResourceLibraryTest {
     }
 
     @Test
+    void usesTheSameMaterialColorForActorsAndParticles() throws Exception {
+        final var library = BedrockResourceLibrary.withServerPacks(null, List.of(Map.of(
+                "textures/entity/probe.texture_set.json", """
+                        {"minecraft:texture_set":{"color":[33,66,99,255]}}
+                        """.getBytes(StandardCharsets.UTF_8))));
+        assertEquals(0xFF214263, library.image("textures/entity/probe").getRGB(0, 0));
+        assertNotNull(library.particleTexture("textures/entity/probe"));
+    }
+
+    @Test
     void selectsTheHighestTexturePackBeforeSelectingAnImageFormat() throws Exception {
         final var png = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
         png.setRGB(0, 0, 0xFFFF0000);

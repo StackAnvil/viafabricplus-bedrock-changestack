@@ -24,7 +24,9 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 import com.google.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.libs.gson.JsonObject;
+import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 import net.pistonmaster.cubeconverter.animation.Expression;
+import net.pistonmaster.cubeconverter.animation.ExpressionReader;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -48,9 +50,22 @@ final class AnimationInput {
         }
     }
 
+    static BedrockMolang.Program parse(final JsonElement json, final int maxLength, final int maxNodes) throws IOException {
+        try {
+            return compile(ExpressionReader.MOLANG.decode(GsonTrees.toViaVersion(json)), maxLength, maxNodes);
+        } catch (final IllegalArgumentException invalid) {
+            throw new IOException("Invalid animation expression", invalid);
+        }
+    }
+
     static BedrockMolang.Program compile(final Expression value) throws IOException {
+        return compile(value, 4096, 512);
+    }
+
+    private static BedrockMolang.Program compile(final Expression value, final int maxLength, final int maxNodes)
+            throws IOException {
         if (value instanceof Expression.Constant constant) return new BedrockMolang.Program(constant.value(), null);
-        return BedrockMolang.Program.compile(((Expression.Script) value).source(), 4096, 512);
+        return BedrockMolang.Program.compile(((Expression.Script) value).source(), maxLength, maxNodes);
     }
 
     static BedrockMolang.Program compile(final Expression value, final float fallback) throws IOException {
