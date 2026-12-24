@@ -294,6 +294,14 @@ final class BedrockResourceLibraryTest {
         final var invalid = BedrockResourceLibrary.withServerPacks(lower,
             List.of(Map.of("textures/entity/probe.png", new byte[] {0})));
         assertThrows(IOException.class, () -> invalid.image("textures/entity/probe"));
+        final var brokenColor = BedrockResourceLibrary.withServerPacks(lower, List.of(Map.of(
+                "textures/entity/probe.texture_set.json", """
+                        {"minecraft:texture_set":{"color":"override"}}
+                        """.getBytes(StandardCharsets.UTF_8),
+                "textures/entity/override.tga", new byte[]{1, 2},
+                "textures/entity/override.png", bytes.toByteArray())));
+        assertThrows(IOException.class, () -> brokenColor.image("textures/entity/probe"));
+        assertThrows(IOException.class, () -> brokenColor.particleTexture("textures/entity/probe"));
         assertThrows(IOException.class, () -> higher.image("../probe"));
     }
 

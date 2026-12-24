@@ -374,13 +374,12 @@ final class BedrockResourceLibrary {
         return selected;
     }
 
-    private Content.LazyImage textureSetColor(final String path) {
-        try {
-            return Content.textureSetColor(this.resources, path);
-        } catch (final IllegalArgumentException invalid) {
-            // The built-in subset can contain the definition without its referenced material images.
-            return null;
-        }
+    private Content.LazyImage textureSetColor(final String path) throws IOException {
+        // Built-in subsets can omit the referenced image. A present but corrupt color still wins.
+        if (this.resources.textureSet(path) == null) return null;
+        final var color = Content.textureSetColor(this.resources, path);
+        if (color == null) throw new IOException("Invalid material color " + path);
+        return color;
     }
 
     byte[] particleTexture(final String path) throws IOException {
