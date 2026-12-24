@@ -129,7 +129,11 @@ final class BedrockResourceLibrary {
         this.packs = List.copyOf(packs);
         this.resources = new PackResources(packs.stream()
                 .map(pack -> new PackResources.Layer(pack.name, PackFiles.of(pack.files))).toList(),
-                version.toString(), problem -> { throw problem.cause(); });
+                BaseGameVersion.CURRENT.toString(), problem -> {
+                    // Built-in layers use their directory version and can contain only a manifest stub.
+                    if (packName(problem.pack()) && problem.path().equals("manifest.json")) return;
+                    throw problem.cause();
+                });
         this.inherited = builtin;
         final List<Pack> added = packs.subList(builtin == null ? 0 : builtin.packs.size(), packs.size());
         final var layers = added.stream().map(pack -> PackFiles.of(pack.files)).toList();
@@ -217,7 +221,11 @@ final class BedrockResourceLibrary {
     static BedrockResourceLibrary withServerPacks(final BedrockResourceLibrary builtin, final List<Map<String, byte[]>> serverPacks) throws IOException {
         final List<Pack> packs = new ArrayList<>();
         if (builtin != null) packs.addAll(builtin.packs);
-        for (int index = 0; index < serverPacks.size(); index++) packs.add(new Pack(Integer.toString(index), serverPacks.get(index)));
+        for (int index = 0; index < serverPacks.size(); index++) {
+            final Pack pack = new Pack(Integer.toString(index), serverPacks.get(index));
+            final String minimum = new PackResources.Layer(pack.name, PackFiles.of(pack.files)).minimumEngineVersion();
+            if (minimum == null || BaseGameVersion.parse(minimum).compareTo(BaseGameVersion.CURRENT) <= 0) packs.add(pack);
+        }
         return new BedrockResourceLibrary(packs, builtin);
     }
 

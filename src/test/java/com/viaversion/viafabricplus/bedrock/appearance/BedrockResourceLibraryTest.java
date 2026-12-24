@@ -815,7 +815,9 @@ final class BedrockResourceLibraryTest {
         put(files, "vanilla", "entity/future.json", entityVersion("1.26.80", 9));
         final var builtin = BedrockResourceLibrary.read(files);
         final var futureTop = BedrockResourceLibrary.withServerPacks(builtin, List.of(Map.of(
-                "manifest.json", "{\"header\":{\"min_engine_version\":[99,0,0]}}".getBytes(StandardCharsets.UTF_8))));
+                "manifest.json", "{\"header\":{\"min_engine_version\":[99,0,0]}}".getBytes(StandardCharsets.UTF_8),
+                "textures/future.png", new byte[]{1})));
+        assertNull(futureTop.file("textures/future.png"));
         assertEquals(3, selectedEntityScale(futureTop));
         put(files, "vanilla", "entity/conflicting.json", entityVersion("1.20.0", 4));
         final var conflict = BedrockResourceLibrary.read(files);
