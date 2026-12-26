@@ -29,6 +29,7 @@ import net.pistonmaster.cubeconverter.particle.ParticleDocument;
 import net.pistonmaster.cubeconverter.resource.PackFiles;
 import net.pistonmaster.cubeconverter.resource.PackResources;
 import net.pistonmaster.cubeconverter.resource.ResourceLibrary;
+import net.pistonmaster.cubeconverter.resource.PackJson;
 import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorMaterialDefinitions;
@@ -356,8 +357,7 @@ final class BedrockResourceLibrary {
         for (final Pack pack : this.packs) {
             for (final var entry : pack.files.entrySet()) {
                 if (!entry.getKey().startsWith("materials/") || !entry.getKey().endsWith(".material")) continue;
-                final var document = com.viaversion.viaversion.libs.gson.JsonParser.parseString(
-                    new String(entry.getValue(), StandardCharsets.UTF_8)).getAsJsonObject();
+                final var document = PackJson.object(entry.getValue());
                 documents.add(packName(pack.name) ? BedrockActorMaterialDefinitions.nativeDefinitions(document) : document);
             }
         }

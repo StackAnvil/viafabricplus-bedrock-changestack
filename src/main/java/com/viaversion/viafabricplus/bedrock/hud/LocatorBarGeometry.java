@@ -26,9 +26,8 @@ import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
-import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
-import java.nio.charset.StandardCharsets;
+import net.pistonmaster.cubeconverter.resource.PackJson;
 import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.List;
@@ -111,7 +110,7 @@ final class LocatorBarGeometry {
         final byte[] metadata = program.textures().get(LocatorBarImages.BACKGROUND + ".json");
         if (metadata == null) return Borders.DEFAULT;
         try {
-            final JsonObject root = JsonParser.parseString(new String(metadata, StandardCharsets.UTF_8)).getAsJsonObject();
+            final JsonObject root = PackJson.object(metadata);
             final float[] sides = sides(root.get(root.has("nineslice_size") ? "nineslice_size" : "nine_slice"));
             if (sides == null) return Borders.DEFAULT;
             final float[] base = size(root.get("base_size"));
