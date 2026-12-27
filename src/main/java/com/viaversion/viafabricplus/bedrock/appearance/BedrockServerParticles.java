@@ -23,6 +23,7 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
+import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import io.netty.buffer.Unpooled;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -65,12 +66,18 @@ public final class BedrockServerParticles {
         final var block = level.getBlockState(new BlockPos((int) waterPosition.x(), (int) waterPosition.y(), (int) waterPosition.z()));
         final boolean water = block.is(Blocks.WATER);
         final float sample = message.kind() == NativeFishingEvent.Kind.APPROACH ? level.getRandom().nextFloat() : 0F;
+        final List<NativeFishingEvent.Emission> emissions = message.particles(position, boxMinY, hook.getBbWidth(), sample, water);
+        if (!FeelFeature.NATIVE_PARTICLES.enabled()) {
+            for (final var effect : emissions) fishingFallback(effect, level);
+            return;
+        }
+
         final var camera = minecraft.gameRenderer.mainCamera();
         final var cameraPosition = camera.position();
         final Position3f renderedCamera = camera.isInitialized() ? new Position3f((float) cameraPosition.x(),
                 (float) cameraPosition.y(), (float) cameraPosition.z()) : null;
-        final List<NativeFishingEvent.Emission> effects = message.particles(position, boxMinY, hook.getBbWidth(), sample, water)
-                .stream().filter(effect -> !effect.legacy() || NativeParticleRange.contains(effect.origin(), renderedCamera,
+        final List<NativeFishingEvent.Emission> effects = emissions.stream()
+                .filter(effect -> !effect.legacy() || NativeParticleRange.contains(effect.origin(), renderedCamera,
                         minecraft.options.renderDistance().get(), ViaFabricPlusBedrock.impl().settings().particleViewDistance().value(), false))
                 .toList();
         if (effects.isEmpty()) return;
@@ -131,6 +138,7 @@ public final class BedrockServerParticles {
     private static void fishingFallback(final NativeFishingEvent.Emission effect, final ClientLevel level) {
         if (Minecraft.getInstance().level != level) return;
         final var particle = switch (effect.identifier()) {
+            case "minecraft:fish_hook_particle", "minecraft:fish_pos_particle" -> ParticleTypes.BUBBLE;
             case "minecraft:water_wake_particle" -> ParticleTypes.FISHING;
             case "minecraft:water_splash_particle" -> ParticleTypes.SPLASH;
             default -> null;
