@@ -26,7 +26,13 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalRef;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockNativeBlocks;
 import com.viaversion.viafabricplus.bedrock.render.BedrockFluidRendering;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
+import net.minecraft.client.renderer.block.BlockQuadOutput;
+import net.minecraft.client.renderer.block.ModelBlockRenderer;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.client.renderer.chunk.RenderSectionRegion;
 import net.minecraft.client.renderer.chunk.SectionCompiler;
 import net.minecraft.core.BlockPos;
@@ -39,10 +45,12 @@ import org.spongepowered.asm.mixin.injection.At;
 @Mixin(SectionCompiler.class)
 public abstract class MixinNativeFluidMesh {
     @WrapOperation(method = "compile", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/chunk/RenderSectionRegion;getBlockState(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;"))
-    private BlockState nativeFluidInput(final RenderSectionRegion level, final BlockPos position,
-                                        final Operation<BlockState> original, @Share("bedrockFluid") final LocalRef<FluidState> fluid) {
+    private BlockState captureNativeLayers(final RenderSectionRegion level, final BlockPos position,
+                                        final Operation<BlockState> original, @Share("bedrockFluid") final LocalRef<FluidState> fluid,
+                                        @Share("bedrockPlant") final LocalRef<BlockState> plant) {
         final var primary = original.call(level, position);
         fluid.set(BedrockFluidRendering.fluid(level, position, primary.getFluidState()));
+        plant.set(BedrockNativeBlocks.snowloggedPlant(level, position.getX(), position.getY(), position.getZ(), primary));
         return primary;
     }
 
@@ -56,5 +64,19 @@ public abstract class MixinNativeFluidMesh {
     private FluidState nativeFluid(final FluidState original,
                                    @Share("bedrockFluid") final LocalRef<FluidState> fluid) {
         return fluid.get();
+    }
+
+    @WrapOperation(method = "compile", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/block/ModelBlockRenderer;tesselateBlock(Lnet/minecraft/client/renderer/block/BlockQuadOutput;FFFLnet/minecraft/client/renderer/block/BlockAndTintGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/client/renderer/block/dispatch/BlockStateModel;J)V"))
+    private void renderSnowloggedPlant(final ModelBlockRenderer renderer, final BlockQuadOutput output,
+                                       final float x, final float y, final float z, final BlockAndTintGetter level,
+                                       final BlockPos position, final BlockState state, final BlockStateModel model,
+                                       final long seed, final Operation<Void> original,
+                                       @Share("bedrockPlant") final LocalRef<BlockState> plant) {
+        original.call(renderer, output, x, y, z, level, position, state, model, seed);
+        final var extra = plant.get();
+        if (extra != null) {
+            final var models = Minecraft.getInstance().getModelManager().getBlockStateModelSet();
+            original.call(renderer, output, x, y, z, level, position, extra, models.get(extra), extra.getSeed(position));
+        }
     }
 }

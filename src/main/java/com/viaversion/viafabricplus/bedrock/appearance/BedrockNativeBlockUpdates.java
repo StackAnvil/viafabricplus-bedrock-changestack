@@ -26,7 +26,7 @@ import net.raphimc.viabedrock.api.model.NativeBlockView;
 
 import java.util.Objects;
 
-/** Keeps render invalidation aligned with the authoritative native fluid view. */
+/** Keeps render invalidation aligned with visible changes to both native block layers. */
 final class BedrockNativeBlockUpdates {
     // Sodium 0.9.2's hidden-fluid exposure walk samples a five-by-five horizontal area.
     private static final int HORIZONTAL_RADIUS = 2;
@@ -53,8 +53,13 @@ final class BedrockNativeBlockUpdates {
         if (message instanceof NativeBlockIdentifiers.Update update) {
             final var pos = update.position();
             final Integer previous = this.view.fluidJavaId(pos.x(), pos.y(), pos.z());
+            final var plant = update.layer() == 1 ? this.view.snowloggedPlant(pos.x(), pos.y(), pos.z()) : null;
             this.view.accept(update);
-            if (Objects.equals(previous, this.view.fluidJavaId(pos.x(), pos.y(), pos.z()))) return null;
+            if (Objects.equals(previous, this.view.fluidJavaId(pos.x(), pos.y(), pos.z()))) {
+                // A primary block update invalidates its own mesh. A plant can change under unchanged snow.
+                if (update.layer() == 0 || plant == this.view.snowloggedPlant(pos.x(), pos.y(), pos.z())) return null;
+                return bounds(pos.x(), pos.y(), pos.z(), pos.x(), pos.y(), pos.z());
+            }
             return bounds((long) pos.x() - HORIZONTAL_RADIUS, (long) pos.y() - VERTICAL_RADIUS, (long) pos.z() - HORIZONTAL_RADIUS,
                     (long) pos.x() + HORIZONTAL_RADIUS, (long) pos.y() + VERTICAL_RADIUS, (long) pos.z() + HORIZONTAL_RADIUS);
         }

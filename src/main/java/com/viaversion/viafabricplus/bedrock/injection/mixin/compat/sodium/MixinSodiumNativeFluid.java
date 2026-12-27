@@ -21,8 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.injection.mixin.compat.sodium;
 
-import com.viaversion.viafabricplus.bedrock.appearance.BedrockNativeBlocks;
-import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockNativeFluidView;
+import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockNativeBlockView;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.material.FluidState;
@@ -36,7 +35,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Pseudo
 @Mixin(targets = "net.caffeinemc.mods.sodium.client.world.LevelSlice", remap = false)
-public abstract class MixinSodiumNativeFluid implements IBedrockNativeFluidView {
+public abstract class MixinSodiumNativeFluid implements IBedrockNativeBlockView {
     @Shadow @Final private ClientLevel level;
 
     @Inject(method = "getFluidState(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/material/FluidState;", at = @At("HEAD"), cancellable = true)
@@ -46,7 +45,7 @@ public abstract class MixinSodiumNativeFluid implements IBedrockNativeFluidView 
     }
 
     @Override
-    public FluidState viaFabricPlusBedrock$fluidState(final int x, final int y, final int z) {
-        return BedrockNativeBlocks.fluidState(this.level, x, y, z);
+    public ClientLevel viaFabricPlusBedrock$blockLevel() {
+        return this.level;
     }
 }

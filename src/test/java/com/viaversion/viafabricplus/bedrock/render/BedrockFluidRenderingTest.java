@@ -21,7 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.render;
 
-import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockNativeFluidView;
+import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockNativeBlockView;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.Bootstrap;
@@ -37,8 +37,8 @@ final class BedrockFluidRenderingTest {
     void resolvesEachCellIndependentlyAndDistinguishesDryFromUnknownNativeData() {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
-        final var world = mock(BlockGetter.class, withSettings().extraInterfaces(IBedrockNativeFluidView.class));
-        final var nativeView = (IBedrockNativeFluidView) world;
+        final var world = mock(BlockGetter.class, withSettings().extraInterfaces(IBedrockNativeBlockView.class));
+        final var nativeView = (IBedrockNativeBlockView) world;
         final var origin = new BlockPos(-17, -1, -33);
         final var water = Fluids.WATER.defaultFluidState();
         final var lava = Fluids.LAVA.getFlowing(3);

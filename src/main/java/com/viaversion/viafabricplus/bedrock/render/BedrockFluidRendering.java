@@ -22,7 +22,7 @@
 package com.viaversion.viafabricplus.bedrock.render;
 
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockNativeBlocks;
-import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockNativeFluidView;
+import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockNativeBlockView;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
@@ -38,7 +38,7 @@ public final class BedrockFluidRendering {
 
     public static FluidState fluid(final BlockGetter level, final int x, final int y, final int z, final FluidState fallback) {
         final FluidState nativeFluid;
-        if (level instanceof IBedrockNativeFluidView view) {
+        if (level instanceof IBedrockNativeBlockView view) {
             nativeFluid = view.viaFabricPlusBedrock$fluidState(x, y, z);
         } else if (level instanceof Level world) {
             nativeFluid = BedrockNativeBlocks.fluidState(world, x, y, z);

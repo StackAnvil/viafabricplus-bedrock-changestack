@@ -66,6 +66,25 @@ final class BedrockNativeBlockUpdatesTest {
     }
 
     @Test
+    void remeshesOnlyTheAffectedSectionWhenAPlantChangesUnderSnow() {
+        final var updates = new BedrockNativeBlockUpdates(new NativeBlockView());
+        final var position = new BlockPosition(-16, 15, 32);
+        updates.accept(new NativeBlockIdentifiers.Reset(0, -64, 384, 0));
+        updates.accept(new NativeBlockIdentifiers.Dictionary(0, List.of(
+                new NativeBlockIdentifiers.Name(1, "minecraft:snow_layer", Map.of("height", "0"), -1),
+                new NativeBlockIdentifiers.Name(2, "minecraft:short_grass", Map.of(), -1),
+                new NativeBlockIdentifiers.Name(3, "minecraft:bush", Map.of(), -1))));
+        updates.accept(new NativeBlockIdentifiers.Section(0, -1, 0, 2, 0, NativeBlockSection.create(index -> 1)));
+        final var section = new BedrockNativeBlockUpdates.SectionRange(-1, 0, 2, -1, 0, 2);
+        assertEquals(section, updates.accept(new NativeBlockIdentifiers.Update(0, position, 1, 2)));
+        assertNull(updates.accept(new NativeBlockIdentifiers.Update(0, position, 1, 2)));
+        assertEquals(section, updates.accept(new NativeBlockIdentifiers.Update(0, position, 1, 3)));
+        assertEquals(section, updates.accept(new NativeBlockIdentifiers.Update(0, position, 1, 0)));
+        updates.accept(new NativeBlockIdentifiers.Update(0, position, 0, 0));
+        assertNull(updates.accept(new NativeBlockIdentifiers.Update(0, position, 1, 3)));
+    }
+
+    @Test
     void keepsTheDirtyRegionBoundedAtTheIntegerCoordinateLimits() {
         final var view = new NativeBlockView();
         final var updates = new BedrockNativeBlockUpdates(view);

@@ -26,7 +26,11 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalRef;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockNativeBlocks;
 import com.viaversion.viafabricplus.bedrock.render.BedrockFluidRendering;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
@@ -39,10 +43,12 @@ import org.spongepowered.asm.mixin.injection.Coerce;
 @Mixin(targets = "net.caffeinemc.mods.sodium.client.render.chunk.compile.tasks.ChunkBuilderMeshingTask", remap = false)
 public abstract class MixinSodiumNativeFluidMesh {
     @WrapOperation(method = "execute", at = @At(value = "INVOKE", target = "Lnet/caffeinemc/mods/sodium/client/world/LevelSlice;getBlockState(III)Lnet/minecraft/world/level/block/state/BlockState;"))
-    private BlockState nativeFluidInput(@Coerce final Object level, final int x, final int y, final int z,
-                                        final Operation<BlockState> original, @Share("bedrockFluid") final LocalRef<FluidState> fluid) {
+    private BlockState captureNativeLayers(@Coerce final Object level, final int x, final int y, final int z,
+                                        final Operation<BlockState> original, @Share("bedrockFluid") final LocalRef<FluidState> fluid,
+                                        @Share("bedrockPlant") final LocalRef<BlockState> plant) {
         final var primary = original.call(level, x, y, z);
         fluid.set(BedrockFluidRendering.fluid((BlockGetter) level, x, y, z, primary.getFluidState()));
+        plant.set(BedrockNativeBlocks.snowloggedPlant((BlockGetter) level, x, y, z, primary));
         return primary;
     }
 
@@ -56,5 +62,17 @@ public abstract class MixinSodiumNativeFluidMesh {
     private FluidState nativeFluid(final FluidState original,
                                    @Share("bedrockFluid") final LocalRef<FluidState> fluid) {
         return fluid.get();
+    }
+
+    @WrapOperation(method = "execute", at = @At(value = "INVOKE", target = "Lnet/caffeinemc/mods/sodium/client/render/chunk/compile/pipeline/BlockRenderer;renderModel(Lnet/minecraft/client/renderer/block/dispatch/BlockStateModel;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/BlockPos;)V"))
+    private void renderSnowloggedPlant(@Coerce final Object renderer, final BlockStateModel model, final BlockState state,
+                                       final BlockPos position, final BlockPos origin, final Operation<Void> original,
+                                       @Share("bedrockPlant") final LocalRef<BlockState> plant) {
+        original.call(renderer, model, state, position, origin);
+        final var extra = plant.get();
+        if (extra != null) {
+            final var models = Minecraft.getInstance().getModelManager().getBlockStateModelSet();
+            original.call(renderer, models.get(extra), extra, position, origin);
+        }
     }
 }

@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockNativeBlockView;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.network.Connection;
@@ -28,6 +29,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import net.raphimc.viabedrock.api.model.NativeBlockIdentifiers;
@@ -93,6 +96,19 @@ public final class BedrockNativeBlocks {
         if (owner == null || owner != level) return null;
         final var state = VIEW.state(pos.getX(), pos.getY(), pos.getZ(), 0);
         return state == null ? null : state.geometry();
+    }
+
+    /** Extra terrain model for a snow cell in this level. Snow still owns collisions and targeting. */
+    public static BlockState snowloggedPlant(final BlockGetter region, final int x, final int y, final int z, final BlockState primary) {
+        if (!primary.is(Blocks.SNOW) || !(region instanceof IBedrockNativeBlockView view)
+                || level == null || view.viaFabricPlusBedrock$blockLevel() != level) return null;
+        return switch (VIEW.snowloggedPlant(x, y, z)) {
+            case SHORT_GRASS -> Blocks.SHORT_GRASS.defaultBlockState();
+            case FERN -> Blocks.FERN.defaultBlockState();
+            case FIREFLY_BUSH -> Blocks.FIREFLY_BUSH.defaultBlockState();
+            case BUSH -> Blocks.BUSH.defaultBlockState();
+            case null -> null;
+        };
     }
 
     /** Worker-safe fluid query. Null retains vanilla behavior until this world's native mirror is ready. */

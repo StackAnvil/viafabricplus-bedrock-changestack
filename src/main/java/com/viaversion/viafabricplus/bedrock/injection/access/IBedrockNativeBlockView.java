@@ -21,10 +21,16 @@
 
 package com.viaversion.viafabricplus.bedrock.injection.access;
 
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockNativeBlocks;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.level.material.FluidState;
 import org.jetbrains.annotations.Nullable;
 
-/** Position-aware native fluid input for chunk render views. Null preserves the Java fallback. */
-public interface IBedrockNativeFluidView {
-    @Nullable FluidState viaFabricPlusBedrock$fluidState(int x, int y, int z);
+/** The world that owns a worker's render region or level slice. */
+public interface IBedrockNativeBlockView {
+    ClientLevel viaFabricPlusBedrock$blockLevel();
+
+    default @Nullable FluidState viaFabricPlusBedrock$fluidState(final int x, final int y, final int z) {
+        return BedrockNativeBlocks.fluidState(this.viaFabricPlusBedrock$blockLevel(), x, y, z);
+    }
 }

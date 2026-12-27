@@ -21,8 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
-import com.viaversion.viafabricplus.bedrock.appearance.BedrockNativeBlocks;
-import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockNativeFluidView;
+import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockNativeBlockView;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.chunk.RenderSectionRegion;
 import net.minecraft.core.BlockPos;
@@ -35,7 +34,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(RenderSectionRegion.class)
-public abstract class MixinNativeRegionFluid implements IBedrockNativeFluidView {
+public abstract class MixinNativeRegionFluid implements IBedrockNativeBlockView {
     @Shadow @Final private ClientLevel level;
 
     @Inject(method = "getFluidState(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/material/FluidState;", at = @At("HEAD"), cancellable = true)
@@ -45,7 +44,7 @@ public abstract class MixinNativeRegionFluid implements IBedrockNativeFluidView 
     }
 
     @Override
-    public FluidState viaFabricPlusBedrock$fluidState(final int x, final int y, final int z) {
-        return BedrockNativeBlocks.fluidState(this.level, x, y, z);
+    public ClientLevel viaFabricPlusBedrock$blockLevel() {
+        return this.level;
     }
 }
