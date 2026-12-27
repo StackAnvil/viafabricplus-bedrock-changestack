@@ -318,9 +318,11 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         PayloadTypeRegistry.clientboundPlay().register(LastDeathLocationPayload.TYPE, LastDeathLocationPayload.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(LastDeathLocationPayload.TYPE,
             (payload, context) -> context.player().setLastDeathLocation(payload.javaLocation()));
-        PayloadTypeRegistry.clientboundPlay().register(CartographyPayload.TYPE, CartographyPayload.CODEC);
-        ClientPlayNetworking.registerGlobalReceiver(CartographyPayload.TYPE,
-            (payload, context) -> BedrockCartographyContext.accept(payload.state()));
+        OptionalPayload.register(CartographyPayload.TYPE, CartographyPayload.CODEC,
+                CartographyPayload.class, FeelFeature.NATIVE_INVENTORY_SCREENS::enabled);
+        FeelFeature.NATIVE_INVENTORY_SCREENS.onInit((listener, client) ->
+            ClientPlayNetworking.registerReceiver(CartographyPayload.TYPE,
+                (payload, context) -> BedrockCartographyContext.accept(payload.state())));
         PayloadTypeRegistry.clientboundPlay().register(ScreenEffectPayload.TYPE, ScreenEffectPayload.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(ScreenEffectPayload.TYPE, (payload, context) -> {
             if (BedrockInputPermissions.isBedrockConnection()) BedrockScreenEffects.HUD.enqueue(payload.effectId());
