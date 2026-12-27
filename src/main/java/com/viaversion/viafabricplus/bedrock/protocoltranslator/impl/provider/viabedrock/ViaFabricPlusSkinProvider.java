@@ -28,6 +28,7 @@ import com.viaversion.viafabricplus.bedrock.party.BedrockPartyService;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.features.friends.BedrockFriendsService;
 import com.viaversion.viafabricplus.bedrock.lan.BedrockLanSession;
+import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.BedrockHttpSession;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -37,7 +38,7 @@ import net.raphimc.viabedrock.protocol.model.SkinData;
 import net.raphimc.viabedrock.protocol.types.primitive.ImageType;
 import net.raphimc.viabedrock.protocol.provider.SkinProvider;
 
-/** Sends the selected appearance and any friend-world session nonce in Bedrock's client data. */
+/** Sends the selected appearance and any friend-world or HTTP signaling nonce in Bedrock's client data. */
 public final class ViaFabricPlusSkinProvider extends SkinProvider {
 
     @Override
@@ -80,7 +81,16 @@ public final class ViaFabricPlusSkinProvider extends SkinProvider {
             ViaFabricPlusBedrock.impl().logger().warn("Could not load the selected Bedrock appearance; using Steve", e);
         }
         final BedrockLanSession lan = user.get(BedrockLanSession.class);
-        final String nonce = lan == null ? BedrockFriendsService.nonceFor(user.getChannel().remoteAddress()) : lan.nonce();
+        String nonce = lan == null ? null : lan.nonce();
+        if (nonce == null) {
+            final BedrockHttpSession http = user.get(BedrockHttpSession.class);
+            if (http != null) {
+                nonce = http.nonce();
+            }
+        }
+        if (nonce == null) {
+            nonce = BedrockFriendsService.nonceFor(user.getChannel().remoteAddress());
+        }
         if (nonce != null) {
             claims.put("Nonce", nonce);
         }

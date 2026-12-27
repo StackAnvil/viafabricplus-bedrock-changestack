@@ -23,6 +23,7 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.core.access;
 
 import com.viaversion.viafabricplus.bedrock.injection.access.IServerAddress;
 import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.NetherNetAddressParser;
+import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.NetherNetHttpAddress;
 import java.net.SocketAddress;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.network.QueryProperties;
@@ -42,7 +43,10 @@ public abstract class MixinServerAddress implements IServerAddress {
         }
         final SocketAddress netherNetAddress = NetherNetAddressParser.parse(input);
         if (netherNetAddress != null) {
-            final ServerAddress address = new ServerAddress("nethernet.viafabricplus.localhost", 25565, QueryProperties.EMPTY);
+            // ViaBedrock uses the handshake host and port for the Bedrock login's ServerAddress.
+            final ServerAddress address = netherNetAddress instanceof NetherNetHttpAddress http
+                ? new ServerAddress(http.host(), http.port(), QueryProperties.EMPTY)
+                : new ServerAddress("nethernet.viafabricplus.localhost", 25565, QueryProperties.EMPTY);
             ((IServerAddress) (Object) address).viaFabricPlusBedrock$setNetherNetAddress(netherNetAddress);
             cir.setReturnValue(address);
         }

@@ -31,6 +31,7 @@ import com.viaversion.viafabricplus.bedrock.features.friends.BedrockFriendsServi
 import com.viaversion.viafabricplus.bedrock.lan.BedrockLanAddress;
 import com.viaversion.viafabricplus.bedrock.lan.BedrockLanSession;
 import com.viaversion.viafabricplus.bedrock.lan.BedrockLanWorld;
+import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.BedrockHttpSession;
 import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.NetherNetInetSocketAddress;
 import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.NetherNetHttpAddress;
 import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.NetherNetJsonRpcAddress;
@@ -81,6 +82,9 @@ public abstract class MixinConnection extends SimpleChannelInboundHandler<Packet
     private BedrockLanSession viaFabricPlusBedrock$pendingLanSession;
 
     @Unique
+    private BedrockHttpSignaling viaFabricPlusBedrock$pendingHttpSignaling;
+
+    @Unique
     private AuthData viaFabricPlusBedrock$pendingIdentity;
 
     @Inject(method = "channelInactive", at = @At("HEAD"))
@@ -105,6 +109,9 @@ public abstract class MixinConnection extends SimpleChannelInboundHandler<Packet
             final UserConnection user = ((IConnection) this).viaFabricPlus$getUserConnection();
             user.put(this.viaFabricPlusBedrock$pendingLanSession);
             this.viaFabricPlusBedrock$pendingLanSession = null;
+        } else if (this.viaFabricPlusBedrock$pendingHttpSignaling != null) {
+            ((IConnection) this).viaFabricPlus$getUserConnection().put(new BedrockHttpSession(this.viaFabricPlusBedrock$pendingHttpSignaling));
+            this.viaFabricPlusBedrock$pendingHttpSignaling = null;
         }
         if (this.viaFabricPlusBedrock$pendingIdentity != null) {
             ((IConnection) this).viaFabricPlus$getUserConnection().put(this.viaFabricPlusBedrock$pendingIdentity);
@@ -149,7 +156,9 @@ public abstract class MixinConnection extends SimpleChannelInboundHandler<Packet
         final BedrockAuthManager account = ViaFabricPlusBedrock.impl().account().get();
         final NetherNetClientSignaling signaling;
         if (remote instanceof InetSocketAddress || remote instanceof NetherNetHttpAddress) {
-            signaling = new BedrockHttpSignaling();
+            final BedrockHttpSignaling httpSignaling = new BedrockHttpSignaling();
+            mixinConnection.viaFabricPlusBedrock$pendingHttpSignaling = httpSignaling;
+            signaling = httpSignaling;
             if (account == null) {
                 mixinConnection.viaFabricPlusBedrock$pendingIdentity = AuthData.createSelfSigned(Minecraft.getInstance().getUser().getName());
             }
