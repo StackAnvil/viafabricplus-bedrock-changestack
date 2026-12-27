@@ -27,6 +27,7 @@ import com.viaversion.viafabricplus.bedrock.render.BedrockGuiActorContext;
 import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerAnimationState;
 import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerAttachables;
 import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerSkins;
+import com.viaversion.viafabricplus.bedrock.render.BedrockShoulderParrots;
 
 import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
@@ -65,6 +66,7 @@ public abstract class MixinAvatarAnimationRenderer extends LivingEntityRenderer<
         // so the renderer, first-person hand and texture lookups all read the same identity.
         state.skin = BedrockPlayerSkins.skin(entity.getUUID(), state.skin);
         ((BedrockPlayerAttachables.State) state).bedrockArmorHidden(BedrockPlayerAttachables.armorHidden(entity));
+        BedrockShoulderParrots.extract(entity, state);
         BedrockPlayerSkins.extractPitch(entity, state, partialTick);
         BedrockGuiActorContext.extracted(state);
         // The pose and every attachable read the same actor queries, so extract them once per avatar frame.

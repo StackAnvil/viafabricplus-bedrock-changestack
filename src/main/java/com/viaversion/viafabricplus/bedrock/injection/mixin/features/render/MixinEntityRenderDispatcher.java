@@ -29,6 +29,7 @@ import com.viaversion.viafabricplus.bedrock.render.BedrockWorldActorRenderer;
 import com.viaversion.viafabricplus.bedrock.render.BedrockGuiActorRenderer;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockGuiActorRenderer;
 import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerSkins;
+import com.viaversion.viafabricplus.bedrock.render.BedrockShoulderParrots;
 import com.viaversion.viafabricplus.bedrock.render.CustomEntityRenderStore;
 import java.util.Map;
 import net.minecraft.client.player.AbstractClientPlayer;
@@ -105,6 +106,7 @@ public abstract class MixinEntityRenderDispatcher implements IBedrockGuiActorRen
     @WrapMethod(method = "shouldRender")
     private boolean nativeWorldActorCulling(final Entity entity, final Frustum frustum, final double x, final double y, final double z,
                                             final float partialTicks, final Operation<Boolean> original) {
+        if (BedrockShoulderParrots.onShoulder(entity)) return false;
         final var previous = this.viaFabricPlusBedrock$culling;
         this.viaFabricPlusBedrock$culling = new BedrockWorldActorRenderer.Culling(frustum, x, y, z, partialTicks);
         try {
