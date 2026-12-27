@@ -158,6 +158,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     private ContainerUi.ActionScope actionScope =
             new ContainerUi.ActionScope(false, Set.of(), Set.of());
     private boolean activated;
+    private boolean activateWhenEnabled;
     private boolean activationPending;
     private int activationTicks;
     private final NativeUiImages images = new NativeUiImages();
@@ -745,6 +746,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             throw new IllegalArgumentException("Logical native inventory needs a count-one action scope");
         this.requireSubsetCursor();
         if (this.authoredController()) this.nativeInput.initialize();
+        if (this.activateWhenEnabled) this.activate();
     }
 
     private boolean updateWindows() {
@@ -1245,7 +1247,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         if (this.geometry.hasPreferences() && !BedrockFurnacePreferences.available(this.owner.getConnection()))
             throw new IllegalStateException("Native cooking preferences are unavailable");
         if (this.actionScope.subset()) {
-            this.geometry.requireAuthoredCoverage(this.actionScope.slots(), this.sceneSlots.size());
+            if (!this.actionScope.slots().isEmpty())
+                this.geometry.requireAuthoredCoverage(this.actionScope.slots(), this.sceneSlots.size());
             this.requireSubsetMappings();
         } else this.geometry.requireComplete(this.sceneSlots.size() - (this.crafter() ? 1 : 0)); // The crafter result is display-only.
     }
@@ -1286,7 +1289,10 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     }
 
     void activate() {
-        if (!this.current() || !this.actionScope.subset() || !this.nativeActions) return;
+        if (!this.current() || !this.actionScope.subset() || !this.nativeActions || this.activated || this.activationPending) return;
+        // The backend can confirm only a nonempty set of actions. Wait for the first usable shop button.
+        this.activateWhenEnabled = this.actionScope.slots().isEmpty();
+        if (this.activateWhenEnabled) return;
         this.activationPending = true;
         this.activationTicks = 0;
         this.send(NativeContainerAction.Mode.ACTIVATE, -1);
@@ -1327,6 +1333,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                 this.send(NativeContainerAction.Mode.DEACTIVATE, -1);
         } finally {
             this.activated = false;
+            this.activateWhenEnabled = false;
             this.activationPending = false;
         }
     }

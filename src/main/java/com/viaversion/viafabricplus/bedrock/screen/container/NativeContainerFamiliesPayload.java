@@ -27,20 +27,23 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 import net.raphimc.viabedrock.api.model.NativeContainerMessage;
 
-public record NativeContainerFamiliesPayload(NativeContainerMessage message)
+/** Both receivers use the family codec, but Java feel requests only menus that exceed six rows. */
+public record NativeContainerFamiliesPayload(NativeContainerMessage message, Type<NativeContainerFamiliesPayload> type)
         implements CustomPacketPayload {
     public static final Type<NativeContainerFamiliesPayload> TYPE =
             new Type<>(Identifier.parse(NativeContainerMessage.FAMILIES_CHANNEL));
-    public static final StreamCodec<RegistryFriendlyByteBuf, NativeContainerFamiliesPayload> CODEC =
-            CustomPacketPayload.codec(
-                    (payload, buffer) ->
-                            NativeContainerMessage.FAMILIES_TYPE.write(buffer, payload.message),
-                    buffer ->
-                            new NativeContainerFamiliesPayload(
-                                    NativeContainerMessage.FAMILIES_TYPE.read(buffer)));
+    public static final Type<NativeContainerFamiliesPayload> OVERSIZED_TYPE =
+            new Type<>(Identifier.parse(NativeContainerMessage.OVERSIZED_CHANNEL));
+    public static final StreamCodec<RegistryFriendlyByteBuf, NativeContainerFamiliesPayload> CODEC = codec(TYPE);
+    public static final StreamCodec<RegistryFriendlyByteBuf, NativeContainerFamiliesPayload> OVERSIZED_CODEC = codec(OVERSIZED_TYPE);
 
-    @Override
-    public Type<NativeContainerFamiliesPayload> type() {
-        return TYPE;
+    public NativeContainerFamiliesPayload(final NativeContainerMessage message) {
+        this(message, TYPE);
+    }
+
+    private static StreamCodec<RegistryFriendlyByteBuf, NativeContainerFamiliesPayload> codec(final Type<NativeContainerFamiliesPayload> type) {
+        return CustomPacketPayload.codec(
+                (payload, buffer) -> NativeContainerMessage.FAMILIES_TYPE.write(buffer, payload.message),
+                buffer -> new NativeContainerFamiliesPayload(NativeContainerMessage.FAMILIES_TYPE.read(buffer), type));
     }
 }

@@ -77,6 +77,10 @@ public final class BedrockNativeContainers {
         return FeelFeature.NATIVE_INVENTORY_SCREENS.enabled();
     }
 
+    static boolean accepts(final NativeContainerMessage message) {
+        return enabled() || message.nativeActions() && NativeContainerMessage.exceedsJavaMenu(message.kind(), message.containerSlots());
+    }
+
     public static void register() {
         OptionalPayload.register(NativeInventoryDragPayload.TYPE, NativeInventoryDragPayload.CODEC,
                 NativeInventoryDragPayload.class, FeelFeature.NATIVE_INVENTORY_SCREENS::enabled);
@@ -96,22 +100,33 @@ public final class BedrockNativeContainers {
                 NativeVirtualContainerPayload.class, FeelFeature.NATIVE_INVENTORY_SCREENS::enabled);
         OptionalPayload.register(NativeVirtualClosePayload.TYPE, NativeVirtualClosePayload.CODEC,
                 NativeVirtualClosePayload.class, FeelFeature.NATIVE_INVENTORY_SCREENS::enabled);
-        OptionalPayload.register(NativeContainerStatusPayload.TYPE, NativeContainerStatusPayload.CODEC,
-                NativeContainerStatusPayload.class, FeelFeature.NATIVE_INVENTORY_SCREENS::enabled);
+        OptionalPayload.register(NativeContainerFamiliesPayload.OVERSIZED_TYPE, NativeContainerFamiliesPayload.OVERSIZED_CODEC,
+                NativeContainerFamiliesPayload.class, () -> !enabled());
+        PayloadTypeRegistry.clientboundPlay().register(NativeContainerStatusPayload.TYPE, NativeContainerStatusPayload.CODEC);
         OptionalPayload.register(NativeContainerWorkstationsPayload.TYPE, NativeContainerWorkstationsPayload.CODEC,
                 NativeContainerWorkstationsPayload.class, FeelFeature.NATIVE_INVENTORY_SCREENS::enabled);
         OptionalPayload.register(NativeEnchantNamesPayload.TYPE, NativeEnchantNamesPayload.CODEC,
                 NativeEnchantNamesPayload.class, FeelFeature.NATIVE_INVENTORY_SCREENS::enabled);
         OptionalPayload.register(NativeContainerDataPayload.TYPE, NativeContainerDataPayload.CODEC,
                 NativeContainerDataPayload.class, FeelFeature.NATIVE_INVENTORY_SCREENS::enabled);
-        OptionalPayload.register(NativeContainerItemsPayload.TYPE, NativeContainerItemsPayload.CODEC,
-                NativeContainerItemsPayload.class, FeelFeature.NATIVE_INVENTORY_SCREENS::enabled);
-        FeelFeature.NATIVE_INVENTORY_SCREENS.onInit((listener, client) -> {
+        PayloadTypeRegistry.clientboundPlay().register(NativeContainerItemsPayload.TYPE, NativeContainerItemsPayload.CODEC);
+        ClientPlayConnectionEvents.INIT.register((listener, client) -> {
+            PRESENTATIONS.begin(listener);
+            if (!enabled()) {
+                ClientPlayNetworking.registerReceiver(NativeContainerFamiliesPayload.OVERSIZED_TYPE,
+                        (payload, context) -> accept(listener, payload.message(), 3));
+            }
+            ClientPlayNetworking.registerReceiver(NativeContainerStatusPayload.TYPE, (payload, context) -> client.execute(() -> {
+                if (client.gui.screen() instanceof BedrockNativeContainerScreen screen)
+                    screen.activationResult(listener, payload.status());
+            }));
             ClientPlayNetworking.registerReceiver(NativeContainerItemsPayload.TYPE, (payload, context) -> client.execute(() -> {
                 final var contents = logical;
                 if (contents != null && client.player != null && connected(listener))
                     contents.apply(listener, client.player.containerMenu, payload.message(), payload.stacks());
             }));
+        });
+        FeelFeature.NATIVE_INVENTORY_SCREENS.onInit((listener, client) -> {
             ClientPlayNetworking.registerReceiver(NativeContainerWorkstationsPayload.TYPE, (payload, context) -> accept(listener, payload.message(), 4));
             ClientPlayNetworking.registerReceiver(NativeEnchantNamesPayload.TYPE, (payload, context) -> client.execute(() -> {
                 if (client.gui.screen() instanceof BedrockNativeContainerScreen screen) screen.updateEnchantNames(listener, payload.data());
@@ -126,7 +141,6 @@ public final class BedrockNativeContainers {
                 .register(NativeContainerActionPayload.TYPE, NativeContainerActionPayload.CODEC);
         FeelFeature.NATIVE_INVENTORY_SCREENS.onInit(
                 (listener, client) -> {
-                    PRESENTATIONS.begin(listener);
                     ClientPlayNetworking.registerReceiver(
                             NativeContainerPayload.TYPE,
                             (payload, context) -> accept(listener, payload.message(), 1));
@@ -149,20 +163,6 @@ public final class BedrockNativeContainers {
                                 NativeVirtualContainerPayload.TYPE,
                                 (payload, context) ->
                                         accept(listener, payload.message(), 3)));
-        FeelFeature.NATIVE_INVENTORY_SCREENS.onInit(
-                (listener, client) ->
-                        ClientPlayNetworking.registerReceiver(
-                                NativeContainerStatusPayload.TYPE,
-                                (payload, context) ->
-                                        client.execute(
-                                                () -> {
-                                                    if (client.gui.screen()
-                                                            instanceof
-                                                            BedrockNativeContainerScreen screen)
-                                                        screen.activationResult(
-                                                                listener,
-                                                                payload.status());
-                                                })));
         FeelFeature.NATIVE_INVENTORY_SCREENS.onInit((listener, client) ->
                 ClientPlayNetworking.registerReceiver(NativeVirtualClosePayload.TYPE, (payload, context) ->
                         client.execute(() -> requestVirtualClose(client, listener, payload))));
@@ -220,7 +220,7 @@ public final class BedrockNativeContainers {
         final Minecraft client = Minecraft.getInstance();
         client.execute(
                 () -> {
-                    if (!enabled() || !connected(owner) || client.player == null) return;
+                    if (!accepts(message) || !connected(owner) || client.player == null) return;
                     final var ordinary = claimScreen(client, owner, message);
                     if (ordinary == null) return;
                     final var menu = ordinary.getMenu();
@@ -280,10 +280,10 @@ public final class BedrockNativeContainers {
     public static boolean awaitingContents(final Screen screen) {
         final Minecraft client = Minecraft.getInstance();
         if (!(screen instanceof AbstractContainerScreen<?> ordinary) || screen instanceof BedrockNativeContainerScreen
-                || client.player == null || ordinary.getMenu() != client.player.containerMenu || !enabled()) return false;
+                || client.player == null || ordinary.getMenu() != client.player.containerMenu) return false;
         final var menu = ordinary.getMenu();
         return PRESENTATIONS.awaiting(client.getConnection(), menu, menu.containerId, ticks, AWAITING_CONTENTS_TICKS)
-                || BedrockNativePlayerInventory.awaitingWorkbench(ordinary, ticks);
+                || enabled() && BedrockNativePlayerInventory.awaitingWorkbench(ordinary, ticks);
     }
 
     /** Called after vanilla applied a real content packet on the client thread. */
@@ -298,7 +298,7 @@ public final class BedrockNativeContainers {
 
     private static void present(final Presentation presentation) {
         final Minecraft client = Minecraft.getInstance();
-        if (!enabled() || !current(presentation.owner, presentation.menu)
+        if (!accepts(presentation.message) || !current(presentation.owner, presentation.menu)
                 || !(client.gui.screen() instanceof AbstractContainerScreen<?> ordinary)
                 || ordinary.getMenu() != presentation.menu) return;
         final var screen =

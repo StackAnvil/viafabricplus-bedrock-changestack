@@ -1146,6 +1146,23 @@ final class BedrockNativeContainerScreenTest {
     }
 
     @Test
+    void logicalShopKeepsTheServerCountEvenWhenTheDisplayItemIsNotStackable() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        if (!Items.IRON_INGOT.builtInRegistryHolder().areComponentsBound())
+            Items.IRON_INGOT.builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
+        final var item = new ItemStack(Items.IRON_INGOT, 2);
+        item.set(DataComponents.MAX_STACK_SIZE, 1);
+        final var owner = new Object();
+        final var menu = new Object();
+        final var contents = new NativeLogicalContents<>(owner, menu, 7, 1, 549);
+        assertTrue(contents.apply(owner, menu, new NativeContainerItems(7, 1, 549, true,
+                List.of(new NativeContainerItems.Entry(487, null))), List.of(item)));
+        item.setCount(1);
+        assertEquals(2, contents.slots().get(487).getItem().getCount());
+    }
+
+    @Test
     void variableLogicalScreenKeepsPlayerSlotsAfterItsActualJavaRows() throws Exception {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
@@ -1236,13 +1253,24 @@ final class BedrockNativeContainerScreenTest {
             final var contents = new NativeLogicalContents<ClientPacketListener, AbstractContainerMenu>(listener, menu, 7, 1, 549);
             assertFalse(contents.apply(listener, menu, new NativeContainerItems(7, 1, 549, false,
                     List.of()), List.of()));
-            assertTrue(contents.apply(listener, menu, new NativeContainerItems(7, 1, 549, true,
-                    List.of(new NativeContainerItems.Entry(487, null))), List.of(favourite)));
+            assertTrue(contents.apply(listener, menu, new NativeContainerItems(7, 1, 549, true, List.of()), List.of()));
             assertFalse(contents.apply(listener, menu, new NativeContainerItems(7, 2, 549, false,
                     List.of()), List.of()));
             final var screen = new BedrockNativeContainerScreen(listener, new ContainerScreen(menu, inventory, Component.empty()),
                     inventory, Component.empty(), logicalShopProgram(true), ContainerUi.Kind.LOGICAL_CHEST, true, 1, List.of(), 549, contents);
             screen.prepare(mock(Font.class, RETURNS_DEEP_STUBS), 640, 320);
+            ScreenFixtures.attach(screen, game);
+            screen.activate();
+            networking.verifyNoInteractions();
+
+            // The initially disabled control becomes usable with the first matching server update.
+            assertTrue(contents.apply(listener, menu, new NativeContainerItems(7, 1, 549, false,
+                    List.of(new NativeContainerItems.Entry(487, null))), List.of(favourite)));
+            screen.containerTick();
+            networking.verify(() -> ClientPlayNetworking.send(argThat(payload ->
+                    payload instanceof NativeContainerActionPayload action
+                            && action.action().mode() == NativeContainerAction.Mode.ACTIVATE)));
+            screen.activationResult(listener, new NativeContainerStatus(7, 1, true));
             final var scope = BedrockNativeContainerScreen.class.getDeclaredField("actionScope");
             scope.setAccessible(true);
             assertEquals(new ContainerUi.ActionScope(true, Set.of(487), Set.of(487)), scope.get(screen));
@@ -1261,10 +1289,6 @@ final class BedrockNativeContainerScreenTest {
             // The Java menu's real slot 487 % 54 is not part of this scene.
             assertFalse(screen.nativeIsHovering(menu.getSlot(487 % 54), x, y));
 
-            final var activated = BedrockNativeContainerScreen.class.getDeclaredField("activated");
-            activated.setAccessible(true);
-            activated.set(screen, true);
-            ScreenFixtures.attach(screen, game);
             screen.mouseClicked(new MouseButtonEvent(x, y, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false);
             networking.verify(() -> ClientPlayNetworking.send(argThat(payload ->
                     payload instanceof NativeContainerActionPayload action
@@ -1306,7 +1330,9 @@ final class BedrockNativeContainerScreenTest {
                      {"from_button_id":"button.menu_ok","to_button_id":"button.destroy_selection","mapping_type":"pressed"}]}},
                    {"menu":{"type":"grid","collection_name":"container_items","grid_dimensions":[9,61],"size":[36,244],
                      "offset":[100,20],"anchor_from":"top_left","anchor_to":"top_left","controls":[
-                       {"favourite":{"type":"button","grid_position":[1,54],"size":[4,4],"button_mappings":[%s]}}]}}]}}}}
+                       {"favourite":{"type":"button","grid_position":[1,54],"size":[4,4],"button_mappings":[%s],
+                         "bindings":[{"binding_type":"collection","binding_collection_name":"container_items","binding_name":"#hover_text"},
+                           {"binding_type":"view","source_property_name":"(not (#hover_text = ''))","target_property_name":"#enabled"}]}}]}}]}}}}
                 """.formatted(mapping)).getAsJsonObject());
     }
 

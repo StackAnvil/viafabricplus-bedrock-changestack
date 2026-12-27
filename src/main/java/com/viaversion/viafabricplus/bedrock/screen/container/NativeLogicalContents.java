@@ -72,8 +72,10 @@ final class NativeLogicalContents<C, M> {
         if (!this.owns(owner, menu, message.menuId(), message.sequence()) || message.containerSlots() != this.size()
                 || stacks.size() != message.entries().size() || !this.received && !message.reset()) return false;
         if (message.reset()) this.items.clearContent();
+        // These are display values. SimpleContainer.setItem clamps to the Java stack limit, but a shop
+        // can use the original count to enable its buttons even for a non-stackable icon.
         for (int index = 0; index < stacks.size(); index++)
-            this.items.setItem(message.entries().get(index).slot(), stacks.get(index).copy());
+            this.items.getItems().set(message.entries().get(index).slot(), stacks.get(index).copy());
         this.received = true;
         this.revision++;
         return true;
