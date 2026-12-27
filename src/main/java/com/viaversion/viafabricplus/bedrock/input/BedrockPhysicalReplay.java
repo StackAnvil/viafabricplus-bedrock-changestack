@@ -486,8 +486,10 @@ public final class BedrockPhysicalReplay {
             final PhysicalActorState target = frame == null ? null : frame.correctionTarget(actor, this.player, correction, this.controlLease);
             if (target == null) return;
             final var group = new CorrectionGroup(correction.uuid(), correction.lifetime());
-            // A queued history command can change the comparison state during rewind.
-            if (placement.dirty() && !this.history.hasHistoricalCommands(group) && !target.correction().differs(correction)) return;
+            // A queued command can change the comparison state during rewind. Teleports always stop travel,
+            // even when the target happens to equal the retained position and motion.
+            if (!correction.teleport() && placement.dirty() && !this.history.hasHistoricalCommands(group)
+                    && !target.correction().differs(correction)) return;
             final long lease = this.controlLease;
             final Predicate<PhysicalGraphState> applicable = state -> this.controlLease == lease
                     && state.correctionTarget(actor, this.player, correction, this.controlLease) != null;
@@ -500,15 +502,12 @@ public final class BedrockPhysicalReplay {
                 this.history.schedule(placement.frame(), applicable, command, placement.dirty(), group);
                 return;
             }
-            // Native 1.26.60.5 reports the teleport target, without travel, in the input that acknowledges it.
-            // A teleport for the input being captured runs now instead of on the next rewind.
+            // Keep one position command at its original tick. A rewind can move the player again before
+            // the next input, so apply the full target to the live acknowledgment after replay.
+            if (!this.history.schedule(placement.frame(), applicable, command, placement.dirty() && !placement.pending(), group)) return;
             final long live = this.history.completedFrame() + 1;
-            if (placement.pending()) {
-                if (this.history.schedule(live, applicable, command, false, group)) this.runLive(live, applicable, command);
-            } else if (this.history.schedule(placement.frame(), applicable, command, placement.dirty(), group)
-                    && this.history.schedule(live, state -> true, this::markTeleportTravel, false)) {
-                this.runLive(live, state -> true, this::markTeleportTravel);
-            }
+            if (!placement.pending()) this.history.schedule(live, applicable, this::markTeleportTravel, false);
+            this.runLive(live, applicable, command);
         }
 
         private void runLive(final long frame, final Predicate<PhysicalGraphState> applicable, final Runnable command) {
@@ -518,7 +517,7 @@ public final class BedrockPhysicalReplay {
             });
         }
 
-        /** MovePlayer command apply 0x1410ea600 adds the travel filter marker for mode Teleport. */
+        /** The input that acknowledges a MovePlayer teleport skips travel. */
         private void markTeleportTravel() {
             ((IBedrockTeleportTravel) this.player).viaFabricPlusBedrock$teleportTravel().markTeleported();
         }

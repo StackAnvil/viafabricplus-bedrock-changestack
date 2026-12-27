@@ -160,22 +160,30 @@ final class PhysicalCorrectionSchedulingTest {
         }
     }
 
-    /**
-     * Native 1.26.60.5 sent HandledTeleport with the exact MovePlayer target in 38 of 38 paired BDS teleports, also
-     * while walking. Tick 105 is the latest sent input and tick 104 the one before it.
-     */
+    // Tick 105 is the last input. A late teleport can rewind several ticks of travel before the acknowledgment.
     @ParameterizedTest
-    @ValueSource(longs = {104, 105})
-    void reportsANearTeleportWithoutTravelInTheAcknowledgingInput(final long tick) throws ReflectiveOperationException {
+    @ValueSource(longs = {100, 104, 105, 106})
+    void acknowledgesTheTeleportTargetEvenAfterReplayingMovement(final long tick) throws ReflectiveOperationException {
         try (var fixture = new Fixture()) {
             fixture.scheduleTeleport(tick, 200.25F);
             if (fixture.history.needsReplay()) assertTrue(fixture.history.replay());
             fixture.applyLiveCommands();
-            verify(fixture.player).setPos(200.25D, 1D, 2D);
+            assertEquals(200.25D, fixture.playerX);
             assertTrue(fixture.travel.skipsTravel());
             fixture.history.complete(21);
             fixture.history.begin(22);
             assertFalse(fixture.history.needsReplay());
+        }
+    }
+
+    @Test
+    void teleportToAMatchingRetainedPositionStillStopsCurrentTravel() throws ReflectiveOperationException {
+        try (var fixture = new Fixture(Position3f.ZERO)) {
+            fixture.scheduleTeleport(100, 200F);
+            if (fixture.history.needsReplay()) assertTrue(fixture.history.replay());
+            fixture.applyLiveCommands();
+            assertEquals(200D, fixture.playerX);
+            assertTrue(fixture.travel.skipsTravel());
         }
     }
 
@@ -190,14 +198,24 @@ final class PhysicalCorrectionSchedulingTest {
         private final Method schedule;
         private final Method applyLiveCommands;
 
+        private double playerX = 200D;
+
         private Fixture() throws ReflectiveOperationException {
+            this(new Position3f(.25F, .5F, .75F));
+        }
+
+        private Fixture(final Position3f motion) throws ReflectiveOperationException {
+            doAnswer(call -> {
+                this.playerX = call.getArgument(0);
+                return null;
+            }).when(this.player).setPos(anyDouble(), anyDouble(), anyDouble());
             when(((IBedrockTeleportTravel) this.player).viaFabricPlusBedrock$teleportTravel()).thenReturn(this.travel);
             when(this.player.level()).thenReturn(this.level);
             when(this.player.getId()).thenReturn(1);
             when(this.player.getUUID()).thenReturn(this.uuid);
             this.nativeState.when(() -> BedrockActorState.liveLifetime(this.uuid)).thenReturn(this.lifetime);
             final var values = new PhysicalActorState.CorrectionValues(new Position3f(200F, 1F, 2F),
-                    new Position3f(.25F, .5F, .75F), false, new Position2f(20F, 70F), null, false, false, null);
+                    motion, false, new Position2f(20F, 70F), null, false, false, null);
             final var target = mock(PhysicalActorState.class);
             when(target.correction()).thenReturn(values);
             final var graph = mock(PhysicalGraphState.class);
@@ -223,7 +241,9 @@ final class PhysicalCorrectionSchedulingTest {
             for (long frame = 15; frame <= 20; frame++) {
                 this.history.begin(frame);
                 // Each retained frame is one physical tick, which ends the travel filter.
-                this.history.record(() -> this.travel.runTick(() -> {}));
+                this.history.record(() -> this.travel.runTick(() -> {
+                    if (!this.travel.skipsTravel()) this.playerX += .25D;
+                }));
                 this.history.complete(frame);
             }
             this.history.begin(21);
