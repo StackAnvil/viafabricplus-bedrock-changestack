@@ -35,6 +35,7 @@ public final class ItemUseState {
     private static final long MOVING_ANCHOR_NANOS = 180_000_000L;
     private int releaseSlot = -1;
     private String releaseDefinition;
+    private int remainingUseTicks;
     private boolean airActive;
     private boolean offhandFood;
     private boolean airAttempted;
@@ -49,7 +50,7 @@ public final class ItemUseState {
     private boolean loadedCrossbowHold;
 
     public boolean canAttempt(final long now) {
-        return !this.airAttempted || now - this.airStartedAt > AIR_DELAY_NANOS;
+        return this.remainingUseTicks == 0 && (!this.airAttempted || now - this.airStartedAt > AIR_DELAY_NANOS);
     }
 
     public boolean admitAirUse(final long now, final InteractionHand hand) {
@@ -204,18 +205,37 @@ public final class ItemUseState {
         this.blockDelayed = false;
     }
 
-    /** A native shooter can remain active even when its Java carrier has no use cycle. */
-    public void armRelease(final int slot, final String definition) {
+    /** A Java carrier may not start a use cycle. Shooters wait for release, timed uses can finish first. */
+    public void armRelease(final int slot, final String definition, final Integer durationTicks) {
         this.releaseSlot = slot;
-        this.releaseDefinition = definition;
+        this.releaseDefinition = durationTicks != null && durationTicks <= 0 ? null : definition;
+        this.remainingUseTicks = durationTicks == null ? 0 : Math.max(0, durationTicks);
+    }
+
+    public boolean timedUseActive() {
+        return this.remainingUseTicks > 0;
+    }
+
+    public void tickUse(final int slot, final String definition) {
+        if (this.remainingUseTicks > 0 && (--this.remainingUseTicks == 0 || !this.matchesRelease(slot, definition))) {
+            this.clearRelease();
+        }
+    }
+
+    private boolean matchesRelease(final int slot, final String definition) {
+        return this.releaseDefinition != null && this.releaseSlot == slot && this.releaseDefinition.equals(definition);
     }
 
     public boolean takeRelease(final int slot, final String definition) {
-        final boolean matches = this.releaseDefinition != null && this.releaseSlot == slot
-            && this.releaseDefinition.equals(definition);
+        final boolean matches = this.matchesRelease(slot, definition);
+        this.clearRelease();
+        return matches;
+    }
+
+    private void clearRelease() {
         this.releaseSlot = -1;
         this.releaseDefinition = null;
-        return matches;
+        this.remainingUseTicks = 0;
     }
 
     /**
@@ -249,7 +269,6 @@ public final class ItemUseState {
     public void clear() {
         this.release();
         this.airAttempted = false;
-        this.releaseSlot = -1;
-        this.releaseDefinition = null;
+        this.clearRelease();
     }
 }

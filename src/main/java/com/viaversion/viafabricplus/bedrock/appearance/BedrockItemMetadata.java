@@ -28,8 +28,8 @@ import net.raphimc.viabedrock.protocol.model.ItemAnimationData;
 import net.raphimc.viabedrock.protocol.rewriter.ItemDataRewriter;
 
 /** Decodes immutable native item components once, independently of live item use state. */
-public record BedrockItemMetadata(String identifier, ItemAnimationData animation, Boolean retainsAirUse, boolean releaseOnStop) {
-    private static final BedrockItemMetadata EMPTY = new BedrockItemMetadata(null, ItemAnimationData.EMPTY, null, false);
+public record BedrockItemMetadata(String identifier, ItemAnimationData animation, Boolean retainsAirUse, boolean releaseOnStop, Integer timedUseTicks) {
+    private static final BedrockItemMetadata EMPTY = new BedrockItemMetadata(null, ItemAnimationData.EMPTY, null, false, null);
     // Weak keys use identity comparison and avoid hashing the full tag on every render query.
     // Values contain only immutable strings/numbers, never the component or its NBT tree.
     private static final Map<CustomData, BedrockItemMetadata> CACHE = new MapMaker().weakKeys().makeMap();
@@ -54,7 +54,8 @@ public record BedrockItemMetadata(String identifier, ItemAnimationData animation
         return new BedrockItemMetadata(identifier, new ItemAnimationData(useDuration, tags, swingTicks, kinetic,
                 animation.getBooleanOr("wearable_armor", false)),
                 tag.getBoolean(ItemDataRewriter.BEDROCK_AIR_USE_TAG).orElse(null),
-                tag.getBoolean(ItemDataRewriter.BEDROCK_USE_RELEASE_TAG).orElse(false));
+                tag.getBoolean(ItemDataRewriter.BEDROCK_USE_RELEASE_TAG).orElse(false),
+                tag.getInt(ItemDataRewriter.BEDROCK_TIMED_USE_TAG).orElse(null));
     }
 
     public static void clear() {

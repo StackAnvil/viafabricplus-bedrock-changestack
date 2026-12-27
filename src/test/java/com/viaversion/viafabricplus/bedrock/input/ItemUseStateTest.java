@@ -58,9 +58,46 @@ final class ItemUseStateTest {
     }
 
     @Test
+    void shortTimedUsesRepeatOnlyAfterTheAirDeadlineAndLongUsesWaitForCompletion() {
+        final var input = new ItemUseState();
+        assertTrue(input.admitAirUse(0, InteractionHand.MAIN_HAND));
+        input.airResult(false, true, true);
+        input.armRelease(0, "fixture:short", 3);
+        for (int tick = 0; tick < 3; tick++) input.tickUse(0, "fixture:short");
+        assertFalse(input.frameReady(200_000_000L));
+        assertTrue(input.frameReady(200_000_001L));
+        assertFalse(input.takeRelease(0, "fixture:short"), "completed uses do not release again");
+
+        assertTrue(input.admitAirUse(250_000_000L, InteractionHand.MAIN_HAND));
+        input.armRelease(0, "fixture:long", 30);
+        for (int tick = 0; tick < 29; tick++) input.tickUse(0, "fixture:long");
+        assertFalse(input.frameReady(1_700_000_000L));
+        input.tickUse(0, "fixture:long");
+        assertTrue(input.frameReady(1_750_000_000L));
+    }
+
+    @Test
+    void stoppingATimedUseReleasesOnlyTheOriginalUnfinishedCycle() {
+        final var input = new ItemUseState();
+        input.armRelease(0, "fixture:short", 3);
+        input.tickUse(0, "fixture:short");
+        input.release();
+        assertTrue(input.takeRelease(0, "fixture:short"));
+        assertFalse(input.takeRelease(0, "fixture:short"));
+        assertFalse(input.timedUseActive());
+
+        input.armRelease(0, "fixture:long", 30);
+        input.tickUse(1, "fixture:long");
+        assertFalse(input.timedUseActive());
+        assertFalse(input.takeRelease(0, "fixture:long"));
+        input.armRelease(0, "fixture:instant", 0);
+        assertFalse(input.takeRelease(0, "fixture:instant"));
+    }
+
+    @Test
     void nativeReleaseSurvivesRouteRetirementAndIsConsumedOnce() {
         final var input = new ItemUseState();
-        input.armRelease(0, "fixture:shooter");
+        input.armRelease(0, "fixture:shooter", null);
         input.release();
         assertTrue(input.takeRelease(0, "fixture:shooter"));
         assertFalse(input.takeRelease(0, "fixture:shooter"));
@@ -69,12 +106,12 @@ final class ItemUseStateTest {
     @Test
     void nativeReleaseCannotTargetAReplacedSlotDefinitionOrSession() {
         final var input = new ItemUseState();
-        input.armRelease(0, "fixture:shooter");
+        input.armRelease(0, "fixture:shooter", null);
         assertFalse(input.takeRelease(1, "fixture:shooter"));
         assertFalse(input.takeRelease(0, "fixture:shooter"));
-        input.armRelease(0, "fixture:shooter");
+        input.armRelease(0, "fixture:shooter", null);
         assertFalse(input.takeRelease(0, "fixture:other"));
-        input.armRelease(0, "fixture:shooter");
+        input.armRelease(0, "fixture:shooter", null);
         input.clear();
         assertFalse(input.takeRelease(0, "fixture:shooter"));
     }
