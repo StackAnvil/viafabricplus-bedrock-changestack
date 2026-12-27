@@ -1650,8 +1650,18 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             final var lines = this.workstations.enchantTooltip(this.minecraft, enchanting, enchantRow);
             if (!lines.isEmpty()) graphics.setComponentTooltipForNextFrame(this.font, lines, mouseX, mouseY);
         }
-        else if (this.hoveredSlot == null || !ownsHoverText(this.scene, this.sceneIndex(this.hoveredSlot)))
-            if (this.hoveredSlot != null && this.hoveredSlot.hasItem()) graphics.setTooltipForNextFrame(this.font, this.hoveredSlot.getItem(), mouseX, mouseY);
+        else if (this.hoveredSlot != null && this.hoveredSlot.hasItem() && this.showItemTooltip(this.sceneIndex(this.hoveredSlot)))
+            graphics.setTooltipForNextFrame(this.font, this.hoveredSlot.getItem(), mouseX, mouseY);
+    }
+
+    private boolean showItemTooltip(final int slot) {
+        // A manual button can use the stack purely as menu data. Only an actual item should get the Java tooltip.
+        if (this.actionScope.subset() && this.draws.stream().noneMatch(draw -> {
+            final var node = draw.box().node();
+            return NativeUiItem.RENDERER.equals(node.string("renderer", "")) && node.has("inventory_slot")
+                    && node.get("inventory_slot").getAsInt() == slot && NativeUiRenderer.visible(draw);
+        })) return false;
+        return !ownsHoverText(this.scene, slot);
     }
 
     /** The stonecutter recipe option under the pointer; like a slot, it falls back to the Java item tooltip. */

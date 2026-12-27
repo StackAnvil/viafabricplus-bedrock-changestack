@@ -157,6 +157,24 @@ final class NativeHudOverlayStateTest {
     }
 
     @Test
+    void livePortraitsKeepTheAuthoredSidebarAcrossScoreUpdates() {
+        final var sidebar = new NativeHudOverlayState(true);
+        final String scene = """
+                {"format":1,"root":{"type":"panel","name":"scores","children":[
+                  {"type":"custom","name":"leader","renderer":"live_horse_renderer","property_bag":{"#entity_id":"%d"}},
+                  {"type":"custom","name":"self","renderer":"live_player_renderer"}]}}
+                """;
+        for (final int leader : List.of(42, 75)) {
+            assertTrue(sidebar.accept(new NativeHudMessage(scene.formatted(leader), leader == 42, 20)));
+            assertTrue(BedrockHudOverlays.occupies(NativeHudPayload.Kind.SCOREBOARD, sidebar));
+            final var root = sidebar.layout(_ -> new NativeUiLayout.Size(12, 12), 640, 360, 0);
+            assertEquals(leader, NativeUiActorPortraits.uniqueId(root.children().getFirst().node()));
+        }
+        sidebar.clear();
+        assertFalse(BedrockHudOverlays.occupies(NativeHudPayload.Kind.SCOREBOARD, sidebar));
+    }
+
+    @Test
     void reusesStaticLayoutUntilMetricsViewportImagesOrSceneChange() {
         final var state = new NativeHudOverlayState();
         final var measurements = new AtomicInteger();

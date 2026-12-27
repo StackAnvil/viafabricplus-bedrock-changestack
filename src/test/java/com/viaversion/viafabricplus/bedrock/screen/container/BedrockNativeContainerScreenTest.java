@@ -1088,7 +1088,7 @@ final class BedrockNativeContainerScreenTest {
     }
 
     @Test
-    void countOneScopeAdmitsInheritedScreenCursorDropsButReleasesACarriedItem() throws Exception {
+    void manualButtonsKeepTheirStackDataPrivateAndRejectInventoryDrops() throws Exception {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
         final var player = mock(LocalPlayer.class);
@@ -1114,6 +1114,20 @@ final class BedrockNativeContainerScreenTest {
             final var scope = BedrockNativeContainerScreen.class.getDeclaredField("actionScope");
             scope.setAccessible(true);
             assertEquals(new ContainerUi.ActionScope(true, Set.of(9), Set.of(9)), scope.get(screen));
+
+            // The stack is a button label and routing data. It has no item or tooltip renderer.
+            if (!Items.PAPER.builtInRegistryHolder().areComponentsBound())
+                Items.PAPER.builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
+            final var data = new ItemStack(Items.PAPER);
+            data.set(DataComponents.CUSTOM_NAME, Component.literal("Challenges*0"));
+            menu.getSlot(9).set(data);
+            final var hovered = BedrockNativeContainerScreen.class.getDeclaredField("hoveredSlot");
+            hovered.setAccessible(true);
+            hovered.set(screen, menu.getSlot(9));
+            final var graphics = mock(GuiGraphicsExtractor.class);
+            screen.extractTooltip(graphics, 110, 75);
+            verifyNoInteractions(graphics);
+            menu.getSlot(9).set(ItemStack.EMPTY);
 
             final var slotDrop = new BedrockNativeContainerScreen(listener, new ContainerScreen(menu, inventory, Component.empty()),
                     inventory, Component.empty(), countOneProgram(true), ContainerUi.Kind.CHEST_3_ROWS, true, 1, List.of());
@@ -1342,7 +1356,8 @@ final class BedrockNativeContainerScreenTest {
                 {"from_button_id":"button.menu_select","to_button_id":"button.cursor_drop_all","mapping_type":"pressed"},
                 {"from_button_id":"button.menu_secondary_select","to_button_id":"button.cursor_drop_one","mapping_type":"pressed"}""";
         final String place = """
-                {"from_button_id":"button.menu_select","to_button_id":"button.container_auto_place_one","mapping_type":"pressed"}""";
+                {"from_button_id":"button.menu_select","to_button_id":"button.container_auto_place_one","mapping_type":"pressed"},
+                {"from_button_id":"button.slot1","to_button_id":"button.container_auto_place_one","mapping_type":"global"}""";
         return UiProgramFixtures.container(JsonParser.parseString("""
                 {"native_actions":true,"definitions":{
                  "chest.small_chest_screen":{"parent":"","value":{"type":"screen","$screen_content":"chest.manual",

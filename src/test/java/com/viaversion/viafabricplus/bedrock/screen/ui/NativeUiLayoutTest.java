@@ -34,6 +34,23 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class NativeUiLayoutTest {
     @Test
+    void nestedFillRowsLayOutTheLastButtonAtTheRemainingHeight() {
+        final JsonObject root = node("stack_panel", 640, 360);
+        JsonObject parent = root;
+        float used = 0;
+        for (float height = 128; height >= 1F / 256; height /= 2) {
+            final JsonObject row = node("stack_panel", "100%", "fill");
+            children(parent, node("panel", "100%", height), row);
+            used += height;
+            parent = row;
+        }
+        children(parent, node("button", "100%", "100%"));
+        var result = layout(scene(root), 640, 360);
+        while (!result.children().isEmpty()) result = result.children().getLast();
+        assertEquals(new NativeUiLayout.Rect(0, used, 640, 360 - used), result.bounds());
+    }
+
+    @Test
     void contentSizedToggleRowKeepsItsWrappedLabelAboveTheFollowingCaption() {
         final JsonObject root = node("stack_panel", 200, "100%c");
         final JsonObject row = node("panel", "100%", "100%c - 16px + 2px");

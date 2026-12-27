@@ -470,11 +470,19 @@ public final class BedrockPlayerSkins {
 
     public static boolean serverBodyVisible(final AvatarRenderState state) {
         final var selection = serverSelection(state);
-        return selection == null || selection.bodyVisible() && costumes(state).stream().noneMatch(CostumeSurface::replacesBody);
+        return selection == null || selection.bodyVisible() && replacementBody(costumes(state, selection)) == null;
+    }
+
+    private static CostumeSurface replacementBody(final List<CostumeSurface> surfaces) {
+        for (final var surface : surfaces) if (surface.replacesBody()) return surface;
+        return null;
     }
 
     static List<CostumeSurface> costumes(final AvatarRenderState state) {
-        final var selection = serverSelection(state);
+        return costumes(state, serverSelection(state));
+    }
+
+    private static List<CostumeSurface> costumes(final AvatarRenderState state, final BedrockPlayerControllers.Selection selection) {
         final Appearance appearance = appearance(state.skin);
         if (selection == null || appearance == null) return List.of();
         final List<CostumeSurface> surfaces = new ArrayList<>();
@@ -539,12 +547,18 @@ public final class BedrockPlayerSkins {
         return true;
     }
 
-    /** Equipment follows the primary rendered costume, using the same owner order as the hand view. */
-    static PlayerModel equipmentOwner(final AvatarRenderState state,
-            final PlayerModel fallback) {
-        final var surfaces = costumes(state);
-        if (surfaces.isEmpty()) return fallback;
-        final var surface = surfaces.getFirst();
+    static PlayerModel equipmentOwner(final AvatarRenderState state, final PlayerModel skin) {
+        final var selection = serverSelection(state);
+        if (selection == null) return skin;
+        return equipmentOwner(state, skin, selection.bodyVisible(), costumes(state, selection));
+    }
+
+    static PlayerModel equipmentOwner(final AvatarRenderState state, final PlayerModel skin,
+            final boolean bodyVisible, final List<CostumeSurface> surfaces) {
+        if (surfaces.isEmpty()) return skin;
+        // An accessory controller can precede the player. Only take its pose if the pack hides the body.
+        final var surface = bodyVisible ? replacementBody(surfaces) : surfaces.getFirst();
+        if (surface == null) return skin;
         // Every material model keeps all bone transforms, including bones without its surfaces.
         surface.model().setupAnim(new BedrockPlayerCostumeModel.Draw(state, surface.visibility()));
         return surface.model().player();

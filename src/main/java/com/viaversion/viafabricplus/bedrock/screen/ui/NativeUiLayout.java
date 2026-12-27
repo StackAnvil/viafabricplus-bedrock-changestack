@@ -348,37 +348,44 @@ public final class NativeUiLayout {
             ? new Size(environment.defaultWidth, environment.defaultHeight) : this.metrics.intrinsic(node);
         final boolean defaultWidthAxis = defaultSize(node, 0);
         final boolean defaultHeightAxis = defaultSize(node, 1);
+        final boolean childWidth = childDimension(node, 0);
+        final boolean childHeight = childDimension(node, 1);
+        final boolean stack = node.type().equals("stack_panel");
+        final boolean vertical = !node.string("orientation", "vertical").equals("horizontal");
+        final boolean templateGrid = node.type().equals("grid") && !node.string("grid_item_template", "").isEmpty();
+        // Placement measures children at the solved size. Descend earlier only if they can change this size.
+        final boolean needsContent = childWidth || childHeight
+                || stack && (vertical ? defaultHeightAxis : defaultWidthAxis)
+                || templateGrid && (defaultWidthAxis || defaultHeightAxis);
         // A size that depends on its children starts unsolved, so a child that depends on it stays unsolved too.
-        float width = pin(environment.pinnedWidth, childDimension(node, 0) ? UNSOLVED : intrinsic.width);
-        float height = pin(environment.pinnedHeight, childDimension(node, 1) ? UNSOLVED : intrinsic.height);
+        float width = pin(environment.pinnedWidth, childWidth ? UNSOLVED : intrinsic.width);
+        float height = pin(environment.pinnedHeight, childHeight ? UNSOLVED : intrinsic.height);
         for (int pass = 0; pass < 3; pass++) {
             final float previousWidth = width, previousHeight = height;
             // Resolve dimensions independent of children before descending. Measuring at the
             // inherited extent first multiplies speculative passes through nested content panels.
-            if (!defaultWidthAxis && !childDimension(node, 0)) {
+            if (!defaultWidthAxis && !childWidth) {
                 width = dimension(node, "size", 0, environment, width, height, 0, 0, intrinsic.width);
                 width = pin(environment.pinnedWidth, constrain(node, 0, width, environment, width, height, 0, 0));
             }
-            if (!defaultHeightAxis && !childDimension(node, 1)) {
+            if (!defaultHeightAxis && !childHeight) {
                 height = dimension(node, "size", 1, environment, width, height, 0, 0, intrinsic.height);
                 height = pin(environment.pinnedHeight, constrain(node, 1, height, environment, width, height, 0, 0));
             }
-            final List<Size> children = this.activeState(node, this.children(node, width, height));
-            final Size content = this.content(node, children, width, height);
+            final List<Size> children = needsContent ? this.activeState(node, this.children(node, width, height)) : List.of();
+            final Size content = needsContent ? this.content(node, children, width, height) : EMPTY;
             // Native %c sums child dimensions independently of their placement and stack axis.
             // Keep spatial content extents separate for default sizing and scrolling.
-            final Size childDimensions = node.type().equals("grid") ? content : new Size(
+            final Size childDimensions = children.isEmpty() || node.type().equals("grid") ? content : new Size(
                 children.stream().map(Size::width).reduce(0F, Float::sum),
                 children.stream().map(Size::height).reduce(0F, Float::sum));
-            final float maximumWidth = children.stream().map(Size::width).max(Float::compare).orElse(0F);
-            final float maximumHeight = children.stream().map(Size::height).max(Float::compare).orElse(0F);
-            final boolean stack = node.type().equals("stack_panel");
-            final boolean vertical = !node.string("orientation", "vertical").equals("horizontal");
+            final float maximumWidth = !childWidth ? 0 : children.stream().map(Size::width).max(Float::compare).orElse(0F);
+            final float maximumHeight = !childHeight ? 0 : children.stream().map(Size::height).max(Float::compare).orElse(0F);
             final float defaultWidth = ratioSize && defaultWidthAxis && !defaultHeightAxis && intrinsic.height > 0
                 ? height * intrinsic.width / intrinsic.height
                 : stack ? vertical ? environment.width : content.width
                 // A template grid without a size spans its columns, as it already spans its rows for height.
-                : node.type().equals("grid") && !node.string("grid_item_template", "").isEmpty() ? content.width : intrinsic.width;
+                : templateGrid ? content.width : intrinsic.width;
             width = dimension(node, "size", 0, environment, width, height, childDimensions.width, maximumWidth, defaultWidth);
             width = pin(environment.pinnedWidth, constrain(node, 0, width, environment, width, height, childDimensions.width, maximumWidth));
             final float intrinsicHeight = container || inventoryButton || stack || image ? intrinsic.height
@@ -386,7 +393,7 @@ public final class NativeUiLayout {
             final float defaultHeight = ratioSize && defaultHeightAxis && !defaultWidthAxis && intrinsic.width > 0
                 ? width * intrinsic.height / intrinsic.width
                 : stack ? vertical ? content.height : environment.height
-                : node.type().equals("grid") && !node.string("grid_item_template", "").isEmpty() ? content.height : intrinsicHeight;
+                : templateGrid ? content.height : intrinsicHeight;
             height = dimension(node, "size", 1, environment, width, height, childDimensions.height, maximumHeight, defaultHeight);
             height = pin(environment.pinnedHeight, constrain(node, 1, height, environment, width, height, childDimensions.height, maximumHeight));
             if (Float.compare(width, previousWidth) == 0 && Float.compare(height, previousHeight) == 0) break;

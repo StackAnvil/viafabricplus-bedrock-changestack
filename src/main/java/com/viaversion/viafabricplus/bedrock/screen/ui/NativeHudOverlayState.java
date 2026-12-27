@@ -21,16 +21,20 @@
 
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
+import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.Map;
+import java.util.Set;
 import net.raphimc.viabedrock.api.model.NativeHudMessage;
 
 /** One factory instance and its clock; scene replacement does not revive an expired title. */
 final class NativeHudOverlayState {
+    static final Set<String> LIVE_RENDERERS = Set.of(NativeUiActorPortraits.RENDERER, NativeUiActorPortraits.PLAYER_RENDERER);
+
     private final boolean retainExpired;
     private final Set<String> renderers;
     private NativeUiScene scene;
+    private NativeUiActorPortraits portraits;
     private NativeUiAnimations animations;
     private NativeUiAnimationLifecycle lifecycle;
     private long elapsed;
@@ -51,7 +55,9 @@ final class NativeHudOverlayState {
 
     NativeHudOverlayState(final boolean retainExpired, final Set<String> renderers) {
         this.retainExpired = retainExpired;
-        this.renderers = renderers;
+        final var allowed = new HashSet<>(renderers);
+        allowed.addAll(LIVE_RENDERERS);
+        this.renderers = Set.copyOf(allowed);
     }
 
     boolean accept(final NativeHudMessage message) {
@@ -63,12 +69,27 @@ final class NativeHudOverlayState {
             this.lifecycle = new NativeUiAnimationLifecycle(next.root());
         } else this.lifecycle.replaceRoot(next.root(), time(0));
         this.scene = next;
+        if (this.portraits != null) this.portraits.prepare(next.root());
         this.lifetime = message.ticks();
         this.animations = this.lifecycle.animations();
         this.lifecycle.advance(time(0));
         this.layout = null;
         if (!active() && !this.retainExpired) clear();
         return true;
+    }
+
+    // A renderer is shared across HUD layers. Each scene owns its actor identities and animation contexts.
+    NativeUiActorPortraits portraits() {
+        if (this.portraits == null) {
+            this.portraits = new NativeUiActorPortraits();
+            this.portraits.prepare(this.scene.root());
+        }
+        return this.portraits;
+    }
+
+    void clearPortraits() {
+        if (this.portraits != null) this.portraits.clear();
+        this.portraits = null;
     }
 
     void setPickedSlot(final int slot) {
@@ -123,5 +144,18 @@ final class NativeHudOverlayState {
         this.lifecycle.advance(time(0));
         if (!active() && !this.retainExpired) clear();
     }
-    void clear() { setPickedSlot(-1); this.scene = null; this.animations = null; this.lifecycle = null; this.layout = null; this.draws = null; this.drawsLayout = null; this.metrics = null; this.elapsed = 0; this.lifetime = 0; }
+
+    void clear() {
+        this.clearPortraits();
+        this.setPickedSlot(-1);
+        this.scene = null;
+        this.animations = null;
+        this.lifecycle = null;
+        this.layout = null;
+        this.draws = null;
+        this.drawsLayout = null;
+        this.metrics = null;
+        this.elapsed = 0;
+        this.lifetime = 0;
+    }
 }

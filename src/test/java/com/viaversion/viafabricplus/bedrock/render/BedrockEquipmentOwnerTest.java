@@ -31,7 +31,7 @@ import net.minecraft.client.renderer.rendertype.RenderType;
 import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.mock;
 
 final class BedrockEquipmentOwnerTest {
     @Test
@@ -39,33 +39,52 @@ final class BedrockEquipmentOwnerTest {
         final var skin = model(24);
         final var costume = model(0);
         final var replacement = model(12);
-        final var state = new State();
-        state.pose = Map.of("head", new BedrockBoneAnimation.Transform(new BedrockBoneAnimation.Vector(32, 0, 0),
-                new BedrockBoneAnimation.Vector(0, 0, 0), new BedrockBoneAnimation.Vector(1, 1, 1), false));
+        final var state = poseWithHeadOffset(32);
         skin.setupAnim(state);
-        final var renderType = mock(RenderType.class);
-        try (final var skins = mockStatic(BedrockPlayerSkins.class, CALLS_REAL_METHODS)) {
-            skins.when(() -> BedrockPlayerSkins.costumes(state)).thenReturn(List.of(
-                    new BedrockPlayerSkins.CostumeSurface(new BedrockPlayerCostumeModel(costume), renderType, false, false, BedrockActorAnimation.Visibility.UNSPECIFIED),
-                    new BedrockPlayerSkins.CostumeSurface(new BedrockPlayerCostumeModel(replacement), renderType, false, false, BedrockActorAnimation.Visibility.UNSPECIFIED)));
-            final var selected = BedrockPlayerSkins.equipmentOwner(state, skin);
-            assertSame(costume, selected);
-            final var matrices = BedrockAnimatedModel.boneMatrices(selected);
-            assertEquals(24F, matrices.get("body").m31());
-            assertEquals(32F, matrices.get("head").m30());
-            assertEquals(32F, BedrockAnimatedModel.deformations(selected).get("head").m30());
-            assertEquals(0F, BedrockAnimatedModel.boneMatrices(skin).get("body").m31());
+        final var selected = BedrockPlayerSkins.equipmentOwner(state, skin, false,
+                List.of(surface(costume, false), surface(replacement, false)));
+        assertSame(costume, selected);
+        final var matrices = BedrockAnimatedModel.boneMatrices(selected);
+        assertEquals(24F, matrices.get("body").m31());
+        assertEquals(32F, matrices.get("head").m30());
+        assertEquals(32F, BedrockAnimatedModel.deformations(selected).get("head").m30());
+        assertEquals(0F, BedrockAnimatedModel.boneMatrices(skin).get("body").m31());
 
-            skins.when(() -> BedrockPlayerSkins.costumes(state)).thenReturn(List.of(
-                    new BedrockPlayerSkins.CostumeSurface(new BedrockPlayerCostumeModel(replacement), renderType, false, false, BedrockActorAnimation.Visibility.UNSPECIFIED)));
-            assertSame(replacement, BedrockPlayerSkins.equipmentOwner(state, skin));
-            assertEquals(12F, BedrockAnimatedModel.boneMatrices(replacement).get("body").m31());
-            assertEquals(32F, BedrockAnimatedModel.boneMatrices(replacement).get("head").m30());
+        assertSame(replacement, BedrockPlayerSkins.equipmentOwner(state, skin, false, List.of(surface(replacement, false))));
+        assertEquals(12F, BedrockAnimatedModel.boneMatrices(replacement).get("body").m31());
+        assertEquals(32F, BedrockAnimatedModel.boneMatrices(replacement).get("head").m30());
 
-            skins.when(() -> BedrockPlayerSkins.costumes(state)).thenReturn(List.of());
-            assertSame(skin, BedrockPlayerSkins.equipmentOwner(state, skin));
-            assertEquals(0F, BedrockAnimatedModel.boneMatrices(skin).get("body").m31());
-        }
+        assertSame(skin, BedrockPlayerSkins.equipmentOwner(state, skin, false, List.of()));
+        assertEquals(0F, BedrockAnimatedModel.boneMatrices(skin).get("body").m31());
+    }
+
+    @Test
+    void equipmentFollowsTheVisibleBodyWhenAnAccessoryControllerDrawsFirst() {
+        final var state = poseWithHeadOffset(3);
+        final var skin = model(24);
+        final var accessory = surface(model(0), false);
+        final var replacement = model(12);
+        skin.setupAnim(state);
+
+        final var owner = BedrockPlayerSkins.equipmentOwner(state, skin, true, List.of(accessory));
+        assertSame(skin, owner);
+        assertEquals(3F, BedrockAnimatedModel.deformations(owner).get("head").m30());
+
+        final var dressed = BedrockPlayerSkins.equipmentOwner(state, skin, true, List.of(accessory, surface(replacement, true)));
+        assertSame(replacement, dressed);
+        assertEquals(3F, BedrockAnimatedModel.deformations(dressed).get("head").m30());
+    }
+
+    private static State poseWithHeadOffset(final float offset) {
+        final var state = new State();
+        state.pose = Map.of("head", new BedrockBoneAnimation.Transform(new BedrockBoneAnimation.Vector(offset, 0, 0),
+                new BedrockBoneAnimation.Vector(0, 0, 0), new BedrockBoneAnimation.Vector(1, 1, 1), false));
+        return state;
+    }
+
+    private static BedrockPlayerSkins.CostumeSurface surface(final PlayerModel model, final boolean replacesBody) {
+        return new BedrockPlayerSkins.CostumeSurface(new BedrockPlayerCostumeModel(model), mock(RenderType.class),
+                false, replacesBody, BedrockActorAnimation.Visibility.UNSPECIFIED);
     }
 
     private static PlayerModel model(final int bodyPivot) {

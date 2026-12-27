@@ -161,7 +161,14 @@ public final class BedrockHudOverlays {
                         if (kind == Kind.TOAST && draw.box().node().has("item")
                                 && draw.box().node().string("renderer", "").equals(NativeUiItem.RENDERER))
                             item(graphics, draw.box(), draw.alpha());
-                        else renderer.draw(graphics, draw, state.animations());
+                        else if (draw.box().node().type().equals("custom")
+                                && NativeHudOverlayState.LIVE_RENDERERS.contains(draw.box().node().string("renderer", ""))) {
+                            final var window = client.getWindow();
+                            state.portraits().draw(graphics, draw.box(),
+                                    (float) viewport.pointerX(client.mouseHandler.getScaledXPos(window)),
+                                    (float) viewport.pointerY(client.mouseHandler.getScaledYPos(window)),
+                                    delta.getGameTimeDeltaPartialTick(false), draw.alpha());
+                        } else renderer.draw(graphics, draw, state.animations());
                     }
                     finally { graphics.disableScissor(); }
                 }
@@ -199,6 +206,7 @@ public final class BedrockHudOverlays {
     }
 
     private static void closeResources() {
+        states.values().forEach(NativeHudOverlayState::clearPortraits);
         if (renderer != null) renderer.close();
         if (images != null) images.close();
         renderer = null; images = null; resourceManager = null;
