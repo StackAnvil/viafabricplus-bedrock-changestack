@@ -60,7 +60,7 @@ public final class BedrockHeldItemShading {
 
     /** The native held-item draw for a Java item quad, or the Java render type outside Bedrock lighting. */
     public static RenderType renderType(final RenderType type, final ItemDisplayContext context) {
-        if (BedrockLightmapExtractor.dimension(Minecraft.getInstance()) == null) return type;
+        if (BedrockLightmapExtractor.lightingDimension(Minecraft.getInstance()) == null) return type;
         final Identifier atlas = nativeAtlas(type, context);
         if (atlas == null) return type;
         return TYPES.computeIfAbsent(BedrockActorRenderTypes.usesNetherLighting(), nether -> BedrockActorRenderTypes.create(
@@ -72,7 +72,7 @@ public final class BedrockHeldItemShading {
      * native item renderers' UV scale of 0.5, so the draw maps the quad's atlas UVs back to its sprite.
      */
     public static RenderType glintRenderType(final RenderType type, final ItemDisplayContext context, final TextureAtlasSprite sprite) {
-        if (BedrockLightmapExtractor.dimension(Minecraft.getInstance()) == null || !held(context)
+        if (BedrockLightmapExtractor.lightingDimension(Minecraft.getInstance()) == null || !held(context)
                 || type != Sheets.cutoutItemGlintSheet()) return type;
         final Glint resources = glint();
         if (resources == null) return type;

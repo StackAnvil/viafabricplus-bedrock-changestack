@@ -21,7 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
-import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
+import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraPosition;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.extract.LevelExtractor;
@@ -40,7 +40,7 @@ public abstract class MixinBedrockDeathBlockOutline {
     @Inject(method = "extractBlockOutline", at = @At("TAIL"))
     private void hideDeadPlayerOutline(final Camera camera, final LevelRenderState state, final CallbackInfo ci) {
         final var player = Minecraft.getInstance().player;
-        if (BedrockInputPermissions.isBedrockConnection() && player != null && player.isDeadOrDying()) {
+        if (BedrockCameraPosition.usesBedrockCamera() && player != null && player.isDeadOrDying()) {
             state.blockOutlineRenderState = null;
         }
     }

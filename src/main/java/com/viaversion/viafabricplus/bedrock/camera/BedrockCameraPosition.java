@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.camera;
 
+import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.player.LocalPlayer;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockPlayerPosture;
@@ -88,8 +89,18 @@ public final class BedrockCameraPosition {
         FOLLOW.accept(snapshot);
     }
 
+    private static CameraPositionState requestedState() {
+        return PENDING.isEmpty() ? state : PENDING.getLast();
+    }
+
+    /** A server camera owns the view until its clear command, even when the local camera uses Java controls. */
+    public static boolean usesBedrockCamera() {
+        return BedrockInputPermissions.isBedrockConnection()
+                && (requestedState().mode() != Mode.LOCAL || FeelFeature.NATIVE_CAMERA.enabled());
+    }
+
     public static void turn(final float pitchDelta, final float yawDelta) {
-        final var requested = PENDING.isEmpty() ? state : PENDING.getLast();
+        final var requested = requestedState();
         if (requested.mode() == Mode.BOOM && Float.isFinite(pitchDelta) && Float.isFinite(yawDelta)) {
             FOLLOW.input(requested.sequence(), pitchDelta, yawDelta);
         }
@@ -140,8 +151,7 @@ public final class BedrockCameraPosition {
     }
 
     public static boolean defaultDeathActive() {
-        final var requested = PENDING.isEmpty() ? state : PENDING.getLast();
-        return DEATH.active() && requested.mode() == Mode.LOCAL;
+        return DEATH.active() && requestedState().mode() == Mode.LOCAL && FeelFeature.NATIVE_CAMERA.enabled();
     }
 
     public static float deathFieldOfView(final float partialTick, final float normalFov, final float effectScale) {
@@ -160,7 +170,7 @@ public final class BedrockCameraPosition {
         if (!preparingTarget && defaultDeathActive()) return CameraType.THIRD_PERSON_BACK;
         final Mode mode;
         if (preparingTarget) {
-            final CameraPositionState requested = PENDING.isEmpty() ? state : PENDING.getLast();
+            final CameraPositionState requested = requestedState();
             // Detached targets have their own poses. Normal alignment supplies the local blend input.
             mode = requested.mode() == Mode.FREE || requested.mode() == Mode.BOOM ? Mode.LOCAL : requested.mode();
         } else {
@@ -180,7 +190,7 @@ public final class BedrockCameraPosition {
     public static SleepingView sleepingView(final Minecraft client, final float partialTick) {
         final var player = client.player;
         if (player == null || !player.isSleeping() || client.getCameraEntity() != player
-                || !client.options.getCameraType().isFirstPerson() || !BedrockInputPermissions.isBedrockConnection()) {
+                || !client.options.getCameraType().isFirstPerson() || !usesBedrockCamera()) {
             return null;
         }
         final var head = player.getSleepingPos().orElse(null);
@@ -204,7 +214,7 @@ public final class BedrockCameraPosition {
         previousFrame = now;
         final var player = Minecraft.getInstance().player;
         final CameraPose local;
-        if (DEATH.active() && player != null) {
+        if (DEATH.active() && player != null && FeelFeature.NATIVE_CAMERA.enabled()) {
             final var eye = player.getEyePosition(partialTick);
             local = DEATH.pose(new CameraPose.Vector((float) eye.x, (float) eye.y, (float) eye.z),
                     player.getYRot(partialTick), normal.fov(), delta, new BedrockCameraWorld(Minecraft.getInstance().level));

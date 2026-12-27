@@ -39,7 +39,7 @@ public abstract class MixinBedrockScreenFire {
         at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;isOnFire()Z"), require = 1)
     private boolean hideFireUnderFireResistance(final boolean onFire) {
         final var minecraft = Minecraft.getInstance();
-        return onFire && !(BedrockLightmapExtractor.dimension(minecraft) != null && minecraft.player != null
+        return onFire && !(BedrockLightmapExtractor.lightingDimension(minecraft) != null && minecraft.player != null
             && minecraft.player.hasEffect(MobEffects.FIRE_RESISTANCE));
     }
 }

@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
+import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.blaze3d.buffers.Std140Builder;
 import com.mojang.blaze3d.platform.Lighting;
@@ -74,9 +75,10 @@ public final class NativeInventoryItemShading {
     private NativeInventoryItemShading() {
     }
 
-    /** Whether GUI items draw like native UI items: only while a Bedrock world is shown. */
+    /** The GUI atlas is shared by the inventory and the hotbar. */
     public static boolean active() {
-        return BedrockLightmapExtractor.dimension(Minecraft.getInstance()) != null;
+        return FeelFeature.NATIVE_INVENTORY_SCREENS.enabled()
+                && BedrockLightmapExtractor.dimension(Minecraft.getInstance()) != null;
     }
 
     /** The scale of the GUI item atlas: native UI icons rasterize at the native UI scale when it exceeds Java's. */

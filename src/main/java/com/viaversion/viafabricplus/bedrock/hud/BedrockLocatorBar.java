@@ -25,7 +25,7 @@ import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockUiContext;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiRidingBar;
-import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
+import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import java.util.ArrayList;
 import java.util.Comparator;
 import net.minecraft.client.DeltaTracker;
@@ -82,6 +82,7 @@ public final class BedrockLocatorBar {
     }
 
     public static boolean hasNativeMount() {
+        if (!FeelFeature.NATIVE_LOCATOR.enabled()) return false;
         final var player = Minecraft.getInstance().player;
         final var mount = player == null ? null : player.getVehicle();
         return mount != null && BedrockActorState.state(mount.getUUID()) != null;

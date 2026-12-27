@@ -45,6 +45,7 @@
   "bedrock_settings.viafabricplus.native_sounds": "Bedrock sound playback",
   "bedrock_settings.viafabricplus.native_particles": "Bedrock particle effects",
   "bedrock_settings.viafabricplus.native_fog": "Bedrock fog",
+  "bedrock_settings.viafabricplus.native_camera": "Bedrock camera and field of view",
   "bedrock_settings.viafabricplus.feel_pending": "%s (reconnect)",
   "bedrock_settings.viafabricplus.feel_reconnect": "Takes effect on your next connection.",
   "bedrock_settings.viafabricplus.feel_now": "Changes immediately.",

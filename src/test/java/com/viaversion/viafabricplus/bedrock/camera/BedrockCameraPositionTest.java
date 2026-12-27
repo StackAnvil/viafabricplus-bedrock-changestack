@@ -22,8 +22,14 @@
 package com.viaversion.viafabricplus.bedrock.camera;
 
 import com.viaversion.viafabricplus.bedrock.MinecraftFixture;
+import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
+import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
+import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
+import com.viaversion.viafabricplus.bedrock.settings.impl.BedrockSettings;
 import net.minecraft.SharedConstants;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.Bootstrap;
@@ -36,7 +42,12 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
 final class BedrockCameraPositionTest {
     private static final CameraPose PLAYER = CameraPose.fromDegrees(new CameraPose.Vector(.5F, 71.62F, .5F), 0, 0, 70, Mode.LOCAL.ordinal());
@@ -52,6 +63,38 @@ final class BedrockCameraPositionTest {
     @AfterEach
     void clear() {
         BedrockCameraPosition.clear();
+    }
+
+    @Test
+    void javaDeathViewKeepsThePlayersPerspectiveAndStillFollowsServerCamerasUntilClear() {
+        final var game = mock(Minecraft.class);
+        final var player = mock(LocalPlayer.class);
+        game.player = player;
+        when(game.getCameraEntity()).thenReturn(player);
+        when(player.getHealth()).thenReturn(0F);
+        final var addon = mock(ViaFabricPlusBedrock.class);
+        final var settings = mock(BedrockSettings.class);
+        when(addon.settings()).thenReturn(settings);
+        try (final var singleton = MinecraftFixture.use(game);
+             final var entrypoint = mockStatic(ViaFabricPlusBedrock.class);
+             final var permissions = mockStatic(BedrockInputPermissions.class)) {
+            entrypoint.when(ViaFabricPlusBedrock::impl).thenReturn(addon);
+            permissions.when(BedrockInputPermissions::isBedrockConnection).thenReturn(true);
+            BedrockCameraPosition.tickDeath();
+            assertFalse(BedrockCameraPosition.usesBedrockCamera());
+            assertEquals(CameraType.FIRST_PERSON, BedrockCameraPosition.perspective(CameraType.FIRST_PERSON));
+            assertNull(BedrockCameraPosition.frame(PLAYER));
+
+            BedrockCameraPosition.accept(command(1, Mode.FREE, TARGET, 0));
+            assertTrue(BedrockCameraPosition.usesBedrockCamera());
+            assertEquals(TARGET, BedrockCameraPosition.frame(PLAYER).position());
+            BedrockCameraPosition.accept(command(2, Mode.LOCAL, CameraPose.Vector.ZERO, 0));
+            assertFalse(BedrockCameraPosition.usesBedrockCamera());
+            assertNull(BedrockCameraPosition.frame(PLAYER));
+
+            when(settings.configured(FeelFeature.NATIVE_CAMERA)).thenReturn(true);
+            assertEquals(CameraType.THIRD_PERSON_BACK, BedrockCameraPosition.perspective(CameraType.FIRST_PERSON));
+        }
     }
 
     @Test

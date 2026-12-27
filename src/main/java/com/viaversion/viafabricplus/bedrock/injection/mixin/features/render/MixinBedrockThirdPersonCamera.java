@@ -24,7 +24,7 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.viaversion.viafabricplus.bedrock.camera.BedrockThirdPersonCamera;
-import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
+import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraPosition;
 import com.viaversion.viafabricplus.bedrock.input.BedrockRiderRotation;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import java.util.Map;
@@ -52,7 +52,7 @@ public abstract class MixinBedrockThirdPersonCamera {
 
     @WrapOperation(method = "alignWithEntity", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;getMaxZoom(F)F"))
     private float nativeCameraAvoidance(final Camera camera, final float distance, final Operation<Float> original) {
-        if (!(this.entity instanceof LocalPlayer player) || !BedrockInputPermissions.isBedrockConnection()) {
+        if (!(this.entity instanceof LocalPlayer player) || !BedrockCameraPosition.usesBedrockCamera()) {
             this.viaFabricPlusBedrock$thirdPerson = null;
             return original.call(camera, distance);
         }

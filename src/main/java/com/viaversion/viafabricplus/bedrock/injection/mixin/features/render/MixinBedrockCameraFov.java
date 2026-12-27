@@ -28,7 +28,6 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockItemMetadata;
 import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraFov;
 import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraPosition;
 import com.viaversion.viafabricplus.bedrock.camera.BedrockPlayerFov;
-import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -72,14 +71,14 @@ public abstract class MixinBedrockCameraFov {
     @WrapOperation(method = "modifyFovBasedOnDeathOrFluid", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/entity/LivingEntity;isDeadOrDying()Z"), require = 1, allow = 1)
     private boolean skipJavaDeathZoom(final LivingEntity entity, final Operation<Boolean> original) {
-        return !BedrockInputPermissions.isBedrockConnection() && original.call(entity);
+        return !BedrockCameraPosition.usesBedrockCamera() && original.call(entity);
     }
 
     @WrapOperation(method = "tickFov", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/player/AbstractClientPlayer;getFieldOfViewModifier(ZF)F"))
     private float nativePlayerModifier(final AbstractClientPlayer player, final boolean firstPerson,
                                        final float effectScale, final Operation<Float> original) {
-        if (!BedrockInputPermissions.isBedrockConnection()) return original.call(player, firstPerson, effectScale);
+        if (!BedrockCameraPosition.usesBedrockCamera()) return original.call(player, firstPerson, effectScale);
         final var slowness = player.getEffect(MobEffects.SLOWNESS);
         final var item = player.getUseItem();
         final String identifier = BedrockItemMetadata.get(item.get(DataComponents.CUSTOM_DATA)).identifier();
@@ -99,13 +98,13 @@ public abstract class MixinBedrockCameraFov {
             target = "Ljava/lang/Math;clamp(FFF)F"))
     private float retainNativeModifierHistory(final float value, final float minimum, final float maximum,
                                               final Operation<Float> original) {
-        return BedrockInputPermissions.isBedrockConnection() ? value : original.call(value, minimum, maximum);
+        return BedrockCameraPosition.usesBedrockCamera() ? value : original.call(value, minimum, maximum);
     }
 
     @ModifyReturnValue(method = "calculateFov", at = @At("RETURN"))
     private float serverProjection(final float normal) {
         if ((Object) this != Minecraft.getInstance().gameRenderer.mainCamera()) return normal;
-        final float local = BedrockInputPermissions.isBedrockConnection() && !this.isPanoramicMode
+        final float local = BedrockCameraPosition.usesBedrockCamera() && !this.isPanoramicMode
                 ? Math.clamp(normal, 5F, 130F) : normal;
         return BedrockCameraFov.project(local, this.fov);
     }
