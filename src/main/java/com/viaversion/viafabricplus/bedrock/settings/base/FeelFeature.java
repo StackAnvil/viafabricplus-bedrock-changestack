@@ -54,7 +54,8 @@ public enum FeelFeature {
     NATIVE_SOUNDS,
     NATIVE_PARTICLES,
     NATIVE_FOG,
-    NATIVE_CAMERA(false);
+    NATIVE_CAMERA(false),
+    NATIVE_USE_CONTROLS(false);
 
     public static final Session SESSION = new Session();
     private final boolean reconnect;

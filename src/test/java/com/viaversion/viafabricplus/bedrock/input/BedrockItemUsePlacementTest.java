@@ -22,8 +22,15 @@
 package com.viaversion.viafabricplus.bedrock.input;
 
 import com.viaversion.viafabricplus.bedrock.MinecraftFixture;
+import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
+import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
+import com.viaversion.viafabricplus.bedrock.settings.impl.BedrockSettings;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponentMap;
@@ -40,6 +47,8 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -53,6 +62,58 @@ final class BedrockItemUsePlacementTest {
         Bootstrap.bootStrap();
         if (!Items.SHULKER_BOX.builtInRegistryHolder().areComponentsBound()) {
             Items.SHULKER_BOX.builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
+        }
+    }
+
+    @Test
+    void javaUseKeepsTheClickDelayAndMissedRayUntilNativeControlsAreEnabled() {
+        final var game = mock(Minecraft.class);
+        final var player = mock(LocalPlayer.class);
+        final var level = mock(ClientLevel.class);
+        game.player = player;
+        when(game.getConnection()).thenReturn(mock(ClientPacketListener.class));
+        when(player.getMainHandItem()).thenReturn(ItemStack.EMPTY);
+        final var addon = mock(ViaFabricPlusBedrock.class);
+        final var settings = mock(BedrockSettings.class);
+        when(addon.settings()).thenReturn(settings);
+        try (final var singleton = MinecraftFixture.use(game);
+             final var entrypoint = mockStatic(ViaFabricPlusBedrock.class);
+             final var permissions = mockStatic(BedrockInputPermissions.class);
+             final var network = mockStatic(ClientPlayNetworking.class)) {
+            entrypoint.when(ViaFabricPlusBedrock::impl).thenReturn(addon);
+            permissions.when(BedrockInputPermissions::isBedrockConnection).thenReturn(true);
+            network.when(() -> ClientPlayNetworking.canSend(BlockUsePayload.TYPE)).thenReturn(true);
+            network.when(() -> ClientPlayNetworking.canSend(BlockUsePredictionPayload.TYPE)).thenReturn(true);
+            try {
+                BedrockItemUse.begin(true);
+                BedrockItemUse.attempted();
+                assertFalse(BedrockItemUse.repeatsFromFrames());
+                when(settings.configured(FeelFeature.NATIVE_USE_CONTROLS)).thenReturn(true);
+                assertTrue(BedrockItemUse.repeatsFromFrames());
+            } finally {
+                BedrockItemUse.release();
+            }
+
+            final var support = new BlockPos(0, 220, 0);
+            final var eye = new Vec3(.5, 222.62, .5);
+            final var view = Vec3.directionFromRotation(60F, 0F);
+            final var end = eye.add(view.scale(4.5));
+            final var miss = BlockHitResult.miss(end, Direction.UP, BlockPos.containing(end));
+            when(player.level()).thenReturn(level);
+            when(player.onGround()).thenReturn(true);
+            when(player.getX()).thenReturn(.5);
+            when(player.getY()).thenReturn(221D);
+            when(player.getZ()).thenReturn(.5);
+            when(player.getXRot()).thenReturn(60F);
+            when(player.getEyePosition(1F)).thenReturn(eye);
+            when(player.getViewVector(1F)).thenReturn(view);
+            when(player.blockInteractionRange()).thenReturn(4.5);
+            when(player.getMainHandItem()).thenReturn(new ItemStack(Items.SHULKER_BOX));
+            when(level.getBlockState(support)).thenReturn(Blocks.STONE.defaultBlockState());
+            when(level.isEmptyBlock(support.south())).thenReturn(true);
+            assertEquals(support, ((BlockHitResult) BedrockItemUse.ledgeHit(miss)).getBlockPos());
+            when(settings.configured(FeelFeature.NATIVE_USE_CONTROLS)).thenReturn(false);
+            assertSame(miss, BedrockItemUse.ledgeHit(miss));
         }
     }
 

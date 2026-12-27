@@ -52,14 +52,15 @@ public final class ActionListEntry extends VFPListEntry {
             return feature.enabled() != toggle.isActive() && BedrockInputPermissions.isBedrockConnection()
                     ? Component.translatable("bedrock_settings.viafabricplus.feel_pending", state) : state;
         }, () -> toggle.setActive(!toggle.isActive()));
-        final boolean fallback = switch (feature) {
+        final String hintKey = switch (feature) {
             case NATIVE_HOTBAR, NATIVE_STATUS_EFFECTS, NATIVE_TITLES, NATIVE_TOASTS, NATIVE_CAMERA,
                     NATIVE_ACTIONBAR, NATIVE_CHAT, NATIVE_SIDEBAR,
-                    NATIVE_DEATH_SCREEN, NATIVE_INVENTORY_SCREENS, NATIVE_WORLD_ACTORS, NATIVE_FOG -> true;
-            default -> false;
+                    NATIVE_DEATH_SCREEN, NATIVE_INVENTORY_SCREENS, NATIVE_WORLD_ACTORS, NATIVE_FOG -> "feel_fallback";
+            case NATIVE_USE_CONTROLS -> "feel_use_controls";
+            default -> "feel_missing";
         };
         this.hint = Component.translatable("bedrock_settings.viafabricplus." + (feature.reconnect() ? "feel_reconnect" : "feel_now"))
-                .append(" ").append(Component.translatable("bedrock_settings.viafabricplus." + (fallback ? "feel_fallback" : "feel_missing")));
+                .append(" ").append(Component.translatable("bedrock_settings.viafabricplus." + hintKey));
     }
 
     @Override

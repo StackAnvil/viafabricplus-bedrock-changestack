@@ -23,6 +23,7 @@ package com.viaversion.viafabricplus.bedrock.input;
 
 import com.viaversion.viafabricplus.bedrock.inventory.TrapdoorPlacement;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockItemMetadata;
+import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -250,7 +251,7 @@ public final class BedrockItemUse {
     }
 
     public static boolean repeatsFromFrames() {
-        return INPUT.repeatsFromFrames();
+        return INPUT.repeatsFromFrames() && FeelFeature.NATIVE_USE_CONTROLS.enabled();
     }
 
     public static boolean frameReady() {
@@ -302,7 +303,7 @@ public final class BedrockItemUse {
     public static HitResult ledgeHit(final HitResult hit) {
         final var player = Minecraft.getInstance().player;
         if (hit == null || hit.getType() != HitResult.Type.MISS || player == null || !player.onGround()
-                || !(player.getMainHandItem().getItem() instanceof BlockItem) || !bedrockConnection()) {
+                || !(player.getMainHandItem().getItem() instanceof BlockItem) || !bedrockConnection() || !FeelFeature.NATIVE_USE_CONTROLS.enabled()) {
             return hit;
         }
         final BlockPos support = BlockPos.containing(player.getX(), player.getY() - .001, player.getZ());
