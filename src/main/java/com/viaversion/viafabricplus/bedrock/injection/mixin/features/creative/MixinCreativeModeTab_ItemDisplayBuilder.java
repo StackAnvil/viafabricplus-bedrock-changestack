@@ -38,9 +38,6 @@ import org.spongepowered.asm.mixin.injection.Coerce;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import java.util.HashSet;
-import java.util.Set;
-
 @Mixin(targets = "net.minecraft.world.item.CreativeModeTab$ItemDisplayBuilder")
 public abstract class MixinCreativeModeTab_ItemDisplayBuilder {
 
@@ -49,7 +46,7 @@ public abstract class MixinCreativeModeTab_ItemDisplayBuilder {
     private CreativeModeTab tab;
 
     @Unique
-    private final Set<Integer> viaFabricPlusBedrock$inserted = new HashSet<>();
+    private BedrockCreativeTab viaFabricPlusBedrock$items;
 
     @Unique
     private boolean viaFabricPlusBedrock$inserting;
@@ -72,13 +69,12 @@ public abstract class MixinCreativeModeTab_ItemDisplayBuilder {
         if (javaId == null) {
             return;
         }
+        if (this.viaFabricPlusBedrock$items == null) {
+            this.viaFabricPlusBedrock$items = new BedrockCreativeTab(BedrockCreativeCatalog.entriesForDisplay(catalog));
+        }
         this.viaFabricPlusBedrock$inserting = true;
         try {
-            for (final CreativeCatalog.Entry entry : BedrockCreativeCatalog.entriesForDisplay(catalog, javaId)) {
-                if (this.viaFabricPlusBedrock$inserted.add(entry.netId())) {
-                    BedrockCreativeTab.accept(this, BedrockCreativeCatalog.toNative(entry), visibility);
-                }
-            }
+            this.viaFabricPlusBedrock$items.accept(this, javaId, visibility);
         } finally {
             this.viaFabricPlusBedrock$inserting = false;
         }

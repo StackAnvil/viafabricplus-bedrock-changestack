@@ -147,10 +147,11 @@ class BedrockCreativeCatalogTest {
         final var catalog = new CreativeCatalog(List.of(
             new CreativeCatalog.Group(2, "flower", new BedrockItem(41), icon)), List.of(
             entry(41, 0, 3), entry(42, 0, 7), entry(43, 5, 9)), registry(41, 42, 43));
-        assertEquals(List.of(41, 42), BedrockCreativeCatalog.entriesForDisplay(catalog, 3).stream()
+        final var entries = BedrockCreativeCatalog.entriesForDisplay(catalog);
+        assertEquals(List.of(41, 42), entries.get(3).stream()
             .map(CreativeCatalog.Entry::netId).toList());
-        assertTrue(BedrockCreativeCatalog.entriesForDisplay(catalog, 7).isEmpty());
-        assertEquals(43, BedrockCreativeCatalog.entriesForDisplay(catalog, 9).getFirst().netId());
+        assertFalse(entries.containsKey(7));
+        assertEquals(43, entries.get(9).getFirst().netId());
     }
 
     private static ItemRegistry registry(final int... identifiers) {

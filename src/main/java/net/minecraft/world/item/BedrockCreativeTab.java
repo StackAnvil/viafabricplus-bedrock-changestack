@@ -29,17 +29,37 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.item.CreativeModeTab.TabVisibility;
 import net.raphimc.viabedrock.protocol.model.CreativeCatalog;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /** Bridges the protected creative tab display API in Minecraft's own package. */
 public final class BedrockCreativeTab {
 
-    private BedrockCreativeTab() {
+    private final Map<Integer, List<CreativeCatalog.Entry>> entries;
+    private final Set<Integer> category = new HashSet<>();
+    private final Set<Integer> search = new HashSet<>();
+
+    public BedrockCreativeTab(final Map<Integer, List<CreativeCatalog.Entry>> entries) {
+        this.entries = entries;
     }
 
-    public static void accept(final Object output, final ItemStack stack, final Object visibility) {
-        ((CreativeModeTab.Output) output).accept(stack, (CreativeModeTab.TabVisibility) visibility);
+    /** Java can publish the category and search entries for the same item in separate passes. */
+    public void accept(final Object output, final int javaItemId, final Object visibility) {
+        for (final CreativeCatalog.Entry entry : this.entries.getOrDefault(javaItemId, List.of())) {
+            final boolean inCategory = visibility != TabVisibility.SEARCH_TAB_ONLY && this.category.add(entry.netId());
+            final boolean inSearch = visibility != TabVisibility.PARENT_TAB_ONLY && this.search.add(entry.netId());
+            if (!inCategory && !inSearch) continue;
+
+            final TabVisibility remaining = inCategory && inSearch ? TabVisibility.PARENT_AND_SEARCH_TABS
+                : inCategory ? TabVisibility.PARENT_TAB_ONLY : TabVisibility.SEARCH_TAB_ONLY;
+            ((CreativeModeTab.Output) output).accept(BedrockCreativeCatalog.toNative(entry), remaining);
+        }
     }
 
     public static void register(final Registry<CreativeModeTab> registry) {

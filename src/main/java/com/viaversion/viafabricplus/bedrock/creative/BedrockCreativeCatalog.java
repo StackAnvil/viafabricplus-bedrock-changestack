@@ -34,7 +34,10 @@ import net.raphimc.viabedrock.protocol.model.CreativeCatalog;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -49,20 +52,23 @@ public final class BedrockCreativeCatalog {
         return rewriter != null ? rewriter.creativeCatalog() : null;
     }
 
-    /** Use the native group icon as the anchor in Java's more detailed creative tabs. */
-    public static List<CreativeCatalog.Entry> entriesForDisplay(final CreativeCatalog catalog, final int javaItemId) {
+    /** Group entries once per tab build. The native group icon anchors the group in Java's more detailed tabs. */
+    public static Map<Integer, List<CreativeCatalog.Entry>> entriesForDisplay(final CreativeCatalog catalog) {
         final Set<Integer> canonicalIds = catalog.entries().stream().filter(CreativeCatalog.Entry::canonical)
             .map(entry -> entry.javaItem().identifier()).collect(Collectors.toSet());
-        return catalog.entries().stream().filter(CreativeCatalog.Entry::canonical).filter(entry -> {
+        final Map<Integer, List<CreativeCatalog.Entry>> entries = new HashMap<>();
+        for (final CreativeCatalog.Entry entry : catalog.entries()) {
+            if (!entry.canonical()) continue;
+            int anchor = entry.javaItem().identifier();
             if (entry.groupIndex() >= 0 && entry.groupIndex() < catalog.groups().size()) {
                 final var icon = catalog.groups().get(entry.groupIndex()).icon();
-                final boolean hasAnchor = !icon.isEmpty() && canonicalIds.contains(icon.identifier());
-                if (hasAnchor) {
-                    return icon.identifier() == javaItemId;
+                if (!icon.isEmpty() && canonicalIds.contains(icon.identifier())) {
+                    anchor = icon.identifier();
                 }
             }
-            return entry.javaItem().identifier() == javaItemId;
-        }).toList();
+            entries.computeIfAbsent(anchor, key -> new ArrayList<>()).add(entry);
+        }
+        return entries;
     }
 
     public static ItemStack toNative(final CreativeCatalog.Entry entry) {
