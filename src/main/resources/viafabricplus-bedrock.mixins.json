@@ -172,6 +172,7 @@
     "features.render.MixinBedrockRenderingConnection",
     "features.render.MixinBedrockRenderingSession",
     "features.render.MixinBedrockActorLight",
+    "features.render.MixinBedrockPackReload",
     "features.render.MixinBedrockVignette",
     "features.render.MixinBedrockLightmapWeather",
     "features.render.MixinBedrockLightmapState",
