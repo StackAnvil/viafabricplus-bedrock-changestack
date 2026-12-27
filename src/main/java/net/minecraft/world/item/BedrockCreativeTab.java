@@ -21,6 +21,7 @@
 
 package net.minecraft.world.item;
 
+import com.mojang.logging.LogUtils;
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.creative.BedrockCreativeCatalog;
 import com.viaversion.viaversion.api.connection.UserConnection;
@@ -32,6 +33,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.CreativeModeTab.TabVisibility;
 import net.raphimc.viabedrock.protocol.model.CreativeCatalog;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+import org.slf4j.Logger;
 
 import java.util.HashSet;
 import java.util.List;
@@ -40,6 +42,8 @@ import java.util.Set;
 
 /** Bridges the protected creative tab display API in Minecraft's own package. */
 public final class BedrockCreativeTab {
+
+    private static final Logger LOGGER = LogUtils.getLogger();
 
     private final Map<Integer, List<CreativeCatalog.Entry>> entries;
     private final Set<Integer> category = new HashSet<>();
@@ -58,8 +62,19 @@ public final class BedrockCreativeTab {
 
             final TabVisibility remaining = inCategory && inSearch ? TabVisibility.PARENT_AND_SEARCH_TABS
                 : inCategory ? TabVisibility.PARENT_TAB_ONLY : TabVisibility.SEARCH_TAB_ONLY;
-            ((CreativeModeTab.Output) output).accept(BedrockCreativeCatalog.toNative(entry), remaining);
+            display((CreativeModeTab.Output) output, entry, remaining);
         }
+    }
+
+    private static void display(final CreativeModeTab.Output output, final CreativeCatalog.Entry entry, final TabVisibility visibility) {
+        final ItemStack stack;
+        try {
+            stack = BedrockCreativeCatalog.toNative(entry);
+        } catch (final IllegalArgumentException invalid) {
+            LOGGER.warn("Skipping creative entry {} because Java could not decode its item", entry.netId(), invalid);
+            return;
+        }
+        if (!stack.isEmpty()) output.accept(stack, visibility);
     }
 
     public static void register(final Registry<CreativeModeTab> registry) {
@@ -74,7 +89,7 @@ public final class BedrockCreativeTab {
                 }
                 for (final CreativeCatalog.Entry entry : rewriter.creativeCatalog().entries()) {
                     if (entry.bedrockOnly()) {
-                        output.accept(BedrockCreativeCatalog.toNative(entry));
+                        display(output, entry, TabVisibility.PARENT_AND_SEARCH_TABS);
                     }
                 }
             })

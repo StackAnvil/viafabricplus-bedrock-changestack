@@ -22,8 +22,11 @@
 package net.minecraft.world.item;
 
 import com.viaversion.viafabricplus.bedrock.creative.BedrockCreativeCatalog;
+import net.minecraft.SharedConstants;
+import net.minecraft.server.Bootstrap;
 import net.minecraft.world.item.CreativeModeTab.TabVisibility;
 import net.raphimc.viabedrock.protocol.model.CreativeCatalog;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -33,8 +36,38 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
 final class BedrockCreativeTabTest {
+
+    @BeforeAll
+    static void bootstrap() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+    }
+
+    @Test
+    void skipsUnreadableAndEmptyEntriesWithoutLosingTheRestOfTheTab() {
+        final var unreadable = mock(CreativeCatalog.Entry.class);
+        final var empty = mock(CreativeCatalog.Entry.class);
+        final var valid = mock(CreativeCatalog.Entry.class);
+        when(unreadable.netId()).thenReturn(1);
+        when(empty.netId()).thenReturn(2);
+        when(valid.netId()).thenReturn(3);
+        final var tab = new BedrockCreativeTab(Map.of(7, List.of(unreadable, empty, valid)));
+        final var item = mock(ItemStack.class);
+        final List<ItemStack> shown = new ArrayList<>();
+        final CreativeModeTab.Output output = (stack, visibility) -> shown.add(stack);
+
+        try (var catalog = mockStatic(BedrockCreativeCatalog.class)) {
+            catalog.when(() -> BedrockCreativeCatalog.toNative(unreadable)).thenThrow(new IllegalArgumentException());
+            catalog.when(() -> BedrockCreativeCatalog.toNative(empty)).thenReturn(ItemStack.EMPTY);
+            catalog.when(() -> BedrockCreativeCatalog.toNative(valid)).thenReturn(item);
+            tab.accept(output, 7, TabVisibility.PARENT_AND_SEARCH_TABS);
+        }
+
+        assertEquals(List.of(item), shown);
+    }
 
     @Test
     void categoryBooksAlsoReachSearchExactlyOnce() {
@@ -44,6 +77,7 @@ final class BedrockCreativeTabTest {
         final CreativeModeTab.Output output = (stack, visibility) -> shown.add(visibility);
 
         try (var catalog = mockStatic(BedrockCreativeCatalog.class)) {
+            catalog.when(() -> BedrockCreativeCatalog.toNative(book)).thenReturn(mock(ItemStack.class));
             tab.accept(output, 7, TabVisibility.PARENT_TAB_ONLY);
             tab.accept(output, 7, TabVisibility.PARENT_AND_SEARCH_TABS);
             tab.accept(output, 7, TabVisibility.SEARCH_TAB_ONLY);
