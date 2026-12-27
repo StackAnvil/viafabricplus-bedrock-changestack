@@ -50,7 +50,7 @@ public final class BedrockHudOverlays {
     private static NativeUiRenderer renderer;
     private static String reportedMissing;
     private static Object resourceManager;
-    private static long generation;
+    private static volatile long generation;
     private BedrockHudOverlays() {}
 
     public static void register() {
@@ -68,7 +68,8 @@ public final class BedrockHudOverlays {
         }
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> {
             generation++;
-            clear();
+            // A disconnect can arrive on the network thread while the HUD is still drawing.
+            client.execute(BedrockHudOverlays::clear);
         });
     }
 

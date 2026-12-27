@@ -28,19 +28,19 @@ import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import java.nio.file.Path;
 import java.util.function.Supplier;
-import net.minecraft.client.renderer.texture.ExternalTextureProvider.ExternalTexture;
 import net.minecraft.client.renderer.texture.TextureHandle;
 import net.minecraft.client.renderer.texture.TextureProvider;
+import net.minecraft.client.renderer.texture.TextureProvider.IntermediaryResources;
 import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 
 /** Keeps the CPU copy for animated skins, glyph uploads and emissive masks. */
-public final class BedrockDynamicTexture implements TextureProvider<ExternalTexture, BedrockDynamicTexture>, TextureHandle, AutoCloseable {
+public final class BedrockDynamicTexture implements TextureProvider<IntermediaryResources, BedrockDynamicTexture>, TextureHandle, AutoCloseable {
     private final NativeImage pixels;
     private final TextureResources resources;
     private long generation;
-    private int handles;
+    private int references;
     private boolean closed;
 
     public BedrockDynamicTexture(final Supplier<String> name, final NativeImage pixels) {
@@ -63,12 +63,28 @@ public final class BedrockDynamicTexture implements TextureProvider<ExternalText
 
     @Override public GpuTextureView textureView() { return this.resources.textureView(); }
     @Override public GpuSampler sampler() { return this.resources.sampler(); }
-    @Override public ExternalTexture prepareState(final ResourceManager manager, final Identifier id) { return new ExternalTexture(this); }
-    @Override public ExternalTexture missingState() { return new ExternalTexture(this); }
+    @Override public IntermediaryResources prepareState(final ResourceManager manager, final Identifier id) { return this.prepare(); }
+    @Override public IntermediaryResources missingState() { return this.prepare(); }
+
+    // TextureManager releases the old handle before creating its replacement. The prepared state
+    // keeps the same pixels and GPU view alive across that gap, even if the reload is cancelled.
+    private IntermediaryResources prepare() {
+        this.retain();
+        return this::release;
+    }
+
+    private synchronized void retain() {
+        if (this.closed) throw new IllegalStateException("Bedrock texture is closed");
+        this.references++;
+    }
+
+    private synchronized void release() {
+        if (--this.references == 0) this.close();
+    }
 
     @Override
-    public BedrockDynamicTexture createTexture(final ExternalTexture state, final Identifier id) {
-        this.handles++;
+    public BedrockDynamicTexture createTexture(final IntermediaryResources state, final Identifier id) {
+        this.retain();
         return this;
     }
 
@@ -79,11 +95,11 @@ public final class BedrockDynamicTexture implements TextureProvider<ExternalText
 
     @Override
     public void releaseTexture(final BedrockDynamicTexture texture) {
-        if (--this.handles == 0) close();
+        texture.release();
     }
 
     @Override
-    public void close() {
+    public synchronized void close() {
         if (this.closed) return;
         this.closed = true;
         this.resources.close();

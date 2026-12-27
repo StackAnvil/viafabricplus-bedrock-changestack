@@ -91,8 +91,7 @@ public final class BedrockLocatorBar {
     public static boolean riding(final GuiGraphicsExtractor graphics, final boolean locator) {
         final var client = Minecraft.getInstance();
         if (!hasNativeMount() || client.gameMode == null || client.player.isSpectator()) return false;
-        final var geometry = GEOMETRY.geometry(BedrockUiContext.currentProgram(), false, graphics.guiWidth(), graphics.guiHeight(),
-                locator, client.gameMode.getPlayerMode().isCreative());
+        final var geometry = geometry(graphics, locator);
         boolean drawn = false;
         for (final var control : geometry.riding()) {
             drawn |= NativeUiRidingBar.draw(graphics, control.bounds(), control.alpha(), control.dash(), control.replaced(), texture -> {
@@ -104,7 +103,7 @@ public final class BedrockLocatorBar {
     }
 
     public static void background(final GuiGraphicsExtractor graphics) {
-        final var geometry = geometry(graphics);
+        final var geometry = geometry(graphics, true);
         final var bounds = geometry.bounds();
         if (bounds.width() > 0 && bounds.height() > 0 && geometry.alpha() > 0) {
             IMAGES.background(graphics, bounds.x(), bounds.y(), bounds.width(), bounds.height(), geometry.alpha(),
@@ -112,10 +111,15 @@ public final class BedrockLocatorBar {
         }
     }
 
-    private static LocatorBarGeometry.Geometry geometry(final GuiGraphicsExtractor graphics) {
-        final var player = Minecraft.getInstance().player;
-        return GEOMETRY.geometry(BedrockUiContext.currentProgram(), player != null && player.isSpectator(),
-                graphics.guiWidth(), graphics.guiHeight());
+    public static boolean hotbarSpacer(final GuiGraphicsExtractor graphics, final boolean locator) {
+        return BedrockUiContext.currentProgram() != null && geometry(graphics, locator).hotbarSpacer();
+    }
+
+    private static LocatorBarGeometry.Geometry geometry(final GuiGraphicsExtractor graphics, final boolean locator) {
+        final var client = Minecraft.getInstance();
+        final boolean creative = !locator && client.gameMode != null && client.gameMode.getPlayerMode().isCreative();
+        return GEOMETRY.geometry(BedrockUiContext.currentProgram(), client.player != null && client.player.isSpectator(),
+                graphics.guiWidth(), graphics.guiHeight(), locator, creative);
     }
 
     public static void icons(final GuiGraphicsExtractor graphics, final DeltaTracker delta) {
@@ -130,7 +134,7 @@ public final class BedrockLocatorBar {
         final float elapsed = previousFrame == 0 ? 0 : (now - previousFrame) / 1_000_000_000F;
         previousFrame = now;
         final float arrowOffset = (now - ANIMATION_START) / 1_000_000_000F % 0.7F > 0.45F ? 1.5F : 0.5F;
-        final var geometry = geometry(graphics);
+        final var geometry = geometry(graphics, true);
         final var bounds = geometry.bounds();
         final float alpha = geometry.alpha();
         final float barHeight = bounds.height();

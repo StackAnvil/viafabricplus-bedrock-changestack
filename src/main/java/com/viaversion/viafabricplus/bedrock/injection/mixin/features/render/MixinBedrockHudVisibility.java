@@ -33,6 +33,7 @@ import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.viaversion.viafabricplus.bedrock.hud.BedrockHudVisibility;
 import com.viaversion.viafabricplus.bedrock.hud.BedrockLocatorBar;
+import com.mojang.datafixers.util.Pair;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -55,6 +56,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class MixinBedrockHudVisibility {
 
     @Shadow @Final private Minecraft minecraft;
+    @Shadow private Pair<?, ContextualBar> contextualInfoBar;
 
     @Inject(method = "extractCrosshair", at = @At("HEAD"), cancellable = true)
     private void hideCrosshair(final CallbackInfo ci) {
@@ -72,33 +74,36 @@ public abstract class MixinBedrockHudVisibility {
     }
 
     @Inject(method = "extractItemHotbar", at = @At("HEAD"), cancellable = true)
-    private void hideHotbar(final CallbackInfo ci) {
-        if (BedrockHudVisibility.hidden(HudElement.HotBar)) ci.cancel();
+    private void hideHotbar(final GuiGraphicsExtractor graphics, final CallbackInfo ci) {
+        if (BedrockHudVisibility.hidden(HudElement.HotBar)
+                || BedrockInputPermissions.isBedrockConnection() && FeelFeature.NATIVE_HOTBAR.enabled()
+                && BedrockLocatorBar.hotbarSpacer(graphics, this.contextualInfoBar != null && this.contextualInfoBar.getSecond() instanceof LocatorBar))
+            ci.cancel();
     }
 
     @Inject(method = "extractArmor", at = @At("HEAD"), cancellable = true)
     private static void hideArmor(final CallbackInfo ci) {
-        if (BedrockHudVisibility.hidden(HudElement.Armor)) ci.cancel();
+        if (BedrockHudVisibility.hiddenDefault(HudElement.Armor)) ci.cancel();
     }
 
     @Inject(method = "extractHearts", at = @At("HEAD"), cancellable = true)
     private void hideHealth(final CallbackInfo ci) {
-        if (BedrockHudVisibility.hidden(HudElement.Health)) ci.cancel();
+        if (BedrockHudVisibility.hiddenDefault(HudElement.Health)) ci.cancel();
     }
 
     @Inject(method = "extractFood", at = @At("HEAD"), cancellable = true)
     private void hideHunger(final CallbackInfo ci) {
-        if (BedrockHudVisibility.hidden(HudElement.Hunger)) ci.cancel();
+        if (BedrockHudVisibility.hiddenDefault(HudElement.Hunger)) ci.cancel();
     }
 
     @Inject(method = "extractAirBubbles", at = @At("HEAD"), cancellable = true)
     private void hideAir(final CallbackInfo ci) {
-        if (BedrockHudVisibility.hidden(HudElement.AirBubbles)) ci.cancel();
+        if (BedrockHudVisibility.hiddenDefault(HudElement.AirBubbles)) ci.cancel();
     }
 
     @Inject(method = "extractVehicleHealth", at = @At("HEAD"), cancellable = true)
     private void hideVehicleHealth(final CallbackInfo ci) {
-        if (BedrockHudVisibility.hidden(HudElement.HorseHealth)) ci.cancel();
+        if (BedrockHudVisibility.hiddenDefault(HudElement.HorseHealth)) ci.cancel();
     }
 
     @Inject(method = "tick()V", at = @At("TAIL"))
@@ -108,7 +113,7 @@ public abstract class MixinBedrockHudVisibility {
 
     @Inject(method = "extractEffects", at = @At("HEAD"), cancellable = true)
     private void hideEffects(final GuiGraphicsExtractor graphics, final CallbackInfo ci) {
-        if (BedrockHudVisibility.hidden(HudElement.StatusEffects)
+        if (BedrockHudVisibility.hiddenDefault(HudElement.StatusEffects)
                 || BedrockInputPermissions.isBedrockConnection() && FeelFeature.NATIVE_STATUS_EFFECTS.enabled()
                 && BedrockMobEffects.draw(graphics, 0, graphics.guiWidth(), graphics.guiHeight() * .75F, 1F,
                         this.minecraft.getWindow().getGuiScale())) ci.cancel();
@@ -116,7 +121,7 @@ public abstract class MixinBedrockHudVisibility {
 
     @Inject(method = "extractSelectedItemName", at = @At("HEAD"), cancellable = true)
     private void hideItemText(final CallbackInfo ci) {
-        if (BedrockHudVisibility.hidden(HudElement.ItemText)) ci.cancel();
+        if (BedrockHudVisibility.hiddenDefault(HudElement.ItemText)) ci.cancel();
     }
 
     @Unique private boolean bedrockRidingBar;
@@ -171,6 +176,6 @@ public abstract class MixinBedrockHudVisibility {
     @WrapWithCondition(method = "extractHotbarAndDecorations", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/gui/contextualbar/ContextualBar;extractExperienceLevel(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/gui/Font;I)V"))
     private boolean showLevel(final GuiGraphicsExtractor graphics, final Font font, final int level) {
-        return !BedrockHudVisibility.hidden(HudElement.ProgressBar);
+        return !BedrockHudVisibility.hiddenLevel();
     }
 }

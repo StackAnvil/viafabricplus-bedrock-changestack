@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.hud;
 
+import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockUiContext;
+import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import net.raphimc.viabedrock.api.model.HudVisibilityState;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.HudElement;
 
@@ -42,6 +44,37 @@ public final class BedrockHudVisibility {
 
     public static boolean hidden(final HudElement element) {
         return state.hides(element);
+    }
+
+    /** An ignored vanilla control does not hide a replacement using the same renderer elsewhere. */
+    public static boolean hiddenDefault(final HudElement element) {
+        if (hidden(element)) return true;
+        if (element == HudElement.StatusEffects) {
+            return FeelFeature.NATIVE_STATUS_EFFECTS.enabled() && ignored("hud.mob_effects_renderer");
+        }
+        if (!FeelFeature.NATIVE_HOTBAR.enabled()) return false;
+        return switch (element) {
+            case Armor -> ignored("hud.armor_renderer");
+            case Health -> ignored("hud.heart_renderer");
+            case Hunger -> ignored("hud.hunger_renderer");
+            case AirBubbles -> ignored("hud.bubbles_renderer");
+            case HorseHealth -> ignored("hud.horse_heart_renderer");
+            case ItemText -> ignored("hud.item_name_text");
+            default -> false;
+        };
+    }
+
+    public static boolean hiddenLevel() {
+        return hidden(HudElement.ProgressBar) || FeelFeature.NATIVE_HOTBAR.enabled() && ignored("hud.progress_text_label");
+    }
+
+    private static boolean ignored(final String control) {
+        final var program = BedrockUiContext.currentProgram();
+        try {
+            return program != null && program.ignores(control);
+        } catch (final IllegalArgumentException unsupported) {
+            return false;
+        }
     }
 
     public static void clear() {

@@ -29,6 +29,7 @@ import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class LocatorBarGeometryTest {
@@ -66,6 +67,27 @@ final class LocatorBarGeometryTest {
         assertEquals(new NativeUiLayout.Rect(69, 150, 182, 5), fallback.bounds());
         assertEquals(1F, fallback.alpha(), 0F);
         assertEquals(new LocatorBarGeometry.Borders(5, 1, 5, 1, 0, 0), fallback.borders());
+    }
+
+    @Test
+    void emptyHotbarKeepsItsSpaceButCreativeSlotsStillDraw() {
+        final var pack = new InMemoryContent();
+        pack.putString("manifest.json", """
+                {"format_version":2,"header":{"name":"test","uuid":"00000000-0000-0000-0000-000000000003",
+                "version":[1,0,0]}}
+                """);
+        pack.putString("ui/hud_screen.json", """
+                {"namespace":"hud","hotbar_chooser":{"controls":[{"space":{"type":"panel","size":[182,22]}}]},
+                "exp_progress_bar_and_hotbar":{"modifications":[{"array_name":"controls","operation":"insert_back",
+                "value":{"creative":{"type":"panel","bindings":[{"binding_name":"#hotbar_no_xp_bar","binding_name_override":"#visible"}],
+                "controls":[{"hotbar@hud.hotbar_panel":{}}]}}}]}}
+                """);
+        final var program = new JsonUiProgram(List.of(new ResourcePack(pack)), ignored -> true, key -> key);
+        final var geometry = new LocatorBarGeometry();
+        assertTrue(geometry.geometry(program, false, 640, 360, false, false).hotbarSpacer());
+        assertTrue(geometry.geometry(program, false, 640, 360, true, false).hotbarSpacer());
+        assertFalse(geometry.geometry(program, false, 640, 360, false, true).hotbarSpacer());
+        assertFalse(geometry.geometry(null, false, 640, 360).hotbarSpacer());
     }
 
     @Test

@@ -253,7 +253,8 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         ClientPlayConnectionEvents.INIT.register((listener, client) ->
             ClientPlayNetworking.registerReceiver(NativeActorDataPayload.TYPE,
                 (payload, context) -> BedrockActorState.accept(listener.getConnection(), payload.message())));
-        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> BedrockActorState.clear());
+        // An open inventory can still be drawing its player portrait when the network thread disconnects.
+        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> client.execute(BedrockActorState::clear));
         SpawnBodyYawPayload.register();
         PayloadTypeRegistry.clientboundPlay().register(NativeActorBoundsPayload.TYPE, NativeActorBoundsPayload.CODEC);
         ClientPlayConnectionEvents.INIT.register((listener, client) ->

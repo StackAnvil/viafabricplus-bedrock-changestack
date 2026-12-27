@@ -65,7 +65,7 @@ final class LocatorBarGeometry {
         final var fallback = new NativeUiLayout.Rect((inputs.width() - width) / 2, inputs.height() - 30, width, 5);
         final Borders borders = borders(inputs.program());
         final var defaults = new Geometry(fallback, 1F, borders, List.of(
-                new Riding(fallback, 1F, false, inputs.locator()), new Riding(fallback, 1F, true, inputs.locator())));
+                new Riding(fallback, 1F, false, inputs.locator()), new Riding(fallback, 1F, true, inputs.locator())), false);
         if (inputs.program() == null || !inputs.program().customizes("ui/hud_screen.json")) return defaults;
         final var bindings = new HudFactoryUi("", "", Map.of(
                 "$desktop_screen", new JsonPrimitive(true),
@@ -75,6 +75,7 @@ final class LocatorBarGeometry {
                 "#hotbar_with_locator_bar", new JsonPrimitive(inputs.locator()),
                 "#hotbar_with_xp_bar", new JsonPrimitive(!inputs.locator() && !inputs.creative()),
                 "#hotbar_no_xp_bar", new JsonPrimitive(!inputs.locator() && inputs.creative()),
+                "#hotbar_visible", new JsonPrimitive(true),
                 "#hotbar_grid_dimensions", pair(9, 1))) {};
         try {
             final var resolution = inputs.program().resolve("hud.exp_progress_bar_and_hotbar", bindings);
@@ -88,13 +89,16 @@ final class LocatorBarGeometry {
             final var box = new NativeUiLayout(node -> new NativeUiLayout.Size(0, 0))
                     .layout(scene.root(), inputs.width(), inputs.height(), Map.of());
             final var riding = new ArrayList<Riding>();
-            collectRiding(box, 1F, riding);
+            final var hotbars = new ArrayList<NativeUiScene.Node>();
+            collectControls(box, 1F, riding, hotbars);
+            // An empty hotbar can reserve space for a custom HUD. Another visible branch may still draw slots.
+            final boolean spacer = !hotbars.isEmpty() && hotbars.stream().allMatch(LocatorBarGeometry::spacer);
             final var locator = locator(box);
-            if (locator == null) return new Geometry(new NativeUiLayout.Rect(0, 0, 0, 0), 0F, borders, List.copyOf(riding));
+            if (locator == null) return new Geometry(new NativeUiLayout.Rect(0, 0, 0, 0), 0F, borders, List.copyOf(riding), spacer);
             final var rect = locator.bounds();
             final float alpha = Math.clamp(locator.node().number("alpha", 1F), 0F, 1F);
             // Align the authored subtree with the existing Java HUD origin.
-            return new Geometry(new NativeUiLayout.Rect(rect.x(), rect.y() + 1, rect.width(), rect.height()), alpha, borders, List.copyOf(riding));
+            return new Geometry(new NativeUiLayout.Rect(rect.x(), rect.y() + 1, rect.width(), rect.height()), alpha, borders, List.copyOf(riding), spacer);
         } catch (final RuntimeException unsupported) {
             return defaults;
         }
@@ -181,22 +185,29 @@ final class LocatorBarGeometry {
         return values;
     }
 
-    private static void collectRiding(final NativeUiLayout.Box box, final float inherited, final List<Riding> bars) {
+    private static boolean spacer(final NativeUiScene.Node node) {
+        return (node.type().equals("panel") || node.type().equals("stack_panel"))
+                && node.children().stream().allMatch(LocatorBarGeometry::spacer);
+    }
+
+    private static void collectControls(final NativeUiLayout.Box box, final float inherited, final List<Riding> bars,
+                                        final List<NativeUiScene.Node> hotbars) {
         final var node = box.node();
         if (!node.flag("visible", true) || node.flag("ignored", false)) return;
         final float alpha = inherited * Math.clamp(node.number("alpha", 1F), 0F, 1F);
         if (alpha <= 0) return;
         final String renderer = node.string("renderer", "");
+        if (node.name().equals("hotbar") || renderer.equals("hotbar_slots_renderer")) hotbars.add(node);
         if (renderer.equals("horse_jump_renderer") || renderer.equals("dash_renderer")) {
             final var rect = box.bounds();
             bars.add(new Riding(new NativeUiLayout.Rect(rect.x(), rect.y() + 1, rect.width(), rect.height()), alpha,
                     renderer.equals("dash_renderer"), node.flag("replaced_while_inactive", false)));
         }
-        for (final var child : box.children()) collectRiding(child, alpha, bars);
+        for (final var child : box.children()) collectControls(child, alpha, bars, hotbars);
     }
 
     record Riding(NativeUiLayout.Rect bounds, float alpha, boolean dash, boolean replaced) {}
-    record Geometry(NativeUiLayout.Rect bounds, float alpha, Borders borders, List<Riding> riding) {}
+    record Geometry(NativeUiLayout.Rect bounds, float alpha, Borders borders, List<Riding> riding, boolean hotbarSpacer) {}
 
     record Borders(float left, float top, float right, float bottom, float baseWidth, float baseHeight) {
         private static final Borders DEFAULT = new Borders(5, 1, 5, 1, 0, 0);

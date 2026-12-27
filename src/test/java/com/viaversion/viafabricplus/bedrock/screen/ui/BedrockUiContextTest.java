@@ -21,6 +21,12 @@
 
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
+import com.viaversion.viafabricplus.bedrock.hud.BedrockHudVisibility;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import java.util.Set;
+import net.raphimc.viabedrock.api.model.HudVisibilityState;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.HudElement;
 import com.viaversion.viafabricplus.bedrock.MinecraftFixture;
 import java.util.List;
 import java.util.Optional;
@@ -42,6 +48,37 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class BedrockUiContextTest {
+    @Test
+    void ignoredHotbarControlsLeaveCustomRenderersAndTheExperienceBarAvailable() {
+        final var program = new JsonUiProgram(List.of(Map.of("ui/hud_screen.json", """
+                {"namespace":"hud","heart_renderer":{"ignored":true},"hunger_renderer":{"ignored":true},
+                 "mob_effects_renderer":{"ignored":true},
+                 "progress_text_label":{"ignored":true},"armor_renderer":{"ignored":false},
+                 "bubbles_renderer":{"ignored":"(bad expression"}}
+                """.getBytes(StandardCharsets.UTF_8))));
+        try {
+            BedrockUiContext.publish("a".repeat(64), program);
+            assertTrue(BedrockHudVisibility.hiddenDefault(HudElement.Health));
+            assertTrue(BedrockHudVisibility.hiddenDefault(HudElement.Hunger));
+            assertTrue(BedrockHudVisibility.hiddenDefault(HudElement.StatusEffects));
+            assertFalse(BedrockHudVisibility.hidden(HudElement.StatusEffects));
+            assertFalse(BedrockHudVisibility.hiddenDefault(HudElement.Armor));
+            assertFalse(BedrockHudVisibility.hiddenDefault(HudElement.AirBubbles));
+            assertFalse(BedrockHudVisibility.hidden(HudElement.Health));
+            assertTrue(BedrockHudVisibility.hiddenLevel());
+            assertFalse(BedrockHudVisibility.hidden(HudElement.ProgressBar));
+
+            BedrockHudVisibility.accept(new HudVisibilityState(Set.of(HudElement.Hunger.getValue())));
+            BedrockUiContext.publish("b".repeat(64), new JsonUiProgram(List.of()));
+            assertFalse(BedrockHudVisibility.hiddenDefault(HudElement.Health));
+            assertTrue(BedrockHudVisibility.hiddenDefault(HudElement.Hunger));
+            assertFalse(BedrockHudVisibility.hiddenLevel());
+        } finally {
+            BedrockUiContext.clear();
+            BedrockHudVisibility.clear();
+        }
+    }
+
     @Test
     void unavailableProgramWithdrawsTheBackendConfirmation() {
         SharedConstants.tryDetectVersion();
