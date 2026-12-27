@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
+import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import com.viaversion.viafabricplus.bedrock.settings.base.OptionalPayload;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import java.util.Map;
@@ -53,6 +54,7 @@ public final class BedrockHudOverlays {
     private BedrockHudOverlays() {}
 
     public static void register() {
+        JavaToastPayload.register();
         for (final Kind kind : Kind.values()) {
             final var type = NativeHudPayload.type(kind);
             OptionalPayload.register(type, NativeHudPayload.CODEC, NativeHudPayload.class, () -> NativeHudPayload.enabled(kind));
@@ -81,6 +83,10 @@ public final class BedrockHudOverlays {
             final var program = BedrockUiContext.program(payload.inputs().context());
             if (program == null) return;
             try {
+                if (payload.kind() == Kind.MATCHMAKING && !FeelFeature.NATIVE_TOASTS.enabled()) {
+                    NativeMatchmakingExit.update(client, payload.inputs());
+                    return;
+                }
                 if (!state.accept(payload.inputs().resolve(program))) return;
                 retainTextCaches();
                 switch (payload.kind()) {

@@ -39,6 +39,7 @@ public record NativeHudPayload(NativeHudInputs inputs) implements CustomPacketPa
             case ROOT -> FeelFeature.NATIVE_BOSS_BARS.enabled();
             case SCOREBOARD -> FeelFeature.NATIVE_SIDEBAR.enabled();
             case CHAT -> FeelFeature.NATIVE_CHAT.enabled();
+            case TOAST -> FeelFeature.NATIVE_TOASTS.enabled();
             case TITLE -> FeelFeature.NATIVE_TITLES.enabled();
             case ACTIONBAR, JUKEBOX, POPUP, TIP -> FeelFeature.NATIVE_ACTIONBAR.enabled();
             default -> true; // Keep notifications that have no equivalent Java route.

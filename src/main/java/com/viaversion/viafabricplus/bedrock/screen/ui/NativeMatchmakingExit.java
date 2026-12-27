@@ -21,15 +21,22 @@
 
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
+import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeHudPayload.Kind;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.toasts.SystemToast;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
+import net.raphimc.viabedrock.api.model.NativeHudInputs;
+import net.raphimc.viabedrock.api.resourcepack.ui.HudToastUi;
 import net.raphimc.viabedrock.protocol.packet.MatchmakingPackets;
 
 /**
@@ -40,15 +47,45 @@ public final class NativeMatchmakingExit {
     public static final KeyMapping KEY = new KeyMapping("key.viafabricplus-bedrock.matchmaking_exit", InputConstants.KEY_F4,
             KeyMapping.Category.MULTIPLAYER);
 
+    private static final SystemToast.SystemToastId QUEUE = new SystemToast.SystemToastId();
+    private static boolean javaQueue;
+
     private NativeMatchmakingExit() {}
 
     public static void register() {
         PayloadTypeRegistry.serverboundPlay().register(Payload.TYPE, Payload.CODEC);
+        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> hide(client));
+    }
+
+    /** Share Java's toast slots so the queue timer cannot cover a recipe or server notice. */
+    static void update(final Minecraft client, final NativeHudInputs message) {
+        if (message.inputs().isEmpty()) {
+            hide(client);
+            return;
+        }
+        final var data = JsonParser.parseString(message.inputs()).getAsJsonObject();
+        if (!HudToastUi.Phase.IN.name().equals(data.get("phase").getAsString())) {
+            hide(client);
+            return;
+        }
+        final var title = NativeUiText.component(data.get("title").getAsString());
+        final var detail = Component.literal(data.get("timer").getAsString());
+        if (!KEY.isUnbound()) {
+            detail.append("  ").append(KEY.getTranslatedKeyMessage()).append(" ")
+                    .append(Component.translatable("key.viafabricplus-bedrock.matchmaking_exit"));
+        }
+        SystemToast.addOrUpdate(client.gui.toastManager(), QUEUE, title, detail);
+        javaQueue = true;
+    }
+
+    private static void hide(final Minecraft client) {
+        if (javaQueue) SystemToast.forceHide(client.gui.toastManager(), QUEUE);
+        javaQueue = false;
     }
 
     static void tick() {
         while (KEY.consumeClick()) {
-            if (BedrockHudOverlays.shown(Kind.MATCHMAKING) && !InputConstants.isKeyDown(InputConstants.KEY_F3)
+            if ((javaQueue || BedrockHudOverlays.shown(Kind.MATCHMAKING)) && !InputConstants.isKeyDown(InputConstants.KEY_F3)
                     && ClientPlayNetworking.canSend(Payload.TYPE)) ClientPlayNetworking.send(Payload.INSTANCE);
         }
     }
