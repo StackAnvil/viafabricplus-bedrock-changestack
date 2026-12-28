@@ -132,6 +132,24 @@ final class PhysicalReplayContextTest {
     }
 
     @Test
+    void replaysKeyboardTurnsAtTheirInputPollWithoutTurningAgainOnRelease() {
+        final TestInput input = new TestInput();
+        final AtomicInteger yaw = new AtomicInteger();
+        final var step = new PhysicalReplayContext.PhysicalStep(44, Set.of(), null, List.of(), () -> {
+            PhysicalReplayContext.poll(input, () -> PhysicalReplayContext.applyInputRotation(() -> yaw.set(10)));
+            assertEquals(10, yaw.get());
+            yaw.set(15);
+            PhysicalReplayContext.poll(input, () -> { });
+            assertEquals(15, yaw.get());
+        });
+        step.record();
+        yaw.set(0);
+        try (var ignored = PhysicalReplayContext.enter(null, null, Set.of())) {
+            step.replay();
+        }
+    }
+
+    @Test
     void failsBeforePollingHardwareWhenPhysicsRequestsAnUnrecordedInput() {
         final TestInput input = new TestInput();
         final AtomicInteger polls = new AtomicInteger();

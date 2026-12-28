@@ -28,6 +28,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.viaversion.viafabricplus.bedrock.hud.BedrockHotbar;
 import com.viaversion.viafabricplus.bedrock.hud.BedrockMobEffects;
+import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraControls;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
@@ -60,7 +61,14 @@ public abstract class MixinBedrockHudVisibility {
 
     @Inject(method = "extractCrosshair", at = @At("HEAD"), cancellable = true)
     private void hideCrosshair(final CallbackInfo ci) {
-        if (BedrockHudVisibility.hidden(HudElement.Crosshair)) ci.cancel();
+        if (BedrockHudVisibility.hidden(HudElement.Crosshair) || BedrockCameraControls.usesPointer()) ci.cancel();
+    }
+
+    @Inject(method = "extractRenderState", at = @At("TAIL"))
+    private void drawStrafePointer(final GuiGraphicsExtractor graphics, final CallbackInfo ci) {
+        if (BedrockCameraControls.usesPointer() && !((Hud) (Object) this).isHidden() && !BedrockHudVisibility.hidden(HudElement.Crosshair)) {
+            BedrockCameraControls.drawPointer(graphics);
+        }
     }
 
     @WrapOperation(method = "extractItemHotbar", at = @At(value = "INVOKE", target =

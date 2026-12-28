@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.input;
 
+import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraControls;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import net.minecraft.client.MouseHandler;
 import net.minecraft.util.SmoothDouble;
@@ -38,7 +39,7 @@ public abstract class MixinMouseHandler {
     @Shadow @Final private SmoothDouble smoothTurnY;
     @Inject(method = "turnPlayer", at = @At("HEAD"), cancellable = true)
     private void applyCameraPermission(final double deltaTime, final CallbackInfo ci) {
-        if (!BedrockInputPermissions.current().allows(PlayerInputPermissions.Control.CAMERA)) {
+        if (BedrockCameraControls.usesPointer() || !BedrockInputPermissions.current().allows(PlayerInputPermissions.Control.CAMERA)) {
             this.smoothTurnX.reset();
             this.smoothTurnY.reset();
             ci.cancel();

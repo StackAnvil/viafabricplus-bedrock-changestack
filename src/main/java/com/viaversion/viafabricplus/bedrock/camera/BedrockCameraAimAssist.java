@@ -80,6 +80,7 @@ public final class BedrockCameraAimAssist {
 
     public static void clear() {
         STATE.clear();
+        BedrockCameraControls.resetPointer();
         sentView = -1;
         sentAllowed = false;
     }

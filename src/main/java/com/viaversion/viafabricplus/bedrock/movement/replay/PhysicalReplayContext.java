@@ -245,6 +245,20 @@ public final class PhysicalReplayContext {
         return state != null ? state.step : RECORDING.get();
     }
 
+    /** Keyboard steering changes the player's heading inside the input poll, before travel. */
+    public static void applyInputRotation(final Runnable rotation) {
+        final PhysicalStep recording = RECORDING.get();
+        if (recording != null) recording.inputRotation = rotation;
+        rotation.run();
+    }
+
+    private record Poll(PhysicalInput input, Runnable rotation) {
+        void restore(final ClientInput target) {
+            this.input.restore(target);
+            if (this.rotation != null) this.rotation.run();
+        }
+    }
+
     private static void pollValue(final ClientInput input, final Runnable livePoll) {
         final State state = current();
         if (state != null) {
@@ -255,7 +269,10 @@ public final class PhysicalReplayContext {
         } else {
             livePoll.run();
             final PhysicalStep recording = RECORDING.get();
-            if (recording != null) recording.inputs.add(PhysicalInput.capture(input));
+            if (recording != null) {
+                recording.inputs.add(new Poll(PhysicalInput.capture(input), recording.inputRotation));
+                recording.inputRotation = null;
+            }
         }
     }
 
@@ -268,7 +285,8 @@ public final class PhysicalReplayContext {
         private final Map<Entity, PhysicalItemUse> itemUse = new IdentityHashMap<>();
         private final Map<FoodData, Boolean> foodEligibility = new IdentityHashMap<>();
         private final Map<LivingEntity, Map<EquipmentSlot, ItemStack>> equipment = new IdentityHashMap<>();
-        private final List<PhysicalInput> inputs = new ArrayList<>();
+        private Runnable inputRotation;
+        private final List<Poll> inputs = new ArrayList<>();
         private final Set<ClientInput> earlyInputs = Collections.newSetFromMap(new IdentityHashMap<>());
         private final Map<Entity, PhysicalCollisionCache.Snapshot> collisionInputs = new IdentityHashMap<>();
         private final Map<Entity, PhysicalCollisionCache> collisions = new IdentityHashMap<>();

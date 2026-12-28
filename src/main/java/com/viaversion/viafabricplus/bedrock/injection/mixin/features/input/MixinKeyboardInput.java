@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.input;
 
+import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraControls;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.ClientInput;
@@ -38,5 +39,6 @@ public abstract class MixinKeyboardInput extends ClientInput {
         final var player = Minecraft.getInstance().player;
         this.keyPresses = BedrockInputPermissions.filter(this.keyPresses, player != null && player.isPassenger());
         this.moveVector = BedrockInputPermissions.movement(this.keyPresses);
+        if (player != null) this.moveVector = BedrockCameraControls.apply(player, this.moveVector);
     }
 }
