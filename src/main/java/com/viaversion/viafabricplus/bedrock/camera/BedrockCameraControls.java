@@ -46,7 +46,7 @@ public final class BedrockCameraControls {
         if (scheme != Control_Scheme.camera_relative_strafe && scheme != Control_Scheme.player_relative_strafe) return false;
         final var client = Minecraft.getInstance();
         return client.player != null && !client.player.isPassenger() && client.gui.screen() == null
-                && BedrockCameraPosition.detachedView() != null && BedrockInputPermissions.current().allows(PlayerInputPermissions.Control.CAMERA);
+                && BedrockCameraPosition.detachedView() != null;
     }
 
     // A grabbed mouse reports unbounded coordinates. Discard excess motion at each edge.
@@ -102,7 +102,8 @@ public final class BedrockCameraControls {
         final CameraPose pose = BedrockCameraPosition.detachedView();
         final float cameraYaw = pose == null ? player.getYRot() : 180F - pose.orientation().angles().y() / CameraPose.DEGREES;
         final var input = new Position2f(keys.x, keys.y);
-        if (BedrockInputPermissions.current().allows(PlayerInputPermissions.Control.CAMERA)) {
+        // Detached steering turns the actor. The camera lock still blocks manual camera rotation.
+        if (pose != null || BedrockInputPermissions.current().allows(PlayerInputPermissions.Control.CAMERA)) {
             float yaw = CameraMovement.yaw(view.controlScheme(), input, player.getYRot(), cameraYaw);
             if (pointer) {
                 samplePointer();
