@@ -131,6 +131,7 @@
     "features.inventory.MixinNativeContainerScreenAdmission",
     "features.inventory.MixinNativeContainerAwaitingContents",
     "features.inventory.MixinBucketInteraction",
+    "features.inventory.MixinPortfolioUse",
     "features.inventory.MixinCartographyTableMenu",
     "features.inventory.MixinCartographyTableScreen",
     "features.inventory.MixinCartographyPacketListener",
