@@ -25,6 +25,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -35,6 +36,10 @@ public abstract class MixinLivingEntityRenderer {
     @WrapOperation(method = "extractRenderState", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/entity/LivingEntity;getScale()F"), require = 1, allow = 1)
     private float nativeActorScale(final LivingEntity entity, final Operation<Float> original) {
+        // ViaBedrock already accounts for the model size selected by Java age and salmon metadata.
+        if (entity.isBaby() || entity.getType() == EntityTypes.SALMON) {
+            return original.call(entity);
+        }
         final var snapshot = BedrockActorState.state(entity.getUUID());
         return snapshot == null ? original.call(entity) : snapshot.scale();
     }
