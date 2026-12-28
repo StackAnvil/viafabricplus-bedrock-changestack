@@ -420,9 +420,10 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
         final var target = this.wheelTarget;
         if (target == null) return super.mouseScrolled(x, y, horizontal, vertical);
         final double delta = NativeUiScroll.horizontal(target) && horizontal != 0 ? horizontal : vertical;
-        final float previous = this.scroll.getOrDefault(target.node(), 0F);
+        final float maximum = NativeUiScroll.maximum(target);
+        final float previous = Math.min(maximum, this.scroll.getOrDefault(target.node(), 0F));
         final float next = Math.clamp(previous - (float) delta * target.node().number("scroll_speed", 18),
-            0, NativeUiScroll.maximum(target));
+            0, maximum);
         if (next != previous) {
             if (this.wheelOrigin == null || this.wheelOrigin.view().node() != target.node())
                 this.wheelOrigin = new NativeUiLayout.ScrollOrigin(target, previous);
@@ -641,7 +642,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
             if (target != null) {
                 final float page = NativeUiScroll.horizontal(target) ? target.scrollViewport().width() : target.scrollViewport().height();
                 final float maximum = NativeUiScroll.maximum(target);
-                final float previous = this.scroll.getOrDefault(target.node(), 0F);
+                final float previous = Math.min(maximum, this.scroll.getOrDefault(target.node(), 0F));
                 final float value = switch (event.key()) {
                     case InputConstants.KEY_HOME -> 0;
                     case InputConstants.KEY_END -> maximum;
@@ -711,8 +712,9 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
                     : Math.max(0, start + extent - viewportStart - viewportExtent);
                 if (delta != 0) {
                     this.scrollAnimation(box.node(), true);
-                    this.scroll.put(box.node(), Math.clamp(this.scroll.getOrDefault(box.node(), 0F) + delta,
-                        0, NativeUiScroll.maximum(box)));
+                    final float maximum = NativeUiScroll.maximum(box);
+                    final float previous = Math.min(maximum, this.scroll.getOrDefault(box.node(), 0F));
+                    this.scroll.put(box.node(), Math.clamp(previous + delta, 0, maximum));
                     this.layout();
                 }
             }

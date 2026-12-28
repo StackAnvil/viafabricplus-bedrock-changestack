@@ -147,7 +147,9 @@ final class NativeContainerScroll {
         return true;
     }
 
-    private float offset(final NativeUiLayout.Box view) { return this.positions.getOrDefault(this.paths.get(view.node()), 0F); }
+    private float offset(final NativeUiLayout.Box view) {
+        return Math.min(NativeUiScroll.maximum(view), this.positions.getOrDefault(this.paths.get(view.node()), 0F));
+    }
     private void set(final NativeUiLayout.Box view, final float offset) {
         final float next = Math.clamp(offset, 0, NativeUiScroll.maximum(view));
         if (next != this.offset(view)) {

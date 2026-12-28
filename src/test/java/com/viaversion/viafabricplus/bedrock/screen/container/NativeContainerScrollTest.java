@@ -49,6 +49,9 @@ final class NativeContainerScrollTest {
         assertTrue(scroll.release());
         assertFalse(scroll.drag(root, 115, 10));
         assertFalse(scroll.release());
+        assertTrue(scroll.wheel(root, 10, 10, 0, 1));
+        root = layout(scroll, 150);
+        assertEquals(-132, root.children().getFirst().children().getFirst().bounds().y());
     }
 
     @Test
