@@ -418,9 +418,9 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
     }
 
     private boolean scrolled(final double x, final double y, final double horizontal, final double vertical) {
-        for (final NativeInput input : this.inputs.values()) {
-            if (input instanceof MultilineInput && input.widget().mouseScrolled(x, y, horizontal, vertical)) return true;
-        }
+        // Only the frontmost editor gets first refusal before its surrounding pane scrolls.
+        if (!this.inputs.isEmpty() && super.getChildAt(x, y).orElse(null) instanceof MultilineInput editor
+            && editor.mouseScrolled(x, y, horizontal, vertical)) return true;
         // A touchpad can send many deltas between frames. Hit-test once at a stationary pointer,
         // but clamp each delta separately so reversing at an edge starts moving immediately.
         if (this.wheelTarget == null || this.wheelX != x || this.wheelY != y) {

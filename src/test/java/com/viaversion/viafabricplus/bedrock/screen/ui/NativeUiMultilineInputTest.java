@@ -157,6 +157,35 @@ class NativeUiMultilineInputTest {
     }
 
     @Test
+    void wheelOnlyScrollsTheExposedPartOfAnEditor() throws Exception {
+        withGame((game, font) -> {
+            final String scene = """
+                {"format":1,"root":{"type":"panel","size":[100,36],"anchor_from":"top_left","anchor_to":"top_left",
+                  "children":[
+                    {"type":"edit_box","name":"editor","input":{"index":0},"enabled_newline":true,
+                     "anchor_from":"top_left","anchor_to":"top_left","size":[100,18]},
+                    {"type":"button","name":"overlay","action":1,"layer":5,
+                     "anchor_from":"top_left","anchor_to":"top_left","size":[50,18]}
+                  ]}}
+                """;
+            final var controller = mock(NativeUiController.class);
+            final var values = mock(NativeUiController.Inputs.class);
+            when(controller.inputs()).thenReturn(values);
+            when(controller.title()).thenReturn("");
+            when(controller.current()).thenReturn(true);
+            when(controller.root()).thenReturn(NativeUiScene.parse(scene, Set.of()).root());
+            when(values.maxLength(0)).thenReturn(100);
+            when(values.text(0)).thenReturn("aa\nbb\ncc\ndd");
+            when(values.placeholder(0)).thenReturn("");
+            final var screen = new NativeUiSceneScreen(controller);
+            screen.width = 200; screen.height = 100; screen.init();
+            assertFalse(screen.mouseScrolled(10, 5, 0, -2));
+            assertTrue(screen.mouseScrolled(75, 5, 0, -2));
+            screen.removed();
+        });
+    }
+
+    @Test
     void retainsTheAuthoredMultilineWidgetAndFocusAcrossControllerRefreshes() throws Exception {
         withGame((game, font) -> {
             final var inputNode = new JsonObject();
