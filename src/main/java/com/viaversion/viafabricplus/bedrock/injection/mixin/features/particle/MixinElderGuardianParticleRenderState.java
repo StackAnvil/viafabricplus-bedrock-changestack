@@ -1,0 +1,61 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2021-2026 the original authors
+ *                         - Florian Reuth <git@florianreuth.de>
+ *                         - RK_01/RaphiMC
+ * Copyright (C) 2023-2026 ViaVersion and contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+package com.viaversion.viafabricplus.bedrock.injection.mixin.features.particle;
+
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
+import com.viaversion.viafabricplus.ViaFabricPlus;
+import net.minecraft.util.Mth;
+import net.raphimc.viabedrock.api.BedrockProtocolVersion;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+
+@Mixin(targets = "net.minecraft.client.particle.ElderGuardianParticleGroup$ElderGuardianParticleRenderState")
+public abstract class MixinElderGuardianParticleRenderState {
+
+    @WrapOperation(method = "fromParticle", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;rotateDegrees(Lcom/mojang/math/Axis;F)V"))
+    private static void positionApparition(final PoseStack pose, final Axis axis, final float angle, final Operation<Void> original,
+                                           @Local(ordinal = 1) final float progress) {
+        if (!BedrockProtocolVersion.BEDROCK_LATEST.equals(ViaFabricPlus.api().targetVersion())) {
+            original.call(pose, axis, angle);
+            return;
+        }
+
+        final float phase = progress * 2F - 1F;
+        final float pitch = phase * phase * phase;
+        final float wobble = 1F - Math.abs(pitch);
+        original.call(pose, axis, 90F * pitch);
+        // Bedrock positions the apparition in camera space before Java scales the model.
+        pose.translate(0F, 0.5F, -3F);
+        pose.rotateDegrees(Axis.ZP, 2F * wobble * wobble * Mth.sin(progress * 50F));
+    }
+
+    @WrapWithCondition(method = "fromParticle", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;translate(FFF)V"))
+    private static boolean useJavaOffset(final PoseStack pose, final float x, final float y, final float z) {
+        return !BedrockProtocolVersion.BEDROCK_LATEST.equals(ViaFabricPlus.api().targetVersion());
+    }
+
+}

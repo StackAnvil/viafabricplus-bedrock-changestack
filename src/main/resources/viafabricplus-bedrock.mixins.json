@@ -341,6 +341,7 @@
     "features.sound.MixinBedrockCameraListener",
     "features.sound.MixinBedrockCustomMusic",
     "features.particle.MixinBedrockParticleEngine",
+    "features.particle.MixinElderGuardianParticleRenderState",
     "features.particle.MixinBedrockParticlePipelines",
     "features.particle.MixinBedrockParticleRenderType",
     "features.render.MixinBedrockHudVisibility",
