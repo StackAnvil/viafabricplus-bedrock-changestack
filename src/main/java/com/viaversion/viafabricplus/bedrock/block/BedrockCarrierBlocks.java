@@ -47,16 +47,25 @@ public final class BedrockCarrierBlocks implements ModInitializer {
     public static final String SIZE_PROPERTY = "viafabricplus.bedrock.reservedBlockStates";
     public static final String NAMESPACE = "viafabricplus-bedrock";
     public static final String EMPTY_MODEL = NAMESPACE + ":block/reserved_empty";
-    private static final int DEFAULT_SIZE = 16384;
+    private static final int DEFAULT_SIZE = 32_768;
     private static final List<Block> BLOCKS = new ArrayList<>();
     private static boolean protocolLoaded;
     private static boolean reserved;
 
+    static List<Identifier> carrierIds() {
+        final int requested = Integer.getInteger(SIZE_PROPERTY, DEFAULT_SIZE);
+        final int blocks = Math.ceilDiv(Math.max(0, requested), BedrockCarrierBlock.STATES);
+        final List<Identifier> ids = new ArrayList<>(blocks);
+        for (int index = 0; index < blocks; index++) {
+            ids.add(Identifier.fromNamespaceAndPath(NAMESPACE, "custom_carrier_" + index));
+        }
+        return ids;
+    }
+
     @Override
     public void onInitialize() {
-        final int blocks = Math.max(0, Integer.getInteger(SIZE_PROPERTY, DEFAULT_SIZE) + BedrockCarrierBlock.STATES - 1) / BedrockCarrierBlock.STATES;
-        for (int index = 0; index < blocks; index++) {
-            final ResourceKey<Block> key = ResourceKey.create(Registries.BLOCK, Identifier.fromNamespaceAndPath(NAMESPACE, "custom_carrier_" + index));
+        for (final Identifier id : carrierIds()) {
+            final ResourceKey<Block> key = ResourceKey.create(Registries.BLOCK, id);
             BLOCKS.add(Registry.register(BuiltInRegistries.BLOCK, key,
                     new BedrockCarrierBlock(BlockBehaviour.Properties.of().setId(key).noOcclusion().noLootTable())));
         }

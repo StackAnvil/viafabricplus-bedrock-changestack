@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.block;
 
+import com.google.gson.JsonParser;
 import net.raphimc.viabedrock.api.model.CustomBlockOffset;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -36,6 +37,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -49,6 +51,19 @@ class BedrockCustomBlockResourcesTest {
     @AfterEach
     void clear() {
         BedrockCustomBlockResources.clear();
+    }
+
+    @Test
+    void unusedCarrierBlocksHaveAnEmptyModelBeforeTheServerPackLoads() throws IOException {
+        for (final Identifier id : BedrockCarrierBlocks.carrierIds()) {
+            final String path = "/assets/" + id.getNamespace() + "/blockstates/" + id.getPath() + ".json";
+            try (final var stream = getClass().getResourceAsStream(path)) {
+                assertNotNull(stream, path);
+                final var definition = JsonParser.parseString(new String(stream.readAllBytes(), StandardCharsets.UTF_8));
+                final var fallback = definition.getAsJsonObject().getAsJsonObject("variants").getAsJsonObject("");
+                assertEquals(BedrockCarrierBlocks.EMPTY_MODEL, fallback.get("model").getAsString(), path);
+            }
+        }
     }
 
     @Test

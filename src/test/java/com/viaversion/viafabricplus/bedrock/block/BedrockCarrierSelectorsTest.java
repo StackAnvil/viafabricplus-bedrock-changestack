@@ -23,6 +23,7 @@ package com.viaversion.viafabricplus.bedrock.block;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -42,6 +43,14 @@ class BedrockCarrierSelectorsTest {
     static void bootstrap() {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
+    }
+
+    @Test
+    void mobMazeFitsWithoutBorrowingVanillaOrWaterloggedStates() {
+        // The reported session filled 18,604 carriers and left 10,341 unmapped states.
+        final long slots = BedrockCarrierBlocks.carrierIds().stream().distinct().count()
+                * BedrockCarrierBlock.SLOT.getPossibleValues().size();
+        assertTrue(slots >= 18_604 + 10_341, "Insufficient dry carrier slots: " + slots);
     }
 
     @Test
