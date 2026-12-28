@@ -21,11 +21,15 @@
 
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
+import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockHudOverlays;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeHudPayload.Kind;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.toasts.Toast;
 import net.minecraft.client.gui.components.toasts.ToastManager;
+import net.minecraft.client.gui.components.toasts.TutorialToast;
+import net.raphimc.viabedrock.api.BedrockProtocolVersion;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -34,6 +38,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** The native toast screen draws last, above the HUD and open screens, where Java draws its own toasts. It also hosts the matchmaking popup. */
 @Mixin(ToastManager.class)
 public abstract class MixinNativeToasts {
+    @Inject(method = "addToast", at = @At("HEAD"), cancellable = true, require = 1)
+    private void hideJavaTutorial(final Toast toast, final CallbackInfo ci) {
+        if (toast instanceof TutorialToast && !Minecraft.getInstance().hasSingleplayerServer()
+            && BedrockProtocolVersion.BEDROCK_LATEST.equals(ViaFabricPlus.api().targetVersion())) {
+            ci.cancel();
+        }
+    }
+
     @Inject(method = "extractRenderState", at = @At("TAIL"), require = 1)
     private void nativeToast(final GuiGraphicsExtractor graphics, final CallbackInfo ci) {
         BedrockHudOverlays.draw(Kind.TOAST, graphics, Minecraft.getInstance().getDeltaTracker());
