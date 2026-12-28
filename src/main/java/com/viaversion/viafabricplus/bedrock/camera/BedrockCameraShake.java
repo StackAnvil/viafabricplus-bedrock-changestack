@@ -36,10 +36,13 @@ public final class BedrockCameraShake {
     public static void accept(final CameraShakeState state) {
         if (state.sequence() <= sequence) return;
         advance();
-        if (state.command() != null && state.sequence() == sequence + 1) {
-            if (state.command().stop() || enabled())
-                TIMELINE.apply(state.command(), state.snapshot().seed());
-        } else if (enabled()) {
+        if (!enabled() || (state.command() != null && state.command().stop())) {
+            TIMELINE.clear();
+        } else if (state.command() != null && state.sequence() == sequence + 1
+                && TIMELINE.snapshot().events().size() < CameraShakeState.MAX_EVENTS) {
+            TIMELINE.apply(state.command(), state.snapshot().seed());
+        } else {
+            // A delayed client may still hold events that expired before the server added this one.
             TIMELINE.restore(state.snapshot());
             TIMELINE.advance(state.elapsed());
         }
