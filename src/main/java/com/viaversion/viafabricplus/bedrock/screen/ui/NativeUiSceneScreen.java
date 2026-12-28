@@ -349,7 +349,14 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
 
     private Map<NativeUiScene.Node, Boolean> interactive(final double x, final double y) {
         final Map<NativeUiScene.Node, Boolean> result = new IdentityHashMap<>();
-        for (final var draw : this.draws((int) x, (int) y)) if (draw.enabled() && draw.alpha() > 0) result.put(draw.box().node(), true);
+        // Keep ancestors for scroll traversal, but only let an uncovered scrollbar capture a press.
+        boolean uncovered = true;
+        for (final var draw : this.draws((int) x, (int) y).reversed()) {
+            if (!draw.enabled() || draw.alpha() <= 0) continue;
+            final var box = draw.box();
+            result.put(box.node(), uncovered);
+            if (box.node().interactive() && box.visibleBounds().contains(x, y)) uncovered = false;
+        }
         return result;
     }
 
@@ -529,7 +536,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
         }
         if (box.node().scroll()) {
             final var model = NativeUiScroll.model(box, this.scroll.getOrDefault(box.node(), 0F));
-            if (model != null && model.maximum() > 0 && interactive.containsKey(model.originalThumb().node())
+            if (model != null && model.maximum() > 0 && interactive.getOrDefault(model.originalThumb().node(), false)
                 && model.containsTrack(x, y)) return box;
         }
         return null;

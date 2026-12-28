@@ -691,7 +691,7 @@ final class NativeUiSceneScreenInteractionTest {
         });
     }
 
-    private static Controller scrollingButtons() {
+    private static Controller scrollingButtons(final JsonObject... overlays) {
         final var items = named(control("stack_panel", 192, 400, 0), "items");
         final var buttons = new JsonArray();
         for (int index = 0; index < 4; index++) {
@@ -718,10 +718,25 @@ final class NativeUiSceneScreenInteractionTest {
         root.addProperty("scrollbar_track", "track");
         root.addProperty("scrollbar_box", "thumb");
         root.add("children", children(stack));
+        for (final var overlay : overlays) root.getAsJsonArray("children").add(overlay);
         final var envelope = new JsonObject();
         envelope.addProperty("format", 1);
         envelope.add("root", root);
         return new Controller(NativeUiController.Activation.STAY, NativeUiScene.parse(envelope.toString(), Set.of()).root());
+    }
+
+    @Test
+    void buttonOverTheScrollbarReceivesTheClickWithoutScrolling() throws Exception {
+        final var overlay = named(control("button", 200, 20, 80), "overlay");
+        overlay.addProperty("action", 4);
+        overlay.addProperty("layer", 20);
+        final var controller = scrollingButtons(overlay);
+        withScreen(controller, (game, screen) -> {
+            assertTrue(screen.mouseClicked(event(196, 90), false));
+            screen.mouseReleased(event(196, 90));
+            assertTrue(screen.mouseClicked(event(50, 50), false));
+            assertEquals(List.of(4, 0), controller.responses);
+        });
     }
 
     @Test
