@@ -28,6 +28,7 @@ import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiSceneScreen;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import java.util.Optional;
+import java.util.function.Consumer;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -50,6 +51,7 @@ import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
 public final class BedrockServerSettings {
     static final Component FALLBACK_TITLE = Component.translatable("screen.viafabricplus.bedrock_server_settings");
     private static Screen settings;
+    private static Consumer<Button> addRow;
     private static ClientPacketListener owner;
     private static ServerSettingsFormMessage form;
     private static boolean answered;
@@ -64,22 +66,17 @@ public final class BedrockServerSettings {
     }
 
     /** Requests the form once for each settings screen of a Bedrock world. Later layout passes reuse that request. */
-    public static void open(final Screen screen) {
+    public static void open(final Screen screen, final Consumer<Button> addButton) {
         if (settings == screen) return;
         final Minecraft client = Minecraft.getInstance();
         final ClientPacketListener listener = client.getConnection();
         if (client.level == null || listener == null || !BedrockInputPermissions.isBedrockConnection()) return;
         settings = screen;
+        addRow = addButton;
         owner = listener;
         form = null;
         answered = false;
         listener.send(new ServerboundCustomClickActionPacket(Identifier.parse(ServerSettingsFormMessage.REQUEST_IDENTIFIER), Optional.empty()));
-    }
-
-    /** The row that opens the received form, or null while no unanswered form belongs to this screen. */
-    public static Button button(final Screen screen) {
-        if (screen != settings || form == null || answered || !BedrockNativeForms.current(owner)) return null;
-        return Button.builder(title(form), _ -> show(screen)).width(310).build();
     }
 
     /** Answers an unopened form when its settings screen closes. */
@@ -87,6 +84,7 @@ public final class BedrockServerSettings {
         if (screen != settings) return;
         if (form != null && !answered) respond(owner, form.formId(), closed());
         settings = null;
+        addRow = null;
         owner = null;
         form = null;
     }
@@ -96,7 +94,11 @@ public final class BedrockServerSettings {
         client.execute(() -> {
             if (listener != owner || settings == null || form != null || !BedrockNativeForms.current(listener)) return;
             form = message;
-            if (client.gui.screen() == settings) settings.resize(settings.width, settings.height);
+            final Screen screen = settings;
+            addRow.accept(Button.builder(title(message), button -> {
+                button.setVisible(false);
+                show(screen);
+            }).width(310).build());
         });
     }
 

@@ -45,9 +45,12 @@ public abstract class MixinOptionsScreenServerSettings extends Screen {
 
     @Inject(method = "init", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/layouts/HeaderAndFooterLayout;addToContents(Lnet/minecraft/client/gui/layouts/LayoutElement;)Lnet/minecraft/client/gui/layouts/LayoutElement;"))
     private void addServerSettings(final CallbackInfo ci, @Local final GridLayout.RowHelper rows) {
-        BedrockServerSettings.open(this);
-        final var button = BedrockServerSettings.button(this);
-        if (button != null) rows.addChild(button, 2);
+        // The layout survives resize. Append just the new row once the asynchronous reply arrives.
+        BedrockServerSettings.open(this, button -> {
+            rows.addChild(button, 2);
+            this.addRenderableWidget(button);
+            this.repositionElements();
+        });
     }
 
     @Inject(method = "onClose", at = @At("HEAD"))

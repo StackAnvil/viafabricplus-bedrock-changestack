@@ -32,6 +32,7 @@ import java.util.List;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
@@ -49,23 +50,27 @@ final class BedrockServerSettingsTest {
     @Test
     void settingsScreenRequestsOnceAndAnswersAnUnopenedFormAsClosed() throws Exception {
         final var screen = mock(Screen.class);
+        final var rows = new ArrayDeque<Button>();
         try (final var fixture = new Fixture(); final var singleton = MinecraftFixture.use(fixture.game)) {
-            BedrockServerSettings.open(screen);
-            BedrockServerSettings.open(screen);
+            BedrockServerSettings.open(screen, rows::add);
+            BedrockServerSettings.open(screen, rows::add);
             assertEquals("viabedrock:server_settings", fixture.sent().getFirst().id().toString());
-            assertNull(BedrockServerSettings.button(screen));
+            assertTrue(rows.isEmpty());
 
             BedrockServerSettings.accept(fixture.owner, new ServerSettingsFormMessage(0, 7, FORM));
             BedrockServerSettings.accept(fixture.owner, new ServerSettingsFormMessage(0, 8, FORM));
             while (!fixture.queue.isEmpty()) fixture.queue.removeFirst().run();
-            assertEquals("Realm Rules", BedrockServerSettings.button(screen).getMessage().getString());
+            assertEquals(1, rows.size());
+            assertEquals("Realm Rules", rows.removeFirst().getMessage().getString());
 
             BedrockServerSettings.close(screen);
             final var answers = fixture.sent();
             assertEquals(1, answers.size(), "one answer for the first form of this screen");
             assertEquals("viabedrock:server_settings/7", answers.getFirst().id().toString());
             assertTrue(((CompoundTag) answers.getFirst().payload().orElseThrow()).getBooleanOr("closed", false));
-            assertNull(BedrockServerSettings.button(screen));
+            BedrockServerSettings.accept(fixture.owner, new ServerSettingsFormMessage(0, 9, FORM));
+            while (!fixture.queue.isEmpty()) fixture.queue.removeFirst().run();
+            assertTrue(rows.isEmpty());
         } finally {
             BedrockServerSettings.close(screen);
         }
