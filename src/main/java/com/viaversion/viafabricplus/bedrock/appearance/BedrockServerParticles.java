@@ -62,9 +62,13 @@ public final class BedrockServerParticles {
         if (level == null || hook.isRemoved() || level.getEntity(hook.getId()) != hook) return;
         final Position3f position = new Position3f((float) hook.getX(), (float) hook.getY(), (float) hook.getZ());
         final float boxMinY = (float) hook.getBoundingBox().minY;
-        final Position3f waterPosition = message.waterPosition(position, boxMinY);
-        final var block = level.getBlockState(new BlockPos((int) waterPosition.x(), (int) waterPosition.y(), (int) waterPosition.z()));
-        final boolean water = block.is(Blocks.WATER);
+        final boolean water;
+        if (message.kind() == NativeFishingEvent.Kind.TEASE) {
+            final Position3f pos = message.waterPosition(position, boxMinY);
+            water = level.getBlockState(new BlockPos((int) pos.x(), (int) pos.y(), (int) pos.z())).is(Blocks.WATER);
+        } else {
+            water = false;
+        }
         final float sample = message.kind() == NativeFishingEvent.Kind.APPROACH ? level.getRandom().nextFloat() : 0F;
         final List<NativeFishingEvent.Emission> emissions = message.particles(position, boxMinY, hook.getBbWidth(), sample, water);
         if (!FeelFeature.NATIVE_PARTICLES.enabled()) {

@@ -33,6 +33,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.Connection;
 import net.minecraft.server.Bootstrap;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.projectile.FishingHook;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
@@ -59,10 +60,12 @@ class BedrockFishingFeedbackTest {
         Bootstrap.bootStrap();
     }
 
-    @Test
-    void javaBiteAppliesMotionAndShowsBubblesAndWakesWithoutWaitingForPacks() {
-        final Minecraft client = mock(Minecraft.class);
-        final var level = mock(ClientLevel.class);
+    private final Minecraft client = mock(Minecraft.class);
+    private final ClientLevel level = mock(ClientLevel.class);
+    private final FishingHook hook = mock(FishingHook.class);
+    private final UUID uuid = UUID.randomUUID();
+
+    private void receive(final NativeFishingEvent... events) {
         final var listener = mock(ClientPacketListener.class);
         final var connection = mock(Connection.class);
         client.level = level;
@@ -74,8 +77,6 @@ class BedrockFishingFeedbackTest {
             return null;
         }).when(client).execute(any(Runnable.class));
 
-        final var hook = mock(FishingHook.class);
-        final var uuid = UUID.randomUUID();
         when(hook.getId()).thenReturn(8);
         when(hook.getUUID()).thenReturn(uuid);
         when(level.getEntity(8)).thenReturn(hook);
@@ -84,7 +85,6 @@ class BedrockFishingFeedbackTest {
         when(hook.getZ()).thenReturn(3D);
         when(hook.getBoundingBox()).thenReturn(new AABB(0.875D, 4.5D, 2.875D, 1.125D, 4.75D, 3.125D));
         when(hook.getBbWidth()).thenReturn(0.25F);
-        when(level.getBlockState(new BlockPos(1, 4, 3))).thenReturn(Blocks.WATER.defaultBlockState());
         when(hook.getDeltaMovement()).thenReturn(new Vec3(0.125D, 0.25D, -0.5D));
 
         final var addon = mock(ViaFabricPlusBedrock.class);
@@ -94,9 +94,37 @@ class BedrockFishingFeedbackTest {
         try (final var minecraft = MinecraftFixture.use(client);
              final var installed = mockStatic(ViaFabricPlusBedrock.class)) {
             installed.when(ViaFabricPlusBedrock::impl).thenReturn(addon);
-            BedrockFishingFeedback.accept(connection, new NativeFishingEvent(8, uuid, NativeFishingEvent.Kind.BITE, 0F, 0F, 0F));
+            for (final var event : events) BedrockFishingFeedback.accept(connection, event);
         }
+    }
 
+    @Test
+    void approachUsesBothWakesAtTheFishPositionWithoutSamplingTerrain() {
+        final var random = mock(RandomSource.class);
+        when(level.getRandom()).thenReturn(random);
+        when(random.nextFloat()).thenReturn(0.1F);
+        receive(new NativeFishingEvent(8, uuid, NativeFishingEvent.Kind.APPROACH, -2.25F, 2.5F, 0F));
+        verify(level).addParticle(ParticleTypes.BUBBLE, -1.25D, 4.9F, 5.5D, 0D, 0.1F, 1D);
+        verify(level).addParticle(ParticleTypes.FISHING, -1.25D, 4.9F, 5.5D, -0.004F, 0.01F, 0D);
+        verify(level).addParticle(ParticleTypes.FISHING, -1.25D, 4.9F, 5.5D, 0.004F, 0.01F, -0D);
+        verify(level, never()).getBlockState(any(BlockPos.class));
+    }
+
+    @Test
+    void teaseUsesTheOffsetWaterBlockAndIgnoresDryOrReplacedHooks() {
+        when(level.getBlockState(new BlockPos(-2, 4, 5))).thenReturn(Blocks.WATER.defaultBlockState());
+        when(level.getBlockState(new BlockPos(1, 4, 3))).thenReturn(Blocks.STONE.defaultBlockState());
+        receive(new NativeFishingEvent(8, UUID.randomUUID(), NativeFishingEvent.Kind.TEASE, -2.25F, 2.5F, 0F),
+                new NativeFishingEvent(8, uuid, NativeFishingEvent.Kind.TEASE, 0F, 0F, 0F),
+                new NativeFishingEvent(8, uuid, NativeFishingEvent.Kind.TEASE, -2.25F, 2.5F, 0F));
+        verify(level).addParticle(ParticleTypes.SPLASH, -2D, 4D, 5D, 0.1F, 0.1F, 0.1F);
+        verify(level, never()).addParticle(ParticleTypes.SPLASH, 1D, 4D, 3D, 0.1F, 0.1F, 0.1F);
+    }
+
+    @Test
+    void javaBiteAppliesMotionAndShowsBubblesAndWakesWithoutWaitingForPacks() {
+        receive(new NativeFishingEvent(8, uuid, NativeFishingEvent.Kind.BITE, 0F, 0F, 0F));
+        verify(level, never()).getBlockState(any(BlockPos.class));
         verify(hook).setDeltaMovement(0.125D, -0.25D, -0.5D);
         verify(level).addParticle(ParticleTypes.BUBBLE, 1D, 5D, 3D, 6D, 0D, 0.25D);
         verify(level, times(2)).addParticle(ParticleTypes.FISHING, 1D, 5D, 3D, 6D, 0D, 0.25D);
