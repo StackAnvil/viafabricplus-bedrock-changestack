@@ -97,7 +97,9 @@ class NativeUiMultilineInput extends AbstractWidget {
 
     final void configure(final NativeUiLayout.Rect bounds, final int color, final boolean shadow) {
         final int width = Math.max(1, Math.round(bounds.width()));
-        this.setRectangle(width, Math.max(1, Math.round(bounds.height())), Math.round(bounds.x()), Math.round(bounds.y()));
+        final int height = Math.max(1, Math.round(bounds.height()));
+        final boolean resized = width != this.layoutWidth || height != this.height;
+        this.setRectangle(width, height, Math.round(bounds.x()), Math.round(bounds.y()));
         this.textColor = color;
         this.shadow = shadow;
         if (width != this.layoutWidth) {
@@ -113,7 +115,7 @@ class NativeUiMultilineInput extends AbstractWidget {
             this.listen();
         }
         this.scroll = Math.clamp(this.scroll, 0, this.maximumScroll());
-        if (this.isFocused()) this.revealCursor();
+        if (resized && this.isFocused()) this.revealCursor();
     }
 
     public final void setEditable(final boolean editable) {

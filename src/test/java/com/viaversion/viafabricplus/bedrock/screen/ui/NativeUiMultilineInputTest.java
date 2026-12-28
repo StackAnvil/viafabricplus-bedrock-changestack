@@ -119,7 +119,11 @@ class NativeUiMultilineInputTest {
             assertEquals(6, input.cursor());
             input.onClick(click(22, 29, 1), false);
             assertEquals("cc\ndd", input.selectedText());
+            input.setFocused(true);
             assertTrue(input.mouseScrolled(12, 22, 0, 2));
+            input.configure(new NativeUiLayout.Rect(10, 20, 60, 18), -1, false);
+            assertFalse(input.mouseScrolled(12, 22, 0, 1), "Refreshing the same viewport must keep the first line visible");
+            input.setFocused(false);
             final var graphics = mock(GuiGraphicsExtractor.class);
             input.extractWidgetRenderState(graphics);
             verify(graphics).text(font, "aa", 10, 20, -1, false);
