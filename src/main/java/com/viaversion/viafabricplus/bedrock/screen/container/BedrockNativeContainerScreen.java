@@ -909,6 +909,21 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         return this.tooltipData;
     }
 
+    private void applyScroll(final boolean released) {
+        try {
+            this.scrollAnimation(released);
+            if (this.stale()) {
+                this.refresh();
+            } else if (this.scroll.moved()) {
+                // Reuse the current controls unless scrolling brought new collection rows into view.
+                this.layout(this.animationTime(), this.pointerX, this.pointerY);
+                if (this.updateWindows()) this.refresh();
+            }
+        } catch (final RuntimeException error) {
+            this.fallback(error);
+        }
+    }
+
     private void scrollAnimation(final boolean released) {
         final var target = this.scroll.animationTarget();
         if (target == null || this.lifecycle == null) return;
@@ -1837,8 +1852,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         if (!this.current()) return false;
         if (this.waitingForPreference()) return true;
         if (!this.scroll.wheel(this.root, x, y, horizontal, vertical)) return super.mouseScrolled(x, y, horizontal, vertical);
-        this.scrollAnimation(true);
-        this.refreshSafely();
+        this.applyScroll(true);
         return true;
     }
 
@@ -1895,8 +1909,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && this.scroll.press(this.root, event.x(), event.y())) {
             // Scroll capture does not replace the authored controller's held-state callback.
             if (componentEvent != null) this.bookkeepingEvents(componentEvent);
-            this.scrollAnimation(false);
-            this.refreshSafely();
+            this.applyScroll(false);
             return true;
         }
         final String input = componentSource;
@@ -2483,8 +2496,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         if (this.capturedButtons.contains(event.button())) return true;
         if (!this.current()) return false;
         if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && this.scroll.drag(this.root, event.x(), event.y())) {
-            this.scrollAnimation(false);
-            this.refreshSafely();
+            this.applyScroll(false);
             return true;
         }
         return this.actionScope.subset() || super.mouseDragged(event, dx, dy);
@@ -2552,8 +2564,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         }
         if (this.consumedReleases.contains(event.button())) return true;
         if (!this.current()) return false;
-        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && this.scroll.release()) {
-            this.scrollAnimation(true);
+        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && this.scroll.release(this.root, event.x(), event.y())) {
+            this.applyScroll(true);
             return true;
         }
         return this.actionScope.subset() || super.mouseReleased(event);

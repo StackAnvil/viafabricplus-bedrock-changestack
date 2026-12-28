@@ -32,7 +32,7 @@ import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
 
 /** Prepared held geometry ancestry, with binding expressions resolved separately each frame. */
 final class BedrockHeldAttachableBindings {
-    private final List<List<RenderedBone>> ancestry;
+    private final List<List<HandBone>> ancestry;
 
     BedrockHeldAttachableBindings(final BedrockGeometryModel geometry) {
         this(geometry, Set.of());
@@ -45,10 +45,10 @@ final class BedrockHeldAttachableBindings {
         }
         final Map<String, Bone> bones = new HashMap<>();
         geometry.bones().forEach(bone -> bones.put(bone.getName(), bone));
-        final List<List<RenderedBone>> ancestry = new ArrayList<>();
+        final List<List<HandBone>> ancestry = new ArrayList<>();
         for (final Bone bone : geometry.bones()) {
             if (bone.getCubes().isEmpty() && !textureMeshBones.contains(bone.getName())) continue;
-            final List<RenderedBone> chain = new ArrayList<>();
+            final List<HandBone> chain = new ArrayList<>();
             final Set<String> visited = new HashSet<>();
             Bone ancestor = bone;
             while (ancestor != null) {
@@ -57,8 +57,12 @@ final class BedrockHeldAttachableBindings {
                     return;
                 }
                 final String name = ancestor.getName();
-                final String copiedName = name.replace("_", "");
-                chain.add(new RenderedBone(name, copiedName.equalsIgnoreCase("rightitem") || copiedName.equalsIgnoreCase("leftitem")));
+                // Some held models copy the arm and animate their own grip instead of copying the item bone.
+                final boolean copiedHand = switch (BedrockAnimatedModel.normalize(name)) {
+                    case "rightitem", "leftitem", "rightarm", "leftarm" -> true;
+                    default -> false;
+                };
+                chain.add(new HandBone(name, copiedHand));
                 ancestor = bones.get(ancestor.getParent());
             }
             ancestry.add(List.copyOf(chain));
@@ -68,8 +72,8 @@ final class BedrockHeldAttachableBindings {
 
     boolean hasBindingPath(final Set<String> declarations) {
         return this.ancestry != null && !this.ancestry.isEmpty() && this.ancestry.stream()
-                .allMatch(chain -> chain.stream().anyMatch(bone -> bone.copiedItem() || declarations.contains(bone.name())));
+                .allMatch(chain -> chain.stream().anyMatch(bone -> bone.copiedHand() || declarations.contains(bone.name())));
     }
 
-    private record RenderedBone(String name, boolean copiedItem) {}
+    private record HandBone(String name, boolean copiedHand) {}
 }

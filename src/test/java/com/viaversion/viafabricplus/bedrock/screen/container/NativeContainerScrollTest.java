@@ -51,6 +51,19 @@ final class NativeContainerScrollTest {
         assertFalse(scroll.release());
     }
 
+    @Test
+    void releasePlacesTheThumbAndContentEvenWithoutAnIntermediateDragFrame() {
+        final var scroll = new NativeContainerScroll();
+        var root = layout(scroll, 100);
+        assertTrue(scroll.press(root, 115, 10));
+        assertTrue(scroll.release(root, 135, 60));
+        root = layout(scroll, 100);
+        assertEquals(-150F, root.children().getFirst().children().getFirst().bounds().y(), .001F);
+        assertEquals(50F, root.children().getLast().children().getFirst().bounds().y(), .001F);
+        assertFalse(scroll.drag(root, 115, 80));
+        assertFalse(scroll.release(root, 115, 10));
+    }
+
     private static NativeUiLayout.Box layout(final NativeContainerScroll scroll, final int height) {
         final var scene = NativeUiScene.parse("""
             {"format":1,"root":{"name":"view","type":"scroll_view","size":[120,"100%"],

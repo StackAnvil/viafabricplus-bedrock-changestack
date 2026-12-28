@@ -342,7 +342,7 @@ public final class BedrockAnimatedModel {
     // Animation channels name the same bones on every frame.
     private static final Map<String, String> NORMALIZED = new ConcurrentHashMap<>();
 
-    private static String normalize(final String name) {
+    static String normalize(final String name) {
         final String cached = NORMALIZED.get(name);
         if (cached != null) return cached;
         final String lowered = name.toLowerCase(Locale.ROOT).replace("_", "");

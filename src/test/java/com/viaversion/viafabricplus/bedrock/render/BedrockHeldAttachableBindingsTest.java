@@ -90,6 +90,25 @@ final class BedrockHeldAttachableBindingsTest {
     }
 
     @Test
+    void heldGeometryFollowsACopiedArmWithoutAnItemBone() throws Exception {
+        for (final String arm : List.of("rightArm", "left_arm")) {
+            final var probe = geometry("""
+                    {"name":"body","pivot":[0,24,0]},
+                    {"name":"%s","parent":"body","pivot":[-5,22,0]},
+                    {"name":"grip","parent":"%s","pivot":[0,0,0]},
+                    {"name":"tip","parent":"grip","pivot":[0,0,0],"cubes":[{"origin":[-2.5,-1.5,-7],"size":[5,5,10],"uv":[0,0]}]}
+                    """.formatted(arm, arm));
+            assertTrue(new BedrockHeldAttachableBindings(probe).hasBindingPath(Set.of()));
+            final var model = BedrockGeometry.animatedModel(probe, Map.of());
+            model.pose(Map.of());
+            final var offset = new Matrix4f().translation(3, -2, 1).rotateX(.4F);
+            final var expected = new Matrix4f(offset).mul(model.boneMatrix("tip"));
+            model.bind(Map.of(arm.equals("rightArm") ? "rightarm" : "leftarm", offset));
+            assertTrue(expected.equals(model.boneMatrix("tip"), .000002F));
+        }
+    }
+
+    @Test
     void rejectsMobBodyEquipmentWithoutChangingBoundOrLegacyHeldModels() throws Exception {
         final var harness = geometry("""
                 {"name":"body","pivot":[0,0,0],"cubes":[{"origin":[-33.5,0.5,-33.5],"size":[67,67,67],"uv":[0,0]}]},

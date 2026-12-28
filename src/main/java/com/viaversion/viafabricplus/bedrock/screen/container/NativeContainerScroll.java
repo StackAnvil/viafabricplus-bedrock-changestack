@@ -35,8 +35,10 @@ final class NativeContainerScroll {
     private String dragging;
     private NativeUiScene.Node animationTarget;
     private float grab;
+    private boolean moved;
 
     Map<NativeUiScene.Node, Float> offsets(final NativeUiScene.Node root) {
+        this.moved = false;
         final String target = this.paths.get(this.animationTarget);
         this.paths.clear();
         final Map<NativeUiScene.Node, Float> result = new IdentityHashMap<>();
@@ -45,6 +47,8 @@ final class NativeContainerScroll {
             .map(Map.Entry::getKey).findFirst().orElse(null);
         return result;
     }
+
+    boolean moved() { return this.moved; }
 
     NativeUiScene.Node animationTarget() { return this.animationTarget; }
 
@@ -125,6 +129,11 @@ final class NativeContainerScroll {
         return null;
     }
 
+    boolean release(final NativeUiLayout.Box root, final double x, final double y) {
+        // Java may deliver button release before a frame has sampled the last pointer motion.
+        return this.drag(root, x, y) && this.release();
+    }
+
     boolean release() {
         if (this.dragging == null) return false;
         this.dragging = null;
@@ -133,7 +142,11 @@ final class NativeContainerScroll {
 
     private float offset(final NativeUiLayout.Box view) { return this.positions.getOrDefault(this.paths.get(view.node()), 0F); }
     private void set(final NativeUiLayout.Box view, final float offset) {
-        this.positions.put(this.paths.get(view.node()), Math.clamp(offset, 0, NativeUiScroll.maximum(view)));
+        final float next = Math.clamp(offset, 0, NativeUiScroll.maximum(view));
+        if (next != this.offset(view)) {
+            this.positions.put(this.paths.get(view.node()), next);
+            this.moved = true;
+        }
     }
 
     private NativeUiLayout.Box find(final NativeUiLayout.Box box, final String path) {
