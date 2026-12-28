@@ -33,6 +33,7 @@ import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.state.level.ParticlesRenderState;
 import net.minecraft.core.particles.ItemParticleOption;
 import net.minecraft.core.particles.ParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.world.item.Items;
 import net.raphimc.viabedrock.api.BedrockProtocolVersion;
 import org.spongepowered.asm.mixin.Mixin;
@@ -44,8 +45,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(ParticleEngine.class)
 public abstract class MixinBedrockParticleEngine {
     @Inject(method = "createParticle", at = @At("RETURN"))
-    private void placeImpactFragments(final ParticleOptions options, final double x, final double y, final double z,
-                                      final double dx, final double dy, final double dz, final CallbackInfoReturnable<Particle> ci) {
+    private void configureBedrockParticle(final ParticleOptions options, final double x, final double y, final double z,
+                                          final double dx, final double dy, final double dz, final CallbackInfoReturnable<Particle> ci) {
+        if (options == ParticleTypes.ELDER_GUARDIAN) {
+            final Particle apparition = ci.getReturnValue();
+            if (apparition != null && BedrockProtocolVersion.BEDROCK_LATEST.equals(ViaFabricPlus.api().targetVersion())) {
+                apparition.setLifetime(50);
+            }
+            return;
+        }
         if (!(options instanceof ItemParticleOption item) || !(item.getItem().is(Items.ICE_BALL) || item.getItem().is(Items.SNOWBALL))) return;
         final Particle particle = ci.getReturnValue();
         final var level = Minecraft.getInstance().level;
