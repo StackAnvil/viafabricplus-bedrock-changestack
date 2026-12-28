@@ -214,6 +214,7 @@
     "features.render.MixinLivingEntityRenderer",
     "features.render.MixinLivingEntityBodyRotation",
     "features.render.MixinLivingEntityRevival",
+    "features.render.MixinWolfWetness",
     "features.render.MixinOptionsEmote",
     "features.input.MixinOptionsMatchmakingExit",
     "features.render.MixinAvatarAnimationState",
