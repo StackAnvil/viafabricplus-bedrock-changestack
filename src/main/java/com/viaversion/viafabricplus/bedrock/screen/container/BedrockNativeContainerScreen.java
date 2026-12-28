@@ -916,7 +916,13 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                 this.refresh();
             } else if (this.scroll.moved()) {
                 // Reuse the current controls unless scrolling brought new collection rows into view.
-                this.layout(this.animationTime(), this.pointerX, this.pointerY);
+                final long now = this.animationTime();
+                this.lifecycle.advance(now);
+                final boolean layoutChanged = this.lifecycle.animations().layoutRevision() != this.layoutRevision;
+                final boolean visualChanged = this.nativeInput.visualRevision() != this.nativeInputRevision;
+                if (!this.partialLayout(now, this.pointerX, this.pointerY, layoutChanged, visualChanged)) {
+                    this.layout(now, this.pointerX, this.pointerY);
+                }
                 if (this.updateWindows()) this.refresh();
             }
         } catch (final RuntimeException error) {
@@ -982,6 +988,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         if (this.solver == null || this.solvedScene != this.scene || this.solvedWidth != this.width || this.solvedHeight != this.height) return false;
         final var animations = this.lifecycle.animations();
         if (layoutChanged && animations.structureRevision() != this.structureRevision) return false;
+        if (this.scroll.moved() && !this.scroll.apply(this.solver)) return false;
         if (this.authoredController()) this.nativeInput.prepare(this.scene);
         final var cursor = new NativeUiCursorPlacement((float) this.pointerX, (float) this.pointerY, true);
         NativeUiLayout.Box root = null;

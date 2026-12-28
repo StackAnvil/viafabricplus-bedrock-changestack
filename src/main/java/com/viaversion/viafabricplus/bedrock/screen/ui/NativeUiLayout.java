@@ -58,6 +58,8 @@ public final class NativeUiLayout {
     private int work;
     // The last solved tree before cursor placement, kept for partial updates.
     private Box unpositioned;
+    private ScrollOrigin scrollOrigin;
+    private Box scrolledView;
     private Rect viewport;
     private Map<NativeUiScene.Node, Float> scroll = Map.of();
     private Set<NativeUiScene.Node> hidden = Set.of();
@@ -141,6 +143,23 @@ public final class NativeUiLayout {
             states.add(hidden);
             hidden = next;
         }
+    }
+
+    /** Moves an already measured scroll view. A later pointer or button update must keep the new offset. */
+    public boolean scrollTo(final NativeUiScene.Node node, final float offset) {
+        if (this.unpositioned == null || !node.scroll()) return false;
+        final Box view = find(this.unpositioned, node);
+        if (view == null) return false;
+        // A resize, animation or button update can replace the view while the thumb is still captured.
+        if (view != this.scrolledView) this.scrollOrigin = new ScrollOrigin(view, this.scroll.getOrDefault(node, 0F));
+        final float next = Math.clamp(offset, 0, NativeUiScroll.maximum(view));
+        final Box moved = this.scrollOrigin.move(this.unpositioned, next);
+        if (moved == null) return false;
+        this.unpositioned = moved;
+        this.scrolledView = find(moved, node);
+        this.scroll = new IdentityHashMap<>(this.scroll);
+        this.scroll.put(node, next);
+        return true;
     }
 
     /**

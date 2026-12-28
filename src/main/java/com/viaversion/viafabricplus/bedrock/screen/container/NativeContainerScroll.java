@@ -50,6 +50,13 @@ final class NativeContainerScroll {
 
     boolean moved() { return this.moved; }
 
+    boolean apply(final NativeUiLayout solver) {
+        final Float offset = this.positions.get(this.paths.get(this.animationTarget));
+        if (offset == null || !solver.scrollTo(this.animationTarget, offset)) return false;
+        this.moved = false;
+        return true;
+    }
+
     NativeUiScene.Node animationTarget() { return this.animationTarget; }
 
     private void index(final NativeUiScene.Node node, final String parent, final Map<NativeUiScene.Node, Float> result) {

@@ -999,6 +999,17 @@ final class NativeUiLayoutTest {
         assertFalse(model.containsTrack(121, model.start() + 5));
         assertEquals(model.thumb(), model.originalThumb().bounds());
         assertEquals(model.thumb().height(), model.originalThumb().children().getFirst().bounds().height(), .001F);
+        final var pointer = new NativeUiCursorPlacement(12, 15, true);
+        final var reference = new NativeUiLayout(_ -> new NativeUiLayout.Size(0, 0));
+        for (final float offset : new float[]{111.25F, 197.5F, 0F, 200F}) {
+            assertTrue(solver.scrollTo(scene.root(), offset));
+            final var expected = reference.layout(scene.root(), 320, 100, Map.of(scene.root(), offset));
+            final var actual = solver.reposition(pointer);
+            assertEquals(expected.children().getFirst(), actual.children().getFirst());
+            assertEquals(NativeUiScroll.model(expected, offset).originalThumb().bounds().y(),
+                NativeUiScroll.model(actual, offset).originalThumb().bounds().y(), .001F);
+        }
+        assertEquals(100F, scroll.get(scene.root()));
         scroll.put(scene.root(), 200F);
         final var resized = solver.layout(scene.root(), 320, 150, scroll);
         final var resizedModel = NativeUiScroll.model(resized, 200);
@@ -1006,6 +1017,8 @@ final class NativeUiLayoutTest {
         assertEquals(150, resizedModel.offset());
         assertEquals(75, resizedModel.thumb().height());
         assertEquals(75, resizedModel.thumb().y());
+        assertTrue(solver.scrollTo(scene.root(), 50F));
+        assertEquals(reference.layout(scene.root(), 320, 150, Map.of(scene.root(), 50F)), solver.reposition(pointer));
     }
 
     @Test
