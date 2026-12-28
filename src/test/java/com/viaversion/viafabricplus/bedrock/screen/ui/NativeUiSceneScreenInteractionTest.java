@@ -747,6 +747,7 @@ final class NativeUiSceneScreenInteractionTest {
         overlay.addProperty("layer", 20);
         final var controller = scrollingButtons(overlay);
         withScreen(controller, (game, screen) -> {
+            screen.mouseScrolled(196, 90, 0, -100);
             assertTrue(screen.mouseClicked(event(196, 90), false));
             screen.mouseReleased(event(196, 90));
             assertTrue(screen.mouseClicked(event(50, 50), false));

@@ -349,13 +349,18 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
 
     private Map<NativeUiScene.Node, Boolean> interactive(final double x, final double y) {
         final Map<NativeUiScene.Node, Boolean> result = new IdentityHashMap<>();
-        // Keep ancestors for scroll traversal, but only let an uncovered scrollbar capture a press.
-        boolean uncovered = true;
+        // Wheel input can pass through a pane's own controls, but not a separate overlay.
+        NativeUiScene.Node hit = null;
         for (final var draw : this.draws((int) x, (int) y).reversed()) {
             if (!draw.enabled() || draw.alpha() <= 0) continue;
             final var box = draw.box();
+            boolean uncovered = hit == null;
+            if (!uncovered && box.node().scroll()) {
+                final var content = NativeUiScroll.descendant(box, box.node().string("scroll_content", ""));
+                uncovered = find(content == null ? box : content, hit) != null;
+            }
             result.put(box.node(), uncovered);
-            if (box.node().interactive() && box.visibleBounds().contains(x, y)) uncovered = false;
+            if (hit == null && box.node().interactive() && box.visibleBounds().contains(x, y)) hit = box.node();
         }
         return result;
     }
@@ -537,7 +542,8 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
             if (target != null && (front == null || target.layer() >= front.layer())) front = target;
         }
         if (front != null || !box.node().scroll()) return front;
-        if (!trackOnly) return box.bounds().contains(x, y) && NativeUiScroll.maximum(box) > 0 ? box : null;
+        if (!trackOnly) return interactive.get(box.node()) && box.bounds().contains(x, y)
+            && NativeUiScroll.maximum(box) > 0 ? box : null;
         final var model = NativeUiScroll.model(box, this.scroll.getOrDefault(box.node(), 0F));
         return model != null && model.maximum() > 0 && interactive.getOrDefault(model.originalThumb().node(), false)
             && model.containsTrack(x, y) ? box : null;
