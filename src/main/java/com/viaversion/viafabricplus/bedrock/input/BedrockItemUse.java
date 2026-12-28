@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.input;
 
+import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraItem;
 import com.viaversion.viafabricplus.bedrock.inventory.TrapdoorPlacement;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockItemMetadata;
 import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
@@ -231,6 +232,10 @@ public final class BedrockItemUse {
     public static InteractionResult blockResult(final InteractionResult result, final InteractionHand hand) {
         final var player = Minecraft.getInstance().player;
         if (held && hand == InteractionHand.MAIN_HAND && player != null && result == InteractionResult.PASS) {
+            // A camera block use places a tripod. Falling through would also take a handheld photo.
+            if (BedrockCameraItem.camera(player.getMainHandItem())) {
+                return InteractionResult.CONSUME;
+            }
             // Paper cannot predict placement. Pace retries without reporting a successful prediction.
             final var data = player.getMainHandItem().get(DataComponents.CUSTOM_DATA);
             pacedAttempt |= data != null && data.copyTag().getBooleanOr(ItemDataRewriter.BEDROCK_BLOCK_PLACER_TAG, false);
