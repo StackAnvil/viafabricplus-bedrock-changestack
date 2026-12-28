@@ -560,6 +560,24 @@ final class BedrockActorQueriesTest {
     }
 
     @Test
+    void vibrationTimeContinuesPastTheTendrilAnimationAndResetsOnReplacement() {
+        final var actor = mock(Entity.class);
+        final var level = mock(Level.class);
+        when(actor.level()).thenReturn(level);
+        when(level.getGameTime()).thenReturn(100L, 100L, 100L, 130L, 134L, 135L, 136L);
+        final var state = timedActor(UUID.randomUUID(), UUID.randomUUID(), Set.of(), 0);
+        final String query = "time_since_last_vibration_detection";
+        assertFalse(BedrockActorQueries.actorState(actor, state).containsKey(query));
+        BedrockActorQueries.vibrationDetected(actor, state);
+        assertEquals(0F, BedrockActorQueries.actorState(actor, state).get(query));
+        assertEquals(1.5F, BedrockActorQueries.actorState(actor, state).get(query));
+        BedrockActorQueries.vibrationDetected(actor, state);
+        assertEquals(0.05F, BedrockActorQueries.actorState(actor, state).get(query));
+        final var replacement = timedActor(state.uuid(), UUID.randomUUID(), Set.of(), 0);
+        assertFalse(BedrockActorQueries.actorState(actor, replacement).containsKey(query));
+    }
+
+    @Test
     void advancesTheHeartbeatPhaseOverTheSyncedIntervalAndRestartsAfterIt() {
         final var warden = mock(Entity.class);
         final var level = mock(Level.class);

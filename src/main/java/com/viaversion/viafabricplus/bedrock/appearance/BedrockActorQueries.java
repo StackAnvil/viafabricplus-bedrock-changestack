@@ -49,7 +49,6 @@ import net.minecraft.world.entity.animal.equine.ZombieHorse;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Leashable;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.entity.monster.Enderman;
 import net.minecraft.world.entity.monster.Guardian;
 import net.minecraft.client.Minecraft;
@@ -307,6 +306,15 @@ public final class BedrockActorQueries {
     // A Java carrier can outlive a native actor. Weak identity keys also separate carriers with reused entity IDs.
     private static final Map<Entity, ActorClocks> CLOCKS = new MapMaker().weakKeys().makeMap();
 
+    private static final Map<Entity, Vibration> VIBRATIONS = new MapMaker().weakKeys().makeMap();
+
+    private record Vibration(UUID lifetime, long tick) {
+    }
+
+    public static void vibrationDetected(final Entity actor, final NativeActorMessage.Snapshot state) {
+        VIBRATIONS.put(actor, new Vibration(state.lifetime(), actor.level().getGameTime()));
+    }
+
     private record ActorClocks(UUID lifetime, long sneeze, long roll, long beat) {
         private static final long INACTIVE = Long.MIN_VALUE;
 
@@ -512,12 +520,10 @@ public final class BedrockActorQueries {
         queries.put("sneeze_counter", clocks == null ? 0F : ActorClocks.count(clocks.sneeze, gameTime));
         queries.put("roll_counter", clocks == null ? 0F : ActorClocks.count(clocks.roll, gameTime));
         queries.put("heartbeat_phase", interval <= 0 ? 0F : (float) (gameTime - clocks.beat) / interval);
-        // query.time_since_last_vibration_detection (0x142cbac30) is the seconds since the vibration listener last
-        // detected something. Java's warden keeps the same moment as a 10 tick tendril countdown, which also matches the
-        // vanilla 0.5 second tendril animation, so the countdown gives the elapsed ticks until it ends.
-        if (actor instanceof Warden warden) {
-            final int tendril = Math.round(warden.getTendrilAnimation(1F) * 10F);
-            queries.put("time_since_last_vibration_detection", tendril > 0 ? (10 - tendril) * .05F : .5F);
+        // The native query (0x14196e1b0) measures level ticks from actor event 77, even after tendril motion ends.
+        final var vibration = VIBRATIONS.get(actor);
+        if (vibration != null && state != null && vibration.lifetime().equals(state.lifetime())) {
+            queries.put("time_since_last_vibration_detection", Math.max(0L, gameTime - vibration.tick()) * 0.05F);
         }
         // query.tail_angle (0x142cb9480) answers only for the wolf: 1.5393804 while ANGRY (25), the tamed health curve
         // while TAMED (28) and pi / 5 otherwise. Java's own tail angle uses a different tamed curve.
