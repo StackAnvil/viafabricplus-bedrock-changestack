@@ -162,6 +162,7 @@
     "features.render.MixinBedrockActorPreparedRenderType",
     "features.render.MixinBedrockActorSubmission",
     "features.render.MixinBedrockCatAnimation",
+    "features.render.MixinBedrockMinecartFuse",
     "features.render.MixinBedrockHeldItemShading",
     "features.render.MixinBedrockCloudFog",
     "features.render.MixinBedrockCloudPipelines",
