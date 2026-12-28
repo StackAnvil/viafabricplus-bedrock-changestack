@@ -21,7 +21,6 @@
 
 package com.viaversion.viafabricplus.bedrock.render.fog;
 
-import com.viaversion.viafabricplus.bedrock.settings.base.OptionalPayload;
 import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import com.viaversion.viafabricplus.bedrock.render.light.BedrockLightmapExtractor;
 import com.viaversion.viafabricplus.bedrock.render.light.BedrockLightmapMath;
@@ -33,6 +32,7 @@ import java.util.Map;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -45,6 +45,7 @@ import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.material.FogType;
+import net.raphimc.viabedrock.api.model.FogState;
 import net.raphimc.viabedrock.protocol.data.enums.Dimension;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
@@ -83,17 +84,16 @@ public final class BedrockFog {
                     dimension == Dimension.END, BedrockLightmapMath.levels(dimension == Dimension.NETHER).at(light));
             }
         });
-        OptionalPayload.register(FogPayload.TYPE, FogPayload.CODEC,
-                FogPayload.class, FeelFeature.NATIVE_FOG::enabled);
-        FeelFeature.NATIVE_FOG.onInit((listener, client) -> {
+        PayloadTypeRegistry.clientboundPlay().register(FogPayload.TYPE, FogPayload.CODEC);
+        ClientPlayConnectionEvents.INIT.register((listener, client) -> {
             BedrockEndSkyTexture.clear();
             owner = listener;
             clearFrame();
-            final long generation = SESSION.begin();
+            final long generation = SESSION.begin(FeelFeature.NATIVE_FOG.enabled());
             BedrockWaterSurface.biomeTransparency(Map.of());
             ClientPlayNetworking.registerReceiver(FogPayload.TYPE, (payload, context) -> {
                 if (client.getConnection() != listener || !SESSION.accept(generation, payload.state())) return;
-                final Map<String, Float> transparency = payload.state().waterOpacity();
+                final Map<String, Float> transparency = SESSION.snapshot().waterOpacity();
                 if (transparency.isEmpty() && !BedrockWaterSurface.hasBiomeTransparency()) return;
                 BedrockWaterSurface.biomeTransparency(transparency);
                 // Water meshed before the payload arrived still carries the default transparency.
@@ -122,7 +122,7 @@ public final class BedrockFog {
         final FogType fluid = camera.getFogType();
         final boolean spectator = camera.entity() instanceof Player player && player.isSpectator();
         final boolean fireResistant = camera.entity() instanceof LivingEntity living && living.hasEffect(MobEffects.FIRE_RESISTANCE);
-        final String medium = owner != null && owner == Minecraft.getInstance().getConnection()
+        final String medium = owner != null && owner == Minecraft.getInstance().getConnection() && SESSION.snapshot() != FogState.EMPTY
             ? medium(dimension, fluid, spectator, fireResistant, level.getRainLevel(1F), level.getThunderLevel(1F)) : null;
         final long now = System.nanoTime();
         final float seconds = frameNanos == 0L ? 0F : (now - frameNanos) / 1.0E9F;

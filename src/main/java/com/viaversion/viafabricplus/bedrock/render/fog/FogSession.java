@@ -21,26 +21,31 @@
 
 package com.viaversion.viafabricplus.bedrock.render.fog;
 
+import java.util.Map;
 import net.raphimc.viabedrock.api.model.FogState;
 
 /** Queued network callbacks cannot restore a previous connection's resources or commands. */
 final class FogSession {
     private long generation;
     private FogState snapshot = FogState.EMPTY;
+    private boolean biomeFog;
 
-    long begin() {
+    long begin(final boolean biomeFog) {
+        this.biomeFog = biomeFog;
         this.snapshot = FogState.EMPTY;
         return ++this.generation;
     }
 
     boolean accept(final long generation, final FogState snapshot) {
         if (generation != this.generation) return false;
-        this.snapshot = snapshot;
+        // Server commands still control visibility when the player prefers Java biome fog.
+        this.snapshot = this.biomeFog ? snapshot : snapshot.layers().isEmpty() ? FogState.EMPTY
+                : new FogState(snapshot.layers(), Map.of(), Map.of());
         return true;
     }
 
     void clear() {
-        this.begin();
+        this.begin(false);
     }
 
     FogState snapshot() {
