@@ -73,6 +73,21 @@ final class BedrockCustomFormInteractionTest {
     }
 
     @Test
+    void clickingAnOverlappingToggleLeavesTheCoveredSliderUnchanged() throws Exception {
+        final var program = program();
+        final var toggle = program.getAsJsonObject("definitions").getAsJsonObject("server_form.main_screen_content")
+            .getAsJsonObject("value").getAsJsonArray("controls").get(0).getAsJsonObject().getAsJsonObject("toggle");
+        toggle.addProperty("layer", 20);
+        toggle.add("offset", JsonParser.parseString("[0,110]"));
+        withScreen(program, (state, screen) -> {
+            final float before = state.response().getFloat("3").orElseThrow();
+            click(screen, input(screen, 1, "toggle"));
+            assertTrue(state.response().getBoolean("1").orElseThrow());
+            assertEquals(before, state.response().getFloat("3").orElseThrow());
+        });
+    }
+
+    @Test
     void arrowsAdjustTheClickedSliderWithoutChangingThePreviousToggle() throws Exception {
         withScreen(program(), (state, screen) -> {
             click(screen, input(screen, 1, "toggle"));

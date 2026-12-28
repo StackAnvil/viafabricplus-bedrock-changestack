@@ -445,9 +445,11 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
             for (final var draw : this.draws((int) event.x(), (int) event.y()).reversed()) {
                 final var box = draw.box();
                 if (!draw.enabled() || draw.alpha() <= 0 || !box.visibleBounds().contains(event.x(), event.y())
-                    || !box.node().has("input")) continue;
+                    || !box.node().interactive()) continue;
+                // Let the frontmost control handle the click before capturing a slider underneath.
+                if (!box.node().has("input")) break;
                 final int index = inputIndex(box.node());
-                if (!this.controller.inputs().isSlider(index)) continue;
+                if (!this.controller.inputs().isSlider(index)) break;
                 final var owner = sliderOwner(this.root, box.node(), null);
                 if (owner == null) continue;
                 this.setFocused(this.actions.getOrDefault(owner.node(), this.actions.get(box.node())));
