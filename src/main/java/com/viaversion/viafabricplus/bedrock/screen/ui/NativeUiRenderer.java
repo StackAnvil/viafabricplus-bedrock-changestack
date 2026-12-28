@@ -22,6 +22,7 @@
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import com.mojang.serialization.JsonOps;
+import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraItem;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.IdentityHashMap;
@@ -47,6 +48,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 public final class NativeUiRenderer implements NativeUiLayout.Metrics {
     /** Bedrock's two-color fill, used by vanilla screen backgrounds and The Hive's form panels. */
     public static final String GRADIENT_RENDERER = "gradient_renderer";
+    private static final String CAMERA_RENDERER = "camera_renderer";
     private static final String HOTBAR_RENDERER = "hotbar_renderer";
     private static final String HOTBAR_SLOTS_RENDERER = "hotbar_slots_renderer";
     private static final String HOTBAR_COOLDOWN_RENDERER = "hotbar_cooldown_renderer";
@@ -69,9 +71,10 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
             || renderer.equals(JUMP_RENDERER) || renderer.equals(DASH_RENDERER)
             || renderer.equals(HEART_RENDERER) || renderer.equals(MOUNT_HEART_RENDERER)
             || renderer.equals(HUNGER_RENDERER) || renderer.equals(BUBBLES_RENDERER) || renderer.equals(BedrockMobEffects.RENDERER)
-            || renderer.equals(ARMOR_RENDERER) || renderer.equals(GRADIENT_RENDERER);
+            || renderer.equals(CAMERA_RENDERER) || renderer.equals(ARMOR_RENDERER) || renderer.equals(GRADIENT_RENDERER);
     }
 
+    private final BedrockCameraItem camera = new BedrockCameraItem();
     private final NativeUiActorPortraits portraits = new NativeUiActorPortraits();
     private final Font font;
     private final NativeUiImages images;
@@ -85,7 +88,7 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
         this.images = images;
     }
 
-    public void reset() { this.texts.clear(); this.wrapped.clear(); this.hunger.clear(); this.hearts.clear(); }
+    public void reset() { this.texts.clear(); this.wrapped.clear(); this.hunger.clear(); this.hearts.clear(); this.camera.reset(); }
     public void retain(final List<NativeUiScene.Node> roots) {
         final Set<NativeUiScene.Node> live = Collections.newSetFromMap(new IdentityHashMap<>());
         for (final var root : roots) collect(root, live);
@@ -153,6 +156,16 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
                 case HOTBAR_RENDERER -> NativeUiHotbar.slot(graphics, draw.box(), draw.alpha(), this.images);
                 case HOTBAR_SLOTS_RENDERER -> NativeUiHotbar.slots(graphics, draw.box(), draw.alpha(), this.images);
                 case HOTBAR_COOLDOWN_RENDERER -> NativeUiHotbar.cooldown(graphics, draw.box(), draw.alpha());
+                case CAMERA_RENDERER -> {
+                    final var bounds = draw.box().bounds();
+                    graphics.pose().pushMatrix();
+                    try {
+                        graphics.pose().translate(bounds.x(), bounds.y());
+                        this.camera.draw(graphics, Math.round(bounds.width()), Math.round(bounds.height()), draw.alpha());
+                    } finally {
+                        graphics.pose().popMatrix();
+                    }
+                }
                 case GRADIENT_RENDERER -> gradient(graphics, draw.box(), draw.alpha());
                 case JUMP_RENDERER, DASH_RENDERER -> NativeUiRidingBar.draw(graphics, draw.box(), draw.alpha(), this.images,
                     node.string("renderer", "").equals(DASH_RENDERER));
