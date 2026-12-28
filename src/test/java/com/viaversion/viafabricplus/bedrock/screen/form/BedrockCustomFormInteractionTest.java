@@ -36,6 +36,7 @@ import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.StringSplitter;
 import net.minecraft.client.gui.Font;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.sounds.SoundManager;
@@ -68,6 +69,22 @@ final class BedrockCustomFormInteractionTest {
             assertFalse(response.contains("6"));
             click(screen, input(screen, 1, "toggle"));
             assertEquals(0, find(root(screen), node -> node.name().equals("dependent")).bounds().width());
+        });
+    }
+
+    @Test
+    void arrowsAdjustTheClickedSliderWithoutChangingThePreviousToggle() throws Exception {
+        withScreen(program(), (state, screen) -> {
+            click(screen, input(screen, 1, "toggle"));
+            final var slider = input(screen, 4, "slider").bounds();
+            final var end = event(slider.x() + slider.width() - 2, slider.y() + 10);
+            assertTrue(screen.mouseClicked(end, false));
+            assertTrue(screen.mouseReleased(end));
+            assertEquals("2", state.response().getString("4").orElseThrow());
+
+            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_LEFT, 0, 0, false)));
+            assertTrue(state.response().getBoolean("1").orElseThrow());
+            assertEquals("1", state.response().getString("4").orElseThrow());
         });
     }
 

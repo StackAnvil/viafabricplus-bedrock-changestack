@@ -450,6 +450,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
                 if (!this.controller.inputs().isSlider(index)) continue;
                 final var owner = sliderOwner(this.root, box.node(), null);
                 if (owner == null) continue;
+                this.setFocused(this.actions.getOrDefault(owner.node(), this.actions.get(box.node())));
                 this.inputDrag = new InputDrag(index, owner);
                 this.slide(this.inputDrag, event.x(), event.y());
                 this.setDragging(true);
