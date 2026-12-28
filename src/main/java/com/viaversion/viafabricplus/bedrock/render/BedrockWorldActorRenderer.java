@@ -90,6 +90,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Avatar;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.equine.Llama;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -159,10 +160,13 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         final var previous = this.actors.get(entity);
         if (previous != null) previous.active = false;
         this.nativeItems.remove(entity);
-        if (!FeelFeature.NATIVE_WORLD_ACTORS.enabled()) return false;
+        final boolean nativeMobs = FeelFeature.NATIVE_WORLD_ACTORS.enabled();
+        if (!nativeMobs && !(entity instanceof ArmorStand)) return false;
         final var snapshot = BedrockActorState.state(entity.getUUID());
         if (accepted == null || snapshot == null || !entity.isAlive() || entity.isInvisible()
                 || entity instanceof Avatar) return false;
+        // The tripod has no Java model. Its armor stand only carries the actor's position and interactions.
+        if (!nativeMobs && !"minecraft:tripod_camera".equals(snapshot.identifier())) return false;
         if (entity instanceof LivingEntity living) {
             // Retain Java equipment and death layers until they have native counterparts. Riders and sleepers draw
             // natively: their graphs read query.is_riding and query.is_sleeping (the villager's get_in_bed, the fox's
@@ -383,6 +387,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
             }
         }
         state.pose = actor.frame.pose(); state.yaw = actor.yaw; state.scale = actor.scale; state.scriptScale = actor.frame.scale();
+        state.tripod = "minecraft:tripod_camera".equals(actor.inputs.identifier());
         state.hardcoded = actor.playback.hardcoded();
         if (state.hardcoded != null) this.hardcodedPose(entity, actor, state, partial);
         state.rope = state.hardcoded == BedrockHardcodedActor.THROWN_TRIDENT ? this.rope(entity, actor, partial) : null;
@@ -834,6 +839,8 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         try {
             if (state.hardcoded != null) applyHardcodedTransform(poses, state);
             else {
+                // The tripod model is centered on its camera body, 24 model units above the feet.
+                if (state.tripod) poses.translate(0F, 1.5F * state.scale, 0F);
                 BedrockEntityRenderer.applyActorTransform(poses, state.yaw, state.scale);
                 poses.translate(0,1.5F,0); poses.scale(state.scriptScale.x(),state.scriptScale.y(),state.scriptScale.z()); poses.translate(0,-1.5F,0);
             }
@@ -878,6 +885,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         private float cartPartial;
         private float itemBob, itemSpin;
         private boolean itemBlock;
+        private boolean tripod;
         private int itemCopies;
         private int overlay;
         private BedrockBoneAnimation.Vector scriptScale;
