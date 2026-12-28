@@ -496,13 +496,11 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
     }
 
     private boolean released(final MouseButtonEvent event) {
-        if (this.inputDrag != null && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
+        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && (this.inputDrag != null || this.drag != null)) {
+            // A release can arrive before the next frame samples the last pointer motion.
+            this.dragged(event, 0, 0);
+            if (this.drag != null) this.animations.event(this.drag.node, "scrollbar.released", this.animationTime());
             this.inputDrag = null;
-            this.setDragging(false);
-            return true;
-        }
-        if (this.drag != null && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
-            this.animations.event(this.drag.node, "scrollbar.released", this.animationTime());
             this.drag = null;
             this.setDragging(false);
             return true;

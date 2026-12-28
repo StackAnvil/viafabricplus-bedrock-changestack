@@ -725,6 +725,17 @@ final class NativeUiSceneScreenInteractionTest {
     }
 
     @Test
+    void scrollbarReleaseMovesTheHitTargetWithoutADragFrame() throws Exception {
+        final var controller = scrollingButtons();
+        withScreen(controller, (game, screen) -> {
+            assertTrue(screen.mouseClicked(event(196, 10), false));
+            assertTrue(screen.mouseReleased(event(196, 90)));
+            assertTrue(screen.mouseClicked(event(50, 50), false));
+            assertEquals(List.of(3), controller.responses);
+        });
+    }
+
+    @Test
     void scrollbarDragContinuesAcrossASceneRefresh() throws Exception {
         final var controller = scrollingButtons();
         controller.replaceRootOnRefresh = true;

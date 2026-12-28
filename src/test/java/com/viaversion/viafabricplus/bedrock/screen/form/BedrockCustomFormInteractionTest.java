@@ -72,6 +72,16 @@ final class BedrockCustomFormInteractionTest {
     }
 
     @Test
+    void sliderUsesTheReleasePositionWithoutADragFrame() throws Exception {
+        withScreen(program(), (state, screen) -> {
+            final var range = input(screen, 3, "slider");
+            assertTrue(screen.mouseClicked(event(range.bounds().x() + 25, range.bounds().y() + 10), false));
+            assertTrue(screen.mouseReleased(event(range.bounds().x() + 100, range.bounds().y() + 10)));
+            assertEquals(3, state.response().getFloat("3").orElseThrow());
+        });
+    }
+
+    @Test
     void dragsInvertedRangesAndFloatStepsAcrossTheFullOwnerTrack() throws Exception {
         withScreen(program(), (state, screen) -> {
             final var range = input(screen, 3, "slider");
