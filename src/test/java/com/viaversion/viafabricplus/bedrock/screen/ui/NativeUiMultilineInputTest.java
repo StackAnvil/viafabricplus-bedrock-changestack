@@ -220,6 +220,21 @@ class NativeUiMultilineInputTest {
             verify(values).setText(0, "first\nx");
             assertSame(input, screen.getFocused());
             assertEquals(7, input.cursor());
+            inputNode.addProperty("text", "Updated command");
+            when(values.placeholder(0)).thenReturn("Enter a command");
+            final var refresh = NativeUiSceneScreen.class.getDeclaredMethod("refreshScene");
+            refresh.setAccessible(true);
+            refresh.invoke(screen);
+            assertSame(input, screen.getFocused());
+            assertEquals("first\nx", input.value());
+            assertEquals(7, input.cursor());
+            assertEquals("Updated command", input.getMessage().getString());
+            for (int i = input.value().length(); i > 0; i--) input.keyPressed(key(InputConstants.KEY_BACKSPACE, 0));
+            input.setFocused(false);
+            final var graphics = mock(GuiGraphicsExtractor.class);
+            input.extractWidgetRenderState(graphics);
+            verify(graphics).textWithWordWrap(eq(font), eq(NativeUiText.component("Enter a command")),
+                anyInt(), anyInt(), anyInt(), anyInt());
             screen.removed();
         });
     }

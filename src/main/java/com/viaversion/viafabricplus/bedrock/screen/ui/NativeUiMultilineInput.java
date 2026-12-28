@@ -48,7 +48,7 @@ class NativeUiMultilineInput extends AbstractWidget {
     // MultilineTextField uses the target client's nine-pixel line spacing for pointer navigation.
     private static final int LINE_HEIGHT = 9;
     private final Font font;
-    private final String placeholder;
+    private String placeholder;
     private final int maximumLength;
     private final Consumer<String> responder;
     private TextField text;
@@ -89,6 +89,10 @@ class NativeUiMultilineInput extends AbstractWidget {
             }
         });
         this.text.setCursorListener(this::revealCursor);
+    }
+
+    final void setPlaceholder(final String placeholder) {
+        this.placeholder = placeholder;
     }
 
     final void configure(final NativeUiLayout.Rect bounds, final int color, final boolean shadow) {

@@ -935,6 +935,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
         public void place(final NativeUiLayout.Box box) {
             this.node = box.node();
             this.box = box;
+            this.setMessage(NativeUiText.component(Action.caption(this.node)));
             final var bounds = inputBounds(box);
             this.setRectangle(Math.max(1, Math.round(bounds.width())), Math.max(1, Math.round(bounds.height())),
                 Math.round(bounds.x()), Math.round(bounds.y()));
@@ -1062,6 +1063,8 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
         public void place(final NativeUiLayout.Box box) {
             this.box = box;
             final var style = inputTextStyle(box);
+            this.setMessage(NativeUiText.component(Action.caption(box.node())));
+            this.setPlaceholder(NativeUiSceneScreen.this.controller.inputs().placeholder(inputIndex(box.node())));
             this.configure(box.bounds(), NativeUiRenderer.color(style, 1), style.flag("shadow", false));
         }
 
