@@ -46,7 +46,7 @@ final class BedrockBoneAnimationTest {
     void compiledChannelsUseActorQueriesOnBothSidesOfAJump() throws Exception {
         final var playback = animation("""
                 {"animation_length":2,"bones":{"head":{"position":{
-                  "0":0,"1":{"pre":"q.speed","post":"q.speed * 3"}}}}}
+                  "0":[0,0,0],"1":{"pre":["q.speed",0,0],"post":["q.speed * 3",0,0]}}}}}
                 """).playback();
         assertEquals(2F, playback.sample(.5F, Map.of("speed", 4F)).get("head").position().x());
         assertEquals(15F, playback.sample(1F, Map.of("speed", 5F)).get("head").position().x());
@@ -109,14 +109,31 @@ final class BedrockBoneAnimationTest {
                 animation(
                                 """
                                 {"animation_length":2,"bones":{"body":{"position":{
-                                  "0":[0,0,0],"1":[0,0,0],"2":{"post":[8,0,0],"lerp_mode":"catmullrom"},"3":[8,0,0]
+                                  "0":{"post":[8,0,0],"lerp_mode":"catmullrom"},"1":[0,0,0],
+                                  "2":{"post":[8,0,0],"lerp_mode":"catmullrom"},"3":[8,0,0]
                                 },"scale":2}}}
                                 """)
                         .playback();
-        assertEquals(4, playback.sample(1.5F, Map.of()).get("body").position().x());
+        assertEquals(3, playback.sample(.5F, Map.of()).get("body").position().x());
+        assertEquals(0, playback.sample(1.5F, Map.of()).get("body").position().x());
         assertEquals(
                 new BedrockBoneAnimation.Vector(2, 2, 2),
                 playback.sample(2, Map.of()).get("body").scale());
+    }
+
+    @Test
+    void splineControlsUseCompiledConstantsAndIgnoreRuntimeQueries() throws Exception {
+        final var playback = animation("""
+                {"animation_length":2,"bones":{"head":{
+                  "position":{"0":{"post":[0,0,0],"lerp_mode":"catmullrom"},
+                              "1":["math.sin(30) * 16",0,0],"2":[0,0,0]},
+                  "rotation":{"0":{"post":[0,0,0],"lerp_mode":"catmullrom"},
+                              "1":["q.speed",0,0],"2":[0,0,0]}
+                }}}
+                """).playback();
+        final var head = playback.sample(.5F, Map.of("speed", 8F)).get("head");
+        assertEquals(5, head.position().x(), 0.0001F);
+        assertEquals(0, head.rotation().x());
     }
 
     @Test

@@ -27,7 +27,7 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.util.Optional;
 
-/** Bounded particle atlas decoding for PNG, JPEG and true-color TGA resources. */
+/** Bounded particle atlas decoding for PNG, JPEG and TGA resources. */
 final class BedrockParticleTexture {
     private BedrockParticleTexture() {}
 
@@ -36,10 +36,16 @@ final class BedrockParticleTexture {
     }
 
     static BufferedImage read(final byte[] bytes) throws IOException {
+        if (bytes == null || bytes.length > 8 * 1024 * 1024)
+            throw new IOException("The Bedrock particle texture is missing or too large");
         try {
-            return bytes != null && PackImage.format("", bytes) != null
-                    ? BedrockPersonaAnimations.image(bytes) : BedrockPersonaSources.tga(bytes);
-        } catch (IOException invalid) {
+            // The caller supplies file contents. TGA has no required signature.
+            final String format = PackImage.format("atlas.tga", bytes);
+            final BufferedImage image = new PackImage(bytes, format, 4L * 1024 * 1024).texture();
+            if (!"tga".equals(format) && (image.getWidth() > 1024 || image.getHeight() > 32768))
+                throw new IOException("The Bedrock particle texture dimensions are invalid");
+            return image;
+        } catch (IOException | IllegalArgumentException invalid) {
             throw new IOException("The Bedrock particle texture is invalid", invalid);
         }
     }

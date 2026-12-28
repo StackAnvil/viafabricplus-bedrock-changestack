@@ -252,7 +252,7 @@ final class BedrockParticleChildrenTest {
                     registered.add(child); return child;
                 });
                 if (result.child() != null) {
-                    child.emitter.initialize(program("q.initialize();"));
+                    child.emitter.initialize(program("q.initialize;"));
                     child.emitter.emit(new Vector3f(7, 8, 9), row.get("kind").getAsInt() == 2 ? new Vector3f(2, 3, 4) : new Vector3f(), 100);
                 }
                 trace.add("source");
@@ -315,7 +315,7 @@ final class BedrockParticleChildrenTest {
             components.add("minecraft:particle_lifetime_expression", JsonParser.parseString("{\"max_lifetime\":0.1}"));
             components.add("minecraft:particle_lifetime_events", JsonParser.parseString("{\"creation_event\":\"birth\"}"));
             components.add("minecraft:emitter_lifetime_events", JsonParser.parseString("{\"expiration_event\":\"expiry\"}"));
-            effect.add("events", JsonParser.parseString("{\"birth\":{\"expression\":\"q.birth();\"},\"expiry\":{\"expression\":\"q.expiry();\"}}"));
+            effect.add("events", JsonParser.parseString("{\"birth\":{\"expression\":\"q.birth;\"},\"expiry\":{\"expression\":\"q.expiry;\"}}"));
             this.emitter = BedrockParticleEffect.read(document).emitter(this.environment, new Random(1), Vec3.ZERO);
             this.environment.addQueries(Map.of("initialize", (BedrockActorAnimation.Query) _ -> { trace.add("initialize"); return 0F; },
                     "birth", (BedrockActorAnimation.Query) _ -> { trace.add("birth"); return 0F; }));

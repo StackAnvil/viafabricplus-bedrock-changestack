@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import net.pistonmaster.cubeconverter.data.bedrock.BedrockActorData;
+import net.pistonmaster.cubeconverter.resource.BedrockNames;
 import net.pistonmaster.cubeconverter.data.bedrock.BedrockEntityData;
 import net.pistonmaster.cubeconverter.data.bedrock.controller.BedrockRenderController;
 import org.junit.jupiter.api.Test;
@@ -214,5 +215,22 @@ class BedrockPlayerControllersTest {
                 .lightColorMultiplierExpression("1.0").build();
         return new BedrockPlayerControllers(entity, Map.of(body.identifier(), body, hat.identifier(), hat), Map.of(hat.identifier(),
                 new BedrockPlayerControllers.UvAnimation("0", "math.mod(math.floor(q.life_time * 7), v.frames) / v.frames", "1", "1 / v.frames")));
+    }
+
+    @Test
+    void samplesTintAndUvOverridesByTheControllerReference() throws Exception {
+        final var actor = BedrockEntityData.builder("test:mixed")
+                .controllers(List.of(new BedrockActorData.RenderController("controller.render.BODY", "")))
+                .textures(Map.of("default", "textures/armor"))
+                .geometries(Map.of("default", "geometry.armor")).build();
+        final var body = BedrockRenderController.builder("controller.render.body")
+                .geometryExpression("Geometry.default").texture("Texture.default")
+                .lightColorMultiplierExpression("1").build();
+        final var renderer = new BedrockPlayerControllers(actor, BedrockNames.index(Map.of(body.identifier(), body)),
+                Map.of(body.identifier(), new BedrockPlayerControllers.UvAnimation("0", ".5", "1", "1")),
+                Map.of(body.identifier(), new BedrockControllerColor(".25", "1", "1", "1")));
+        final var draw = renderer.select(0, Map.of(), Map.of(), Map.of(), Map.of(), true).surfaces().getFirst();
+        assertEquals(.5F, draw.uv().offsetY());
+        assertEquals(.25F, draw.color().red());
     }
 }

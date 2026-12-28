@@ -90,8 +90,7 @@ final class BedrockServerEntityAnimationTest {
             {"format_version":"1.8.0","minecraft:client_entity":{"description":{
               "identifier":"fixture:actor","animation_controllers":[{"legacy":"controller.fixture"}],
               "animations":{"pose":"animation.pose","weight":"animation.weight","__legacy_controller_0":"animation.weight"},
-              "scripts":{"initialize":["v.bias=4;"],"pre_animation":["v.weight=q.property('fixture:weight');"],
-                "animate":[{"weight":"v.weight"}]}}}}
+              "scripts":{"pre_animation":["v.bias=4;","v.weight=q.property('fixture:weight');"]}}}}
             """);
         content.putString("animations/actor.json", """
             {"format_version":"1.8.0","animations":{
@@ -100,7 +99,7 @@ final class BedrockServerEntityAnimationTest {
             """);
         content.putString("animation_controllers/actor.json", """
             {"format_version":"1.10.0","animation_controllers":{"controller.fixture":{
-              "states":{"default":{"animations":["pose"]}}}}}
+              "states":{"default":{"animations":["pose",{"weight":"v.weight"}]}}}}}
             """);
         final var graph = BedrockActorAnimation.serverEntity(stack(content), "fixture:actor");
         final var first = graph.playback();

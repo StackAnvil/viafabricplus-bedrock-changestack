@@ -43,7 +43,7 @@ final class BedrockGuiActorAppearanceTest {
                  "textures":{"first":"textures/first","second":"textures/second"},
                  "animations":{"pose":"animation.probe"},"scripts":{"initialize":["v.counter=0;"],
                    "pre_animation":["v.counter=v.counter+1;"],"animate":["pose"]},
-                 "render_controllers":["controller.render.probe"]}}}
+                 "render_controllers":["controller.render.PROBE"]}}}
                 """),
             "library/vanilla/animations/probe.json", bytes("""
                 {"animations":{"animation.probe":{"loop":true,"bones":{"head":{

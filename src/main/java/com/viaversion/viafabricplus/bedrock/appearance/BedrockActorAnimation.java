@@ -23,15 +23,14 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import net.pistonmaster.cubeconverter.animation.ActorScripts;
 import net.pistonmaster.cubeconverter.resource.ActorDefinitions;
+import net.pistonmaster.cubeconverter.resource.BedrockNames;
 import net.pistonmaster.cubeconverter.animation.AnimationGraph;
 
 import net.pistonmaster.cubeconverter.animation.ActorPlayback;
 
 import com.google.gson.JsonPrimitive;
 import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
-import com.google.common.base.Ascii;
 import com.google.common.collect.MapMaker;
-import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -44,7 +43,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import net.pistonmaster.cubeconverter.animation.AnimationController;
@@ -70,8 +68,12 @@ public final class BedrockActorAnimation {
     private static final Map<ResourcePackStorage, Map<String, JsonObject>> ATTACHABLE_DESCRIPTIONS = new WeakHashMap<>();
 
     record ServerResources(Map<String, JsonObject> animations,
-                                   Map<String, ControllerResource> controllers,
-                                   BedrockResourceLibrary effects) {
+                           Map<String, ControllerResource> controllers,
+                           BedrockResourceLibrary effects) {
+        ServerResources {
+            animations = BedrockNames.index(animations);
+            controllers = BedrockNames.index(controllers);
+        }
     }
 
     private static ServerResources serverResources(final ResourcePackStorage packs) throws IOException {
@@ -89,10 +91,11 @@ public final class BedrockActorAnimation {
                     .forEach((name, entry) -> animations.put(name, entry.value()));
             for (final var entry : ActorDefinitions.CONTROLLERS.layer(pack.content(), builtin::section, false).entrySet()) {
                 final var controller = entry.getValue();
+                controllers.remove(entry.getKey());
                 controllers.put(entry.getKey(), new ControllerResource(controller.value(), deferredEntry(controller.formatVersion())));
             }
         }
-        final ServerResources resources = new ServerResources(Map.copyOf(animations), Map.copyOf(controllers),
+        final ServerResources resources = new ServerResources(animations, controllers,
                 BedrockResourceLibrary.serverActors(builtin, packs));
         synchronized (SERVER_RESOURCES) {
             final ServerResources existing = SERVER_RESOURCES.putIfAbsent(packs, resources);
@@ -109,7 +112,7 @@ public final class BedrockActorAnimation {
             final var resource = entry.getValue();
             controllers.put(entry.getKey(), new ControllerResource(resource.value(), deferredEntry(resource.formatVersion())));
         }
-        return new ServerResources(Map.copyOf(animations), Map.copyOf(controllers), library);
+        return new ServerResources(animations, controllers, library);
     }
 
     record RenderControllers(Map<String, JsonObject> definitions, Map<String, BedrockControllerColor> colors) {
@@ -123,7 +126,7 @@ public final class BedrockActorAnimation {
                 definitions.put(name, definition);
                 if (definition.get("color") instanceof JsonObject color) colors.put(name, BedrockControllerColor.read(color));
             });
-            return new RenderControllers(Map.copyOf(definitions), Map.copyOf(colors));
+            return new RenderControllers(BedrockNames.index(definitions), BedrockNames.index(colors));
         }
     }
 
@@ -254,8 +257,8 @@ public final class BedrockActorAnimation {
             final BedrockResourceLibrary resources) throws IOException {
         this.resources = resources;
         this.boneBounds = boneBounds(entity, resources);
-        this.animationDefinitions = Map.copyOf(animationDefinitions);
-        this.controllerDefinitions = Map.copyOf(controllerDefinitions);
+        this.animationDefinitions = animationDefinitions;
+        this.controllerDefinitions = controllerDefinitions;
         final RenderControllers render = resources == null ? RenderControllers.EMPTY : resources.renderControllers();
         this.visibility = BedrockActorVisibility.read(entity, render.definitions());
         this.controllerColors = render.colors();
@@ -287,23 +290,16 @@ public final class BedrockActorAnimation {
                                                                final BedrockResourceLibrary resources) {
         if (resources == null || !(entity.get("geometry") instanceof JsonObject geometries) || geometries.isEmpty())
             return Map.of();
-        final JsonElement selected = geometries.has("default") ? geometries.get("default")
-                : geometries.entrySet().iterator().next().getValue();
+        final var aliases = BedrockNames.dictionaryKeys(geometries.keySet());
+        final JsonElement selected = geometries.get(aliases.getOrDefault("default", aliases.values().iterator().next()));
         if (!selected.isJsonPrimitive() || !selected.getAsJsonPrimitive().isString()) return Map.of();
         final String name = selected.getAsString();
         if (name.isEmpty()) return Map.of();
-        final JsonObject model;
         try {
-            model = resources.model(name);
+            return BedrockBoneBounds.read(resources.model(name));
         } catch (IOException invalid) {
             return Map.of();
         }
-        if (model == null) return Map.of();
-        if (model.get("minecraft:geometry") instanceof JsonArray geometriesArray) {
-            if (geometriesArray.isEmpty() || !geometriesArray.get(0).isJsonObject()) return Map.of();
-            return BedrockBoneBounds.read(geometriesArray.get(0).getAsJsonObject());
-        }
-        return model.get(name) instanceof JsonObject geometry ? BedrockBoneBounds.read(geometry) : Map.of();
     }
 
     /** Per-controller tint expressions, keyed by render controller identifier. */
@@ -339,22 +335,11 @@ public final class BedrockActorAnimation {
         final Map<String, JsonObject> animationDefinitions = new LinkedHashMap<>();
         final Map<String, ControllerResource> controllerDefinitions = new LinkedHashMap<>();
         final boolean deferred = deferredEntry(controllerFormat);
-        animations
-                .entrySet()
-                .forEach(
-                        entry ->
-                                animationDefinitions.put(
-                                        Ascii.toLowerCase(entry.getKey()), entry.getValue().getAsJsonObject()));
-        controllers
-                .entrySet()
-                .forEach(
-                        entry ->
-                                controllerDefinitions.put(
-                                        entry.getKey(),
-                                        new ControllerResource(
-                                                entry.getValue().getAsJsonObject(), deferred)));
-        return new BedrockActorAnimation(
-                entity, overrides, animationDefinitions, controllerDefinitions, null);
+        animations.entrySet().forEach(entry -> animationDefinitions.put(entry.getKey(), entry.getValue().getAsJsonObject()));
+        controllers.entrySet().forEach(entry -> controllerDefinitions.put(entry.getKey(),
+                new ControllerResource(entry.getValue().getAsJsonObject(), deferred)));
+        return new BedrockActorAnimation(entity, overrides, BedrockNames.dictionary(animationDefinitions),
+                BedrockNames.dictionary(controllerDefinitions), null);
     }
 
     private final class Graph extends AnimationGraph<Controller, BedrockBoneAnimation, IOException> {
@@ -524,7 +509,7 @@ public final class BedrockActorAnimation {
                 "any_animation_finished", (Query) _ -> this.queryState != null && this.queryState.anyFinished(),
                 "bone_aabb", (Query) arguments -> {
                     if (arguments.size() != 1 || !(arguments.getFirst() instanceof String bone)) return 0F;
-                    final var bounds = BedrockActorAnimation.this.boneBounds.get(bone.toLowerCase(Locale.ROOT));
+                    final var bounds = BedrockActorAnimation.this.boneBounds.get(BedrockNames.lowercase(bone));
                     return bounds == null ? 0F : bounds;
                 });
         private Consumer<SoundCue> soundOutput;
@@ -865,6 +850,11 @@ public final class BedrockActorAnimation {
                     return new StatePlayback(controller.states.getOrDefault(key, EMPTY_STATE));
                 }
 
+                @Override
+                protected float referenceWeight() {
+                    return molang.evaluate(reference.weight, 1);
+                }
+
                 protected void bindQueries(StatePlayback state) { queryState = state; }
                 protected Map<String, BedrockBoneAnimation.Transform> emptyPose() { return new LinkedHashMap<>(); }
                 protected void blend(Map<String, BedrockBoneAnimation.Transform> pose,
@@ -892,12 +882,9 @@ public final class BedrockActorAnimation {
                     return;
                 }
                 if (this.controller == null) return;
-                final Map<String, BedrockBoneAnimation.Transform> previousPose =
-                        weight == 1F ? null : new LinkedHashMap<>(pose);
                 final var saved = molang.saveVariables(this.controller.variables);
                 try {
                     this.player.advance(this.controller.initial, this.controller.deferredEntry, delta, weight, eventsEnabled, pose);
-                    if (previousPose != null) BedrockBoneAnimation.weightController(pose, previousPose, weight);
                 } finally {
                     queryState = null;
                     molang.restoreVariables(saved);

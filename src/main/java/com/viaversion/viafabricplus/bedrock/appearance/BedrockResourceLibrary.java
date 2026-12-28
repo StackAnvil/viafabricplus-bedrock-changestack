@@ -25,6 +25,7 @@ import net.pistonmaster.cubeconverter.resource.EntityCatalog;
 import net.pistonmaster.cubeconverter.resource.GeometryCatalog;
 import net.pistonmaster.cubeconverter.resource.ActorDefinitions.Definition;
 import net.pistonmaster.cubeconverter.resource.ActorDefinitions;
+import net.pistonmaster.cubeconverter.resource.BedrockNames;
 import net.pistonmaster.cubeconverter.particle.ParticleDocument;
 import net.pistonmaster.cubeconverter.resource.PackFiles;
 import net.pistonmaster.cubeconverter.resource.PackResources;
@@ -344,7 +345,7 @@ final class BedrockResourceLibrary {
             resource = Content.of(texture.layer().files()).getImage(texture.path());
         }
         if (resource == null) throw new IOException("Invalid native actor texture " + path);
-        final var image = resource.getImage();
+        final var image = resource.getTexture();
         if (image == null || image.getWidth() < 1 || image.getHeight() < 1
                 || image.getWidth() > 4096 || image.getHeight() > 4096)
             throw new IOException("Invalid native actor texture dimensions " + path);
@@ -438,7 +439,7 @@ final class BedrockResourceLibrary {
     JsonObject model(final String identifier) throws IOException {
         if (this.inherited != null && this.models.shares(identifier, this.inherited.models)) return this.inherited.model(identifier);
         try {
-            return this.parsedModels.computeIfAbsent(identifier, name -> {
+            return this.parsedModels.computeIfAbsent(BedrockNames.lowercase(identifier), name -> {
                 final var model = this.models.model(name);
                 return model == null ? null : GsonTrees.toMinecraft(model).getAsJsonObject();
             });
@@ -478,9 +479,13 @@ final class BedrockResourceLibrary {
             final Map<String, Definition<JsonObject>> resolved = new LinkedHashMap<>();
             if (this.inherited != null) resolved.putAll(this.inherited.definitions(type));
             for (int index = this.inherited == null ? 0 : this.inherited.packs.size(); index < this.packs.size(); index++) {
-                resolved.putAll(type.layer(PackFiles.of(this.packs.get(index).files), this::section, true));
+                type.layer(PackFiles.of(this.packs.get(index).files), this::section, true).forEach((name, entry) -> {
+                    // A third pack can restore the first spelling after a case-only override.
+                    resolved.remove(name);
+                    resolved.put(name, entry);
+                });
             }
-            final var result = Map.copyOf(resolved);
+            final var result = BedrockNames.index(resolved);
             this.definitions.put(type, result);
             return result;
         } catch (RuntimeException invalid) {

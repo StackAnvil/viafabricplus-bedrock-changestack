@@ -21,57 +21,50 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.google.gson.JsonObject;
 import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 import net.pistonmaster.cubeconverter.particle.ParticleEvents;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
-import java.util.Comparator;
 import java.util.function.Consumer;
 
 /** Event times retain native float-to-nanosecond conversion and half-open update intervals. */
 record BedrockParticleLifetimeEvents(List<String> creation, List<String> expiration, List<Timed> timeline) {
-    static BedrockParticleLifetimeEvents read(final JsonObject value) throws IOException {
-        return read(value, Set.of("creation_event", "expiration_event", "timeline"));
-    }
-
-    static BedrockParticleLifetimeEvents read(final JsonObject value, final Set<String> fields) throws IOException {
+    static void validate(final JsonObject value, final Set<String> fields) throws IOException {
         for (final String field : value.keySet())
             if (!fields.contains(field))
                 throw new IOException("Unsupported particle lifetime event field: " + field);
         if (value.has("timeline") && !value.get("timeline").isJsonObject())
             throw new IOException("Invalid particle event timeline");
+    }
+
+    static BedrockParticleLifetimeEvents read(final JsonObject value) throws IOException {
+        validate(value, Set.of("creation_event", "expiration_event", "timeline"));
         try {
             final var events = ParticleEvents.LIFETIME.decode(GsonTrees.toViaVersion(value), "particle_lifetime_events");
-            // The client dispatches crossed keys in lexical order, including "10" before "2".
+            // Only particle timelines use lexical key order. Emitters use ordered float keys.
             final var ordered = new ArrayList<>(events.timeline());
             ordered.sort(Comparator.comparing(ParticleEvents.Timed::key));
-            final List<Timed> times = new ArrayList<>();
-            for (var event : ordered) {
-                times.add(new Timed(BedrockParticleLifetime.duration(event.seconds()), event.names()));
-            }
-            return new BedrockParticleLifetimeEvents(events.creation(), events.expiration(), List.copyOf(times));
+            return from(new ParticleEvents.Lifetime(events.creation(), events.expiration(), ordered));
         } catch (RuntimeException invalid) {
             throw new IOException("Invalid particle lifetime events", invalid);
         }
     }
 
+    static BedrockParticleLifetimeEvents from(final ParticleEvents.Lifetime events) {
+        final var times = events.timeline().stream()
+                .map(event -> new Timed(BedrockParticleLifetime.duration(event.seconds()), event.names()))
+                .toList();
+        return new BedrockParticleLifetimeEvents(events.creation(), events.expiration(), times);
+    }
+
     void advance(final long previous, final long current, final Consumer<List<String>> sink) {
         for (final Timed event : this.timeline)
             if (previous <= event.nanos && event.nanos < current) sink.accept(event.names);
-    }
-
-    static List<String> names(final JsonElement value) throws IOException {
-        if (value == null) return List.of();
-        try {
-            return ParticleEvents.names(GsonTrees.toViaVersion(value));
-        } catch (RuntimeException invalid) {
-            throw new IOException("Invalid particle event names", invalid);
-        }
     }
 
     record Timed(long nanos, List<String> names) {}

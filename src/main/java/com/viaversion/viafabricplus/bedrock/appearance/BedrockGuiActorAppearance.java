@@ -22,6 +22,7 @@
 package com.viaversion.viafabricplus.bedrock.appearance;
 
 import net.pistonmaster.cubeconverter.resource.ActorDefinitions;
+import net.pistonmaster.cubeconverter.resource.BedrockNames;
 import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorFrame;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorMaterialDefinitions;
@@ -66,7 +67,8 @@ public final class BedrockGuiActorAppearance {
                 .forEach(value -> controllers.put(value.identifier(), value));
         final var wrapper = new JsonObject();
         wrapper.add("minecraft:client_entity", entity);
-        this.controllers = new BedrockPlayerControllers(BedrockEntityParser.parse(GsonTrees.toViaVersion(wrapper).getAsJsonObject()), controllers);
+        this.controllers = new BedrockPlayerControllers(BedrockEntityParser.parse(
+                GsonTrees.toViaVersion(wrapper).getAsJsonObject()), BedrockNames.index(controllers));
     }
 
     public Frame sample(final float seconds, final NativeActorMessage.Snapshot actor, final int variant,

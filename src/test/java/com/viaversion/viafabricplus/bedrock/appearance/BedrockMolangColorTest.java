@@ -58,7 +58,7 @@ final class BedrockMolangColorTest {
                 final String channel = channels.get(index);
                 final float expected = row.getAsJsonArray("rgba").get(index).getAsFloat();
                 assertEquals(expected, evaluate(environment, "query.spellcolor." + channel), row.toString());
-                assertEquals(expected, evaluate(environment, "q.spellcolor()." + channel), row.toString());
+                assertEquals(expected, evaluate(environment, "t.color=q.spellcolor; return t.color." + channel), row.toString());
                 assertEquals(expected, evaluate(environment, "v.color." + channel), row.toString());
             }
         }

@@ -82,6 +82,10 @@ final class BedrockServerActorResourcesTest {
     void retainsHigherAcceptedAnimationAndControllerOverridesInNativeOrder() throws Exception {
         final var lower = new HashMap<String, byte[]>();
         lower.put("entity/player.entity.json", bytes(ENTITY));
+        lower.put("animation_controllers/idle.json", bytes("""
+                {"format_version":"1.10.0","animation_controllers":{
+                 "controller.animation.ROOT":{"states":{"default":{}}}}}
+                """));
         lower.put("animations/pose.json", bytes("""
                 {"animations":{"animation.pose":{"loop":true,"bones":{
                  "rightarm":{"position":[11,0,0]}}}}}
@@ -111,7 +115,7 @@ final class BedrockServerActorResourcesTest {
 
         final var overrideStack = stack(Map.of("entity/player.entity.json", bytes(ENTITY),
                 "animation_controllers/override.json", bytes("""
-                {"format_version":"1.10.0","animation_controllers":{"controller.animation.root":{
+                {"format_version":"1.10.0","animation_controllers":{"controller.animation.ROOT":{
                  "states":{"default":{"animations":["pose"],"transitions":[{"off":1}]},"off":{}}}}}
                 """)));
         final var override = graph(overrideStack, BedrockResourceLibrary.serverActors(nativeLibrary, overrideStack)).playback();

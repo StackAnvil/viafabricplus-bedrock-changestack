@@ -21,17 +21,14 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
-import com.google.gson.JsonElement;
 import com.google.gson.JsonPrimitive;
-import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 import net.pistonmaster.cubeconverter.particle.ParticleCurves;
 
 import java.io.IOException;
 
 record BedrockParticleCurves(ParticleCurves<BedrockMolang> curves) {
-    static BedrockParticleCurves read(final JsonElement value) throws IOException {
-        return new BedrockParticleCurves(ParticleCurves.<BedrockMolang>read(
-                value == null ? null : GsonTrees.toViaVersion(value),
+    static BedrockParticleCurves compile(final ParticleCurves.Definitions curves) throws IOException {
+        return new BedrockParticleCurves(curves.<BedrockMolang>compile(
                 (source, fallback) -> {
                     final var program = BedrockMolang.Program.parse(new JsonPrimitive(source), fallback);
                     return environment -> environment.evaluate(program, fallback);

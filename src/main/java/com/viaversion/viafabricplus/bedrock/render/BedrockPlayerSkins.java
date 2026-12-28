@@ -50,7 +50,6 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockEntityResources;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockItemAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockItemMetadata;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockPlayerControllers;
-import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 
@@ -330,7 +329,7 @@ public final class BedrockPlayerSkins {
             appearance.renderer = null;
             if (serverPlayer) {
                 final var definition = packs.resources().entities().get("minecraft:player");
-                appearance.serverControllers = new BedrockPlayerControllers(definition, packs.getRenderControllers().renderControllers(), resources.uvAnimations());
+                appearance.serverControllers = new BedrockPlayerControllers(definition, packs.getRenderControllers().renderControllers());
             }
             if (graphActive && resources.graph() != null) {
                 try {
@@ -383,29 +382,11 @@ public final class BedrockPlayerSkins {
         } catch (IOException e) {
             LOGGER.warn("Could not load the server's player animation graph", e);
         }
-        cachedServerResources = new ServerResources(override ? uvAnimations(packs) : Map.of(), graph, override);
+        cachedServerResources = new ServerResources(graph, override);
         return cachedServerResources;
     }
 
-    private record ServerResources(Map<String, BedrockPlayerControllers.UvAnimation> uvAnimations, BedrockActorAnimation graph, boolean override) {}
-
-    private static Map<String, BedrockPlayerControllers.UvAnimation> uvAnimations(final ResourcePackStorage packs) {
-        final Map<String, BedrockPlayerControllers.UvAnimation> result = new HashMap<>();
-        for (final var pack : packs.getPackStackBottomToTop()) {
-            for (final String path : pack.content().files("render_controllers/", ".json")) {
-                final JsonObject controllers = pack.content().getJson(path).getAsJsonObject("render_controllers");
-                if (controllers == null) continue;
-                for (final var entry : controllers.entrySet()) {
-                    final JsonObject uv = entry.getValue().getAsJsonObject().getAsJsonObject("uv_anim");
-                    if (uv == null) { result.remove(entry.getKey()); continue; }
-                    final JsonArray offset = uv.getAsJsonArray("offset"), scale = uv.getAsJsonArray("scale");
-                    if (offset != null && offset.size() == 2 && scale != null && scale.size() == 2)
-                        result.put(entry.getKey(), new BedrockPlayerControllers.UvAnimation(offset.get(0).getAsString(), offset.get(1).getAsString(), scale.get(0).getAsString(), scale.get(1).getAsString()));
-                }
-            }
-        }
-        return Map.copyOf(result);
-    }
+    private record ServerResources(BedrockActorAnimation graph, boolean override) {}
 
     private static Appearance appearance(final PlayerSkin skin) {
         final UUID id = skin == null || skin.body() == null ? null : PLAYER_BY_TEXTURE.get(skin.body().id());

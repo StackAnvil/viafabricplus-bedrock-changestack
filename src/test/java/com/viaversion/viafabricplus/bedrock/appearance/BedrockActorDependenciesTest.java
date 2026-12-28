@@ -23,6 +23,7 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import net.pistonmaster.cubeconverter.resource.ActorDefinitions;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
@@ -151,5 +152,92 @@ final class BedrockActorDependenciesTest {
                 builtin.definitions(ActorDefinitions.ANIMATIONS).get("animation.probe").value());
     }
 
+    @Test
+    void acceptsCaseOnlyControllerOverridesWithoutDroppingTheInheritedClip() throws Exception {
+        final var builtin = BedrockResourceLibrary.read(Map.of(
+                "library/vanilla/animations/step.json", bytes("""
+                        {"animations":{"animation.step":{"loop":true,"bones":{"arm":{"rotation":[15,0,0]}}}}}
+                        """),
+                "library/vanilla/animation_controllers/main.json", bytes("""
+                        {"animation_controllers":{"controller.animation.walk":{"states":{"default":{}}}}}
+                        """)));
+        final var accepted = BedrockResourceLibrary.withServerPacks(builtin, List.of(Map.of(
+                "animation_controllers/server.json", bytes("""
+                        {"animation_controllers":{"controller.animation.WALK":{
+                          "states":{"default":{"animations":["STEP"]}}}}}
+                        """))));
+        final var actor = BedrockActorAnimation.read(JsonParser.parseString("""
+                {"animations":{"root":"controller.animation.walk","step":"ANIMATION.Step"},
+                 "scripts":{"animate":["ROOT"]}}
+                """).getAsJsonObject(), Map.of(), accepted).playback();
+        final var pose = actor.sample(0, new BedrockActorAnimation.Frame(Map.of(), Map.of()));
+        assertTrue(pose.containsKey("arm"));
+        assertEquals(15F, pose.get("arm").rotation().x());
+        assertEquals(1, accepted.definitions(ActorDefinitions.CONTROLLERS).size());
+    }
+
+    @Test
+    void resolvesVisibilityAndTintFromTheSameWinningRenderController() throws Exception {
+        final var library = BedrockResourceLibrary.read(Map.of(
+                "library/vanilla/render_controllers/body.json", bytes("""
+                        {"render_controllers":{"controller.render.BODY":{"geometry":"Geometry.default",
+                         "part_visibility":[{"arm":false}],"color":{"r":0.5}}}}
+                        """)));
+        final var graph = BedrockActorAnimation.read(JsonParser.parseString("""
+                {"geometry":{"default":"geometry.body"},"render_controllers":["controller.render.body"]}
+                """).getAsJsonObject(), Map.of(), library);
+        final var actor = graph.playback();
+        actor.sample(0, new BedrockActorAnimation.Frame(Map.of(), Map.of()));
+        assertTrue(actor.visibility().specified());
+        assertFalse(actor.visibility().visible("arm"));
+        assertNotNull(graph.controllerColors().get("controller.render.body"));
+    }
+
+    @Test
+    void readsBoundsFromTheSelectedLegacyGeometryDespiteDifferentReferenceSpelling() throws Exception {
+        final var library = BedrockResourceLibrary.read(Map.of(
+                "library/vanilla/models/entity/armor.json", bytes("""
+                        {"format_version":"1.8.0","geometry.Armor":{"bones":[
+                          {"name":"arm","cubes":[{"origin":[3,0,0],"size":[4,1,1]}]}]}}
+                        """),
+                "library/vanilla/animations/armor.json", bytes("""
+                        {"animations":{"animation.arm":{"loop":true,"bones":{"arm":{
+                          "position":["t.b=q.bone_aabb('ARM');return t.b.max.x;",0,0]}}}}}
+                        """)));
+        final var actor = BedrockActorAnimation.read(JsonParser.parseString("""
+                {"geometry":{"other":"geometry.absent","Default":"geometry.armor"},
+                 "animations":{"pose":"animation.arm"},"scripts":{"animate":["pose"]}}
+                """).getAsJsonObject(), Map.of(), library).playback();
+        final var pose = actor.sample(0, new BedrockActorAnimation.Frame(Map.of(), Map.of()));
+        assertEquals(7, pose.get("arm").position().x());
+        assertSame(library.model("geometry.Armor"), library.model("geometry.armor"));
+    }
+
     private static byte[] bytes(final String json) { return json.getBytes(StandardCharsets.UTF_8); }
+
+    @Test
+    void actorQueryReadsTheSelectedFaceRelativeToItsBoneAfterCubeRotation() throws Exception {
+        final var library = BedrockResourceLibrary.read(Map.of(
+                "library/vanilla/models/entity/panel.json", bytes("""
+                        {"format_version":"1.21.0","minecraft:geometry":[{
+                          "description":{"identifier":"geometry.panel"},
+                          "bones":[{"name":"arm","pivot":[1,2,3],"cubes":[
+                            {"origin":[-3,-4,-5],"size":[6,8,10],"pivot":[0,0,0],"rotation":[0,0,90],
+                             "uv":{"west":{"uv":[0,0]}}}]}]}]}
+                        """),
+                "library/vanilla/animations/panel.json", bytes("""
+                        {"animations":{"animation.arm":{"loop":true,"bones":{"arm":{
+                          "position":["t.b=q.bone_aabb('ARM');return t.b.min.x;",
+                                      "t.b=q.bone_aabb('arm');return t.b.min.y;",
+                                      "t.b=q.bone_aabb('arm');return t.b.max.y;"]}}}}}
+                        """)));
+        final var actor = BedrockActorAnimation.read(JsonParser.parseString("""
+                {"geometry":{"default":"geometry.panel"},
+                 "animations":{"pose":"animation.arm"},"scripts":{"animate":["pose"]}}
+                """).getAsJsonObject(), Map.of(), library).playback();
+        final var arm = actor.sample(0, new BedrockActorAnimation.Frame(Map.of(), Map.of())).get("arm").position();
+        assertEquals(-5, arm.x(), 0.00001);
+        assertEquals(0, arm.y(), 0.00001);
+        assertEquals(5, arm.z(), 0.00001);
+    }
 }

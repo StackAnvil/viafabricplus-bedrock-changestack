@@ -116,7 +116,7 @@ final class BedrockResourceLibraryTest {
     }
 
     @Test
-    void registersAsciiFoldedAnimationNamesButKeepsReferenceSpelling() throws Exception {
+    void resolvesClipNamesIgnoringOnlyAsciiCaseAcrossAllActorSources() throws Exception {
         final String canonical = "animation.native.ÉİΣ😀upper";
         final String uppercase = "ANIMATION.Native.ÉİΣ😀UPPER";
         final JsonObject first = JsonParser.parseString("""
@@ -153,11 +153,7 @@ final class BedrockResourceLibraryTest {
                     BedrockActorAnimation.read(entity, Map.of(), rawAnimations, new JsonObject(), "1.10.0"));
             for (final var actor : actors) {
                 final var pose = actor.playback().sample(0, new BedrockActorAnimation.Frame(Map.of(), Map.of()));
-                if (reference.equals(canonical)) {
-                    assertEquals(4, pose.get("head").position().x());
-                } else {
-                    assertFalse(pose.containsKey("head"));
-                }
+                assertEquals(4, pose.get("head").position().x());
                 assertFalse(pose.containsKey("body"));
                 assertEquals(2, pose.get("arm").position().z());
             }
@@ -266,10 +262,25 @@ final class BedrockResourceLibraryTest {
     void usesTheSameMaterialColorForActorsAndParticles() throws Exception {
         final var library = BedrockResourceLibrary.withServerPacks(null, List.of(Map.of(
                 "textures/entity/probe.texture_set.json", """
-                        {"minecraft:texture_set":{"color":[33,66,99,255]}}
+                        {"format_version":"1.21.30","minecraft:texture_set":{"color":[33,66,99,255]}}
                         """.getBytes(StandardCharsets.UTF_8))));
         assertEquals(0xFF214263, library.image("textures/entity/probe").getRGB(0, 0));
         assertNotNull(library.particleTexture("textures/entity/probe"));
+    }
+
+    @Test
+    void samplesTheSameGrayscaleOpacityForActorsAndParticles() throws Exception {
+        final var gray = new BufferedImage(1, 1, BufferedImage.TYPE_BYTE_GRAY);
+        gray.getRaster().setSample(0, 0, 0, 42);
+        final var encoded = new ByteArrayOutputStream();
+        assertTrue(ImageIO.write(gray, "png", encoded));
+        final byte[] tga = {0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 8, 32, 42};
+        final var library = BedrockResourceLibrary.withServerPacks(null, List.of(Map.of(
+                "textures/entity/gray.png", encoded.toByteArray(), "textures/entity/gray.tga", tga)));
+        for (final String path : List.of("textures/entity/gray.png", "textures/entity/gray.tga")) {
+            assertEquals(0x2A2A2A2A, library.image(path).getRGB(0, 0));
+            assertEquals(0x2A2A2A2A, BedrockParticleTexture.read(library.particleTexture(path)).getRGB(0, 0));
+        }
     }
 
     @Test
@@ -296,7 +307,7 @@ final class BedrockResourceLibraryTest {
         assertThrows(IOException.class, () -> invalid.image("textures/entity/probe"));
         final var brokenColor = BedrockResourceLibrary.withServerPacks(lower, List.of(Map.of(
                 "textures/entity/probe.texture_set.json", """
-                        {"minecraft:texture_set":{"color":"override"}}
+                        {"format_version":"1.21.30","minecraft:texture_set":{"color":"override"}}
                         """.getBytes(StandardCharsets.UTF_8),
                 "textures/entity/override.tga", new byte[]{1, 2},
                 "textures/entity/override.png", bytes.toByteArray())));
@@ -766,7 +777,7 @@ final class BedrockResourceLibraryTest {
     }
 
     @Test
-    void selectsClosestEntityVersionForTheTopPackAndRetainsLayerPrecedence() throws Exception {
+    void selectsTheNewestCompatibleEntityAcrossLayers() throws Exception {
         final var files = new LinkedHashMap<String, byte[]>();
         put(files, "vanilla", "entity/current.json", entityVersion("1.20.0", 3));
         put(files, "vanilla", "entity/legacy.json", entityVersion("1.8.0", 2));
@@ -779,7 +790,7 @@ final class BedrockResourceLibraryTest {
         final var override = BedrockResourceLibrary.withServerPacks(builtin, List.of(Map.of(
                 "manifest.json", "{\"header\":{\"min_engine_version\":[1,20,0]}}".getBytes(StandardCharsets.UTF_8),
                 "entity/override.json", entityVersion("1.8.0", 7).getBytes(StandardCharsets.UTF_8))));
-        assertEquals(7, selectedEntityScale(override));
+        assertEquals(3, selectedEntityScale(override));
     }
 
     @Test
@@ -797,19 +808,19 @@ final class BedrockResourceLibraryTest {
     }
 
     @Test
-    void conflictingDefinitionsDoNotHideOtherActorsInTheSamePack() throws Exception {
+    void equalVersionsUseTheLaterPathWithoutHidingOtherActors() throws Exception {
         final var files = new LinkedHashMap<String, byte[]>();
         put(files, "vanilla", "entity/a.json", entityVersion(null, 1));
         put(files, "vanilla", "entity/b.json", entityVersion(null, 2));
         put(files, "vanilla", "entity/c.json", entityVersion(null, 3).replace("test:versioned", "test:other"));
         final var library = BedrockResourceLibrary.read(files);
-        assertThrows(IOException.class, () -> library.entity("test:versioned"));
+        assertEquals(2, selectedEntityScale(library));
         assertEquals(3, library.entity("test:other").getAsJsonObject("description")
                 .getAsJsonObject("scripts").get("scale").getAsInt());
     }
 
     @Test
-    void rejectsConflictingEqualVersionsAndGatesDefinitionsAboveTheTarget() throws Exception {
+    void ordersEqualVersionsByPathAndGatesDefinitionsAboveTheTarget() throws Exception {
         final var files = new LinkedHashMap<String, byte[]>();
         put(files, "vanilla", "entity/current.json", entityVersion("1.20.0", 3));
         put(files, "vanilla", "entity/future.json", entityVersion("1.26.80", 9));
@@ -821,7 +832,7 @@ final class BedrockResourceLibraryTest {
         assertEquals(3, selectedEntityScale(futureTop));
         put(files, "vanilla", "entity/conflicting.json", entityVersion("1.20.0", 4));
         final var conflict = BedrockResourceLibrary.read(files);
-        assertThrows(IOException.class, () -> conflict.entity("test:versioned"));
+        assertEquals(3, selectedEntityScale(conflict));
     }
 
     private static String entityVersion(final String version, final int scale) {

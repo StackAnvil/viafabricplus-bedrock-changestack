@@ -143,7 +143,7 @@ final class BedrockEmitterEventsTest {
     }
 
     @Test
-    void preservesLexicalMapOrderAndBoundsMalformedDefinitions() throws Exception {
+    void dispatchesEmitterKeysInNumericOrderAndRejectsMalformedDefinitions() throws Exception {
         final var values = json("""
                 {"timeline":{"2":"second","10":"tenth"},
                  "travel_distance_events":{"2":"second","10":"tenth"}}
@@ -152,7 +152,7 @@ final class BedrockEmitterEventsTest {
         final List<String> timeline = new ArrayList<>(), travel = new ArrayList<>();
         events.lifetime().advance(0, 11_000_000_000L, timeline::addAll);
         events.travel(0, 11, false, travel::addAll);
-        assertEquals(List.of("tenth", "second"), timeline);
+        assertEquals(List.of("second", "tenth"), timeline);
         assertEquals(timeline, travel);
         assertThrows(IOException.class, () -> BedrockEmitterEvents.read(json("{\"looping_travel_distance_events\":[{}]}")));
         assertThrows(IOException.class, () -> BedrockEmitterEvents.read(json("{\"travel_distance_events\":{\"NaN\":\"bad\"}}")));

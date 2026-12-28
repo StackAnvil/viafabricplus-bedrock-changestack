@@ -40,7 +40,7 @@ final class BedrockEquippedAnimationTest {
             {"format_version":"1.10.0","minecraft:attachable":{"description":{"identifier":"test:worn",
              "materials":{"default":"entity_alphatest"},"textures":{"default":"textures/worn"},"geometry":{"default":"geometry.worn"},
              "animations":{"spawn":"animation.worn.spawn","idle":"animation.worn.idle"},
-             "scripts":{"pre_animation":["v.first=c.is_first_person;"],"animate":["spawn",{"idle":"!v.first"}]},"render_controllers":[]}}}
+             "scripts":{"pre_animation":["v.first=c.is_first_person;"],"animate":["spawn",{"idle":"!v.first"}]}}}}
             """);
         content.putString("animations/worn.json", """
             {"format_version":"1.8.0","animations":{

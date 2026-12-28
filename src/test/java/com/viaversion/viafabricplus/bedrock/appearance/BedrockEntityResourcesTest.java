@@ -68,6 +68,23 @@ final class BedrockEntityResourcesTest {
     }
 
     @Test
+    void resolvedActorsKeepLegacyRootsAndModernScriptLiterals() throws Exception {
+        final var base = layer(Map.of("entity/test.json", bytes("""
+                {"format_version":"1.8.0","minecraft:client_entity":{"description":{"identifier":"test:actor",
+                 "animations":{"pose":"animation.pose"},"animation_controllers":[{"walk":"controller.animation.walk"}]}}}
+                """)));
+        final var overlay = layer(Map.of("entity/test.json", bytes("""
+                {"format_version":"1.26.0","minecraft:client_entity":{"description":{"identifier":"test:actor",
+                 "scripts":{"pre_animation":["v.name='HEAD';"]}}}}
+                """)));
+        final var definition = BedrockEntityResources.merge(BedrockResourceLibrary.empty(BaseGameVersion.CURRENT),
+                List.of(base, overlay), "test:actor");
+        final var actor = definition.packs().resources().entities().get("test:actor");
+        assertEquals("controller.animation.walk", actor.animationControllers().getFirst().identifier());
+        assertEquals(List.of("v.name='HEAD';"), actor.scripts().preAnimation());
+    }
+
+    @Test
     void mergesAnimationOnlyOverridesAndKeepsNativePlayerControllersAndServerProvenance() throws Exception {
         Assumptions.assumeTrue(getClass().getResource("/assets/viafabricplus-bedrock/builtin/manifest.json") != null);
         final var override = layer(Map.of("animations/override.json", bytes("""

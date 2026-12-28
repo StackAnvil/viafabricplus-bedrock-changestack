@@ -61,10 +61,10 @@ final class BedrockParticleAgingTest {
             expiry.addProperty("expiration_expression", "q.expire(v.particle_age)");
             components.add("minecraft:particle_lifetime_expression", expiry);
             components.add("minecraft:particle_initialization", json("""
-                    {"creation_expression":"q.born();",
+                    {"creation_expression":"q.born;",
                      "per_update_expression":"q.update(v.particle_age);"}
                     """));
-            components.add("minecraft:emitter_shape_point", json("{\"offset\":[\"q.birth_position()\",0,0]}"));
+            components.add("minecraft:emitter_shape_point", json("{\"offset\":[\"q.birth_position\",0,0]}"));
             components.add("minecraft:particle_initial_speed", JsonParser.parseString("[2,-1,0.5]"));
             components.add("minecraft:particle_motion_dynamic", json("{\"linear_acceleration\":[1,2,-0.5]}"));
             components.add("minecraft:particle_appearance_billboard", json("{\"size\":[\"v.particle_age\",1]}"));

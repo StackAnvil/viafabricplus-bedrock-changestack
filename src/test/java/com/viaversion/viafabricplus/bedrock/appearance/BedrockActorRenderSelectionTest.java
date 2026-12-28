@@ -34,10 +34,10 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class BedrockActorRenderSelectionTest {
     @Test
-    void evaluatesEveryMaterialDeclarationBeforeLaterDrawExpressions() throws Exception {
+    void readsLightingBeforeMaterialScriptsAndKeepsTheLastAssignment() throws Exception {
         final var entity = BedrockEntityData.builder("minecraft:player")
                 .scripts(BedrockActorData.Scripts.builder()
-                        .preAnimation(List.of("v.trace=0;")).build())
+                        .preAnimation(List.of("v.trace=0.25;")).build())
                 .controllers(List.of(new BedrockActorData.RenderController("controller.render.actor", "")))
                 .materials(Map.of("base", "entity_alphatest", "glow", "entity_emissive_alpha"))
                 .textures(Map.of("default", "textures/custom"))
@@ -46,14 +46,14 @@ final class BedrockActorRenderSelectionTest {
                 {"render_controllers":{"controller.render.actor":{
                     "geometry":"Geometry.default","textures":["Texture.default"],
                     "materials":[
-                        {"*":"v.trace=v.trace*10+1;return Material.base;"},
-                        {"Arm*":"v.trace=v.trace*10+2;return Material.glow;"},
-                        {"*":"v.trace=v.trace*10+3;return Material.base;"}],
+                        {"*":"v.trace=1;return Material.base;"},
+                        {"Arm*":"v.trace=v.trace+1;return Material.glow;"},
+                        {"*":"v.trace==2?Material.base:Material.glow"}],
                     "light_color_multiplier":"v.trace"}}}
                 """).getFirst();
         final var selection = new BedrockPlayerControllers(entity, Map.of(controller.identifier(), controller));
         final var surface = selection.select(0, Map.of(), Map.of(), Map.of()).surfaces().getFirst();
-        assertEquals(123F, surface.lightMultiplier());
+        assertEquals(0.25F, surface.lightMultiplier());
         assertEquals(List.of("Arm*", "*"), List.copyOf(surface.materials().keySet()));
         assertEquals("entity_emissive_alpha", surface.materials().get("Arm*"));
         assertThrows(UnsupportedOperationException.class, () -> surface.materials().clear());

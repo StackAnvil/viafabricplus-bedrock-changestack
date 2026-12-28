@@ -74,7 +74,7 @@ final class BedrockParticleLifetimeTest {
             // The native probe supplies the creation callback and its zero initial counter.
             environment.variable("creations", 0);
             final int[] births = {0};
-            components.add("minecraft:particle_initialization", JsonParser.parseString("{\"creation_expression\":\"q.birth();\"}"));
+            components.add("minecraft:particle_initialization", JsonParser.parseString("{\"creation_expression\":\"q.birth;\"}"));
             final var emitter = BedrockParticleEffect.read(document).emitter(environment, new Random(1), Vec3.ZERO);
             environment.queries(Map.of("birth", (BedrockActorAnimation.Query) _ -> ++births[0]), 0, 0, 0);
             int creations = 1;

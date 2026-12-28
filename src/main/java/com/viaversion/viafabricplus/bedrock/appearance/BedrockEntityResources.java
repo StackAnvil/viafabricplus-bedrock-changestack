@@ -133,7 +133,7 @@ public final class BedrockEntityResources {
         model.addProperty("format_version", "1.12.0");
         model.add("minecraft:geometry", geometries);
         final JsonObject definition = new JsonObject(), manifest = new JsonObject();
-        definition.addProperty("format_version", "1.10.0");
+        // The catalog already applied each file's format rules before merging the layers.
         definition.add("minecraft:client_entity", entity);
         manifest.addProperty("format_version", 2);
         final var header = new JsonObject();

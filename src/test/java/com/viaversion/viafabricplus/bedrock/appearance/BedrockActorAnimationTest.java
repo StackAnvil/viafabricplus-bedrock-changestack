@@ -344,6 +344,22 @@ final class BedrockActorAnimationTest {
     }
 
     @Test
+    void readsTheNestedControllerWeightAgainBeforeApplyingItsTracks() throws IOException {
+        final var actor = BedrockActorAnimation.read(json("""
+            {"animations":{"root":"controller.animation.root","child":"controller.animation.child","arm":"animation.arm"},
+             "scripts":{"pre_animation":["v.n=0;"],"animate":[{"root":"0.5"}]}}
+            """), Map.of(), json("""
+            {"animation.arm":{"loop":true,"bones":{"arm":{"rotation":[16,0,0]}}}}
+            """), json("""
+            {"controller.animation.root":{"states":{"default":{"animations":[{"child":"v.n=v.n+1;return v.n==1?0.25:0.5;"}]}}},
+             "controller.animation.child":{"states":{"default":{"animations":["arm"]}}}}
+            """), "1.21.0").playback();
+        final var frame = new BedrockActorAnimation.Frame(Map.of(), Map.of());
+        assertEquals(.5F, actor.sample(0, frame).get("arm").rotation().x());
+        assertEquals(.5F, actor.sample(.5F, frame).get("arm").rotation().x());
+    }
+
+    @Test
     void scopesRemappedVariablesAcrossNestedControllersAndPreservesQuotedFloatSuffixes()
             throws IOException {
         final var graph =

@@ -331,7 +331,7 @@ final class BedrockWorldActorAppearanceTest {
                       "identifier":"minecraft:ender_crystal","materials":{"default":"entity","cutout":"entity_alphatest"},
                       "textures":{"default":"textures/entity/endercrystal/endercrystal"},
                       "geometry":{"default":"geometry.material_test"},
-                      "scripts":{"initialize":[],"pre_animation":[],"animate":["pose"]},
+                      "scripts":{"animate":["pose"]},
                       "animations":{"pose":"animation.material.pose"},"render_controllers":["controller.render.material"]}}}
                     """,
                 "models/entity/material.json", """

@@ -42,6 +42,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import net.pistonmaster.cubeconverter.molang.MoLangEngine;
 import net.pistonmaster.cubeconverter.molang.parser.ParseException;
 
 /** Immutable animation tracks with a separate Molang environment for each playback. */
@@ -185,19 +186,6 @@ public final class BedrockBoneAnimation {
                     next = after.getOrDefault(name, identity);
             pose.put(name, Transform.from(base.pose().blend(old.pose(), next.pose(), ZERO.joml(), fraction)));
         }
-    }
-
-    static void weightController(
-            final Map<String, Transform> pose,
-            final Map<String, Transform> previous,
-            final float weight) {
-        final Transform identity = new Transform(ZERO, ZERO, ONE, false);
-        // A native controller weights its completed contribution in addition to its state children.
-        pose.replaceAll((name, next) -> {
-            final Transform before = previous.getOrDefault(name, identity);
-            if (before == next) return next;
-            return Transform.from(next.pose().weight(before.pose(), weight));
-        });
     }
 
     // Preserve the client delay boundaries captured by BedrockBoneAnimationTest.
@@ -410,6 +398,12 @@ public final class BedrockBoneAnimation {
                         molang.keyFrameLerpTime(fraction);
                         return expression instanceof Expression.Constant constant ? constant.value()
                                 : molang.evaluate(programs.get(expression), component);
+                    },
+                    script -> {
+                        final var program = programs.get(script);
+                        return program.expressions() == null || MoLangEngine.isConstantNumber(program.expressions())
+                                ? molang.evaluate(program, 0)
+                                : Float.NaN;
                     });
             return new Vector(result.x, result.y, result.z);
         }

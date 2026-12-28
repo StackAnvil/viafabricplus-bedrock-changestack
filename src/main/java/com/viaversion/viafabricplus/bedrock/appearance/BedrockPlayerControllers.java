@@ -30,6 +30,7 @@ import java.util.LinkedHashMap;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import net.pistonmaster.cubeconverter.resource.BedrockNames;
 import net.pistonmaster.cubeconverter.data.bedrock.BedrockActorData;
 import net.pistonmaster.cubeconverter.animation.Molang;
 import net.pistonmaster.cubeconverter.data.bedrock.controller.BedrockRenderController;
@@ -64,21 +65,25 @@ public final class BedrockPlayerControllers {
     public BedrockPlayerControllers(
             final BedrockActorData entity, final Map<String, BedrockRenderController> controllers,
             final Map<String, UvAnimation> uvAnimations, final Map<String, BedrockControllerColor> colors) {
-        this.colors = Map.copyOf(colors);
+        final var overrides = uvAnimations.isEmpty() ? uvAnimations : BedrockNames.index(uvAnimations);
         this.entity = entity;
         // Equipment changes create a new variable scope, not a new copy of every server controller.
         final Map<String, BedrockRenderController> selected = new HashMap<>();
         final Map<String, UvAnimation> uv = new HashMap<>();
+        final Map<String, BedrockControllerColor> tints = new HashMap<>();
         for (final var reference : entity.controllers()) {
             final var controller = controllers.get(reference.identifier());
             if (controller == null) continue;
             selected.put(reference.identifier(), controller);
+            final var tint = colors.get(controller.identifier());
+            if (tint != null) tints.put(reference.identifier(), tint);
             final var nativeUv = controller.uvAnimation();
-            uv.put(reference.identifier(), uvAnimations.getOrDefault(reference.identifier(),
+            uv.put(reference.identifier(), overrides.getOrDefault(reference.identifier(),
                     new UvAnimation(nativeUv.offsetU(), nativeUv.offsetV(), nativeUv.scaleU(), nativeUv.scaleV())));
         }
         this.controllers = Map.copyOf(selected);
         this.uvAnimations = Map.copyOf(uv);
+        this.colors = Map.copyOf(tints);
         final Map<String, BedrockBonePattern> patterns = new HashMap<>();
         for (final var controller : this.controllers.values()) {
             for (final var rule : controller.partVisibility())

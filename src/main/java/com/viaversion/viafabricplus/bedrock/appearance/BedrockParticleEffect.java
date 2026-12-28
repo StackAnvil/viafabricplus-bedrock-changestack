@@ -85,8 +85,8 @@ final class BedrockParticleEffect {
     private BedrockParticleEffect(final JsonObject document) throws IOException {
         final JsonObject definition = document.getAsJsonObject("particle_effect");
         this.events = BedrockParticleEvents.read(definition.get("events"));
-        this.curves = BedrockParticleCurves.read(definition.get("curves"));
         final var particle = ParticleDefinition.read(GsonTrees.toViaVersion(document).getAsJsonObject());
+        this.curves = BedrockParticleCurves.compile(particle.parsedCurves());
         final var appearance = particle.appearance();
         this.identifier = particle.identifier();
         this.texture = appearance.texture();

@@ -30,7 +30,7 @@ import org.junit.jupiter.api.Test;
 
 final class BedrockTintMaskTest {
     @Test
-    void decodesTintMaskChannelsAndBothImageOrigins() throws Exception {
+    void preservesTintMaskChannelsAndFileColumnsAtEitherRowOrigin() throws Exception {
         final int[] colors = {0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000};
         for (final int descriptor : new int[] {8, 0x28, 0x18, 0x38}) {
             final ByteBuffer bytes = ByteBuffer.allocate(18 + 16).order(ByteOrder.LITTLE_ENDIAN);
@@ -42,12 +42,10 @@ final class BedrockTintMaskTest {
             bytes.position(18);
             for (final int color : colors) bytes.putInt(color);
             final var image = BedrockPersonaSources.tga(bytes.array());
-            for (int row = 0; row < 2; row++)
-                for (int column = 0; column < 2; column++) {
-                    final int x = (descriptor & 0x10) != 0 ? 1 - column : column;
-                    final int y = (descriptor & 0x20) != 0 ? row : 1 - row;
-                    assertEquals(colors[row * 2 + column], image.getRGB(x, y));
-                }
+            final int[] expected = descriptor == 8 || descriptor == 0x18
+                    ? new int[] {colors[2], colors[3], colors[0], colors[1]}
+                    : colors;
+            assertArrayEquals(expected, image.getRGB(0, 0, 2, 2, null, 0, 2));
             assertThrows(
                     IOException.class,
                     () -> BedrockPersonaSources.tga(Arrays.copyOf(bytes.array(), 25)));

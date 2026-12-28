@@ -26,7 +26,9 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
+import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 import net.minecraft.world.phys.Vec3;
+import net.pistonmaster.cubeconverter.particle.ParticleCurves;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
@@ -45,7 +47,7 @@ final class BedrockParticleCurvesTest {
         final var nodes = definition.getAsJsonObject("variable.size").getAsJsonArray("nodes");
         for (int i = 0; i <= 256; i++) nodes.add(i);
         final var environment = new BedrockMolang();
-        BedrockParticleCurves.read(definition).apply(environment);
+        curves(definition).apply(environment);
         assertEquals(256, evaluate(environment, "v.size"));
     }
 
@@ -65,7 +67,7 @@ final class BedrockParticleCurvesTest {
             curves.add("variable.native", curve);
             final var environment = new BedrockMolang();
             environment.variable("native", 7);
-            BedrockParticleCurves.read(curves).apply(environment);
+            curves(curves).apply(environment);
             final float expected = row.get("value").isJsonNull() ? 7 : row.get("value").getAsFloat();
             assertEquals(expected, evaluate(environment, "v.native"), row.toString());
         }
@@ -101,7 +103,7 @@ final class BedrockParticleCurvesTest {
     void preservesNativeNodeEvaluationOrderAndCurveDependencies() throws Exception {
         final var environment = new BedrockMolang();
         environment.variable("order", 0);
-        final var curves = BedrockParticleCurves.read(json("""
+        final var curves = curves(json("""
                 {"variable.z":{"type":"linear","nodes":["v.order=v.order*10+1;return 3;","v.order=v.order*10+2;return 9;"],"input":"v.a"},
                  "variable.a":{"type":"linear","nodes":[0,1],"input":0.5}}
                 """));
@@ -109,7 +111,7 @@ final class BedrockParticleCurvesTest {
         assertEquals(6, evaluate(environment, "v.z"));
         assertEquals(21, evaluate(environment, "v.order"));
         environment.variable("order", 0);
-        BedrockParticleCurves.read(json("""
+        curves(json("""
                 {"v.b":{"type":"bezier","nodes":["v.order=v.order*10+1;return 1;","v.order=v.order*10+2;return 2;",
                 "v.order=v.order*10+3;return 3;","v.order=v.order*10+4;return 4;"],"input":-1}}
                 """)).apply(environment);
@@ -119,7 +121,7 @@ final class BedrockParticleCurvesTest {
 
     @Test
     void appliesDynamicRangesAndLeavesEmptyChainsUnchanged() throws Exception {
-        final var curves = BedrockParticleCurves.read(json("""
+        final var curves = curves(json("""
                 {"v.size":{"type":"linear","nodes":[2,10],"input":1,"horizontal_range":"v.range"},
                  "v.empty":{"type":"bezier_chain","nodes":{"0":{"value":3}},"input":0.5}}
                 """));
@@ -142,8 +144,38 @@ final class BedrockParticleCurvesTest {
                 "{\"v.a\":{\"type\":\"bezier\",\"nodes\":[1,2]}}",
                 "{\"v.a\":{\"type\":\"bezier_chain\",\"nodes\":{\"nan\":{\"value\":1}}}}",
                 "{\"v.a\":{\"type\":\"bezier_chain\",\"nodes\":{\"0\":{\"slope\":\"v.slope\"}}}}")) {
-            assertThrows(IOException.class, () -> BedrockParticleCurves.read(JsonParser.parseString(value)));
+            final var document = BedrockParticleEffectTest.burst();
+            document.getAsJsonObject("particle_effect").add("curves", JsonParser.parseString(value));
+            assertThrows(IOException.class, () -> BedrockParticleEffect.read(document));
         }
+    }
+
+    @Test
+    void samplesTheBezierNodesOfEachParticleFormatWhenDrawing() throws Exception {
+        final var document = BedrockParticleEffectTest.burst();
+        final var effect = document.getAsJsonObject("particle_effect");
+        effect.add("curves", json("""
+                {"variable.width":{"type":"bezier_chain","input":0.5,
+                 "nodes":{"0":{"value":7,"left_value":0,"right_value":2,"slope":0},
+                          "1":{"value":7,"left_value":4,"right_value":9,"slope":0}}}}
+                """));
+        effect.getAsJsonObject("components").add("minecraft:particle_appearance_billboard",
+                json("""
+                        {"size":["v.width",0.25]}
+                        """));
+        document.addProperty("format_version", "1.20.79");
+        final var old = BedrockParticleEffect.read(document).emitter(new BedrockMolang(), new Random(1), Vec3.ZERO);
+        old.advance(100_000_000, 10, null, (x, y, z) -> List.of());
+        assertEquals(List.of(3F, 3F), widths(BedrockParticleEffectTest.sample(old)));
+
+        document.addProperty("format_version", "1.20.80");
+        final var current = BedrockParticleEffect.read(document).emitter(new BedrockMolang(), new Random(1), Vec3.ZERO);
+        current.advance(100_000_000, 10, null, (x, y, z) -> List.of());
+        assertEquals(List.of(7F, 7F), widths(BedrockParticleEffectTest.sample(current)));
+    }
+
+    private static BedrockParticleCurves curves(final JsonObject source) throws IOException {
+        return BedrockParticleCurves.compile(ParticleCurves.DECODER.decode(GsonTrees.toViaVersion(source)));
     }
 
     private static float evaluate(final BedrockMolang environment, final String expression) throws IOException {
