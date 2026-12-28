@@ -62,7 +62,7 @@ public final class BedrockCameraPosition {
     private static LocalPlayer deathSubject;
     private static final Deque<CameraPositionState> PENDING = new ArrayDeque<>();
     private static CameraPositionState state = CameraPositionState.EMPTY;
-    private static CameraPose rendered;
+    private static volatile CameraPose rendered;
     private static long acceptedSequence = -1;
     private static long appliedSequence = -1;
     private static long previousFrame;
@@ -97,6 +97,14 @@ public final class BedrockCameraPosition {
     public static boolean usesBedrockCamera() {
         return BedrockInputPermissions.isBedrockConnection()
                 && (requestedState().mode() != Mode.LOCAL || FeelFeature.NATIVE_CAMERA.enabled());
+    }
+
+    /** Returns the detached view from the last frame, before camera shake. */
+    public static CameraPose detachedView() {
+        final CameraPose pose = rendered;
+        if (pose == null) return null;
+        final Mode mode = MODES[pose.renderingMode()];
+        return mode == Mode.FREE || mode == Mode.BOOM ? pose : null;
     }
 
     public static void turn(final float pitchDelta, final float yawDelta) {

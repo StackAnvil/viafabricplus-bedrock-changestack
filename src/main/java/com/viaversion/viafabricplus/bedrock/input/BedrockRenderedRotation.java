@@ -21,11 +21,13 @@
 
 package com.viaversion.viafabricplus.bedrock.input;
 
+import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraPosition;
 import com.viaversion.viaversion.api.connection.UserConnection;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
+import net.raphimc.viabedrock.api.model.CameraPose;
 import net.raphimc.viabedrock.protocol.model.Position2f;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.provider.CameraRotationProvider;
@@ -65,6 +67,14 @@ public final class BedrockRenderedRotation extends CameraRotationProvider {
         lastFrame = new Position2f(
                 Mth.lerp(partialTick, tickPitch, player.getXRot()),
                 Mth.lerp(partialTick, tickYaw, player.getYRot()));
+    }
+
+    @Override
+    public Position2f cameraRotation(final UserConnection user, final Position3f rotation) {
+        final CameraPose pose = BedrockCameraPosition.detachedView();
+        if (pose == null) return super.cameraRotation(user, rotation);
+        final var angles = pose.orientation().angles();
+        return new Position2f(-angles.x() / CameraPose.DEGREES, 180F - angles.y() / CameraPose.DEGREES);
     }
 
     @Override
