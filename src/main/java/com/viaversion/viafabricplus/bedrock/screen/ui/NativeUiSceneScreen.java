@@ -420,7 +420,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
         // but clamp each delta separately so reversing at an edge starts moving immediately.
         if (this.wheelTarget == null || this.wheelX != x || this.wheelY != y) {
             this.finishWheel();
-            this.wheelTarget = scrolling(this.root, x, y, this.interactive(x, y));
+            this.wheelTarget = this.scrollTarget(this.root, x, y, this.interactive(x, y), false);
             this.wheelX = x;
             this.wheelY = y;
         }
@@ -467,7 +467,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
             }
         }
         if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
-            final var target = scrollbar(this.root, event.x(), event.y(), this.interactive(event.x(), event.y()));
+            final var target = this.scrollTarget(this.root, event.x(), event.y(), this.interactive(event.x(), event.y()), true);
             if (target != null) {
                 final var model = NativeUiScroll.model(target, this.scroll.getOrDefault(target.node(), 0F));
                 final float pointer = model.pointer(event.x(), event.y());
@@ -527,29 +527,20 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
         return null;
     }
 
-    private NativeUiLayout.Box scrollbar(final NativeUiLayout.Box box, final double x, final double y,
-                                            final Map<NativeUiScene.Node, Boolean> interactive) {
+    private NativeUiLayout.Box scrollTarget(final NativeUiLayout.Box box, final double x, final double y,
+                                             final Map<NativeUiScene.Node, Boolean> interactive, final boolean trackOnly) {
         if (!interactive.containsKey(box.node()) || !box.clip().contains(x, y)) return null;
-        for (int i = box.children().size() - 1; i >= 0; i--) {
-            final var target = this.scrollbar(box.children().get(i), x, y, interactive);
-            if (target != null) return target;
+        // Nested panes take precedence. Among siblings, match paint order, including ties.
+        NativeUiLayout.Box front = null;
+        for (final var child : box.children()) {
+            final var target = this.scrollTarget(child, x, y, interactive, trackOnly);
+            if (target != null && (front == null || target.layer() >= front.layer())) front = target;
         }
-        if (box.node().scroll()) {
-            final var model = NativeUiScroll.model(box, this.scroll.getOrDefault(box.node(), 0F));
-            if (model != null && model.maximum() > 0 && interactive.getOrDefault(model.originalThumb().node(), false)
-                && model.containsTrack(x, y)) return box;
-        }
-        return null;
-    }
-
-    private static NativeUiLayout.Box scrolling(final NativeUiLayout.Box box, final double x, final double y,
-                                                   final Map<NativeUiScene.Node, Boolean> interactive) {
-        if (!interactive.containsKey(box.node()) || !box.clip().contains(x, y)) return null;
-        for (int i = box.children().size() - 1; i >= 0; i--) {
-            final var target = scrolling(box.children().get(i), x, y, interactive);
-            if (target != null) return target;
-        }
-        return box.node().scroll() && box.bounds().contains(x, y) && NativeUiScroll.maximum(box) > 0 ? box : null;
+        if (front != null || !box.node().scroll()) return front;
+        if (!trackOnly) return box.bounds().contains(x, y) && NativeUiScroll.maximum(box) > 0 ? box : null;
+        final var model = NativeUiScroll.model(box, this.scroll.getOrDefault(box.node(), 0F));
+        return model != null && model.maximum() > 0 && interactive.getOrDefault(model.originalThumb().node(), false)
+            && model.containsTrack(x, y) ? box : null;
     }
 
     @Override

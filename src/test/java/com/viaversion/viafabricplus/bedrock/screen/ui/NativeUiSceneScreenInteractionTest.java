@@ -473,12 +473,12 @@ final class NativeUiSceneScreenInteractionTest {
         });
     }
 
-    @Test
-    void refreshingRepeatedScrollPanesKeepsTheirIndependentClickTargets() throws Exception {
+    private static Controller repeatedPanes(final boolean overlapping) {
         final var children = new JsonArray();
         for (int pane = 0; pane < 2; pane++) {
             final var group = control("panel", 90, 70, 0);
-            group.getAsJsonArray("offset").set(0, new JsonPrimitive(pane * 100));
+            group.getAsJsonArray("offset").set(0, new JsonPrimitive(overlapping ? 0 : pane * 100));
+            if (overlapping && pane == 0) group.addProperty("layer", 20);
             final var scroll = control("scroll_view", 90, 70, 0);
             scroll.addProperty("scroll_view_port", "viewport");
             scroll.addProperty("scroll_content", "items");
@@ -512,7 +512,22 @@ final class NativeUiSceneScreenInteractionTest {
         final var envelope = new JsonObject();
         envelope.addProperty("format", 1);
         envelope.add("root", root);
-        final var controller = new Controller(NativeUiController.Activation.STAY, NativeUiScene.parse(envelope.toString(), Set.of()).root());
+        return new Controller(NativeUiController.Activation.STAY, NativeUiScene.parse(envelope.toString(), Set.of()).root());
+    }
+
+    @Test
+    void wheelScrollsTheFrontPaneEvenWhenDeclaredFirst() throws Exception {
+        final var controller = repeatedPanes(true);
+        withScreen(controller, (game, screen) -> {
+            assertTrue(screen.mouseScrolled(10, 10, 0, -100));
+            assertTrue(screen.mouseClicked(event(10, 5), false));
+            assertEquals(List.of(2), controller.responses);
+        });
+    }
+
+    @Test
+    void refreshingRepeatedScrollPanesKeepsTheirIndependentClickTargets() throws Exception {
+        final var controller = repeatedPanes(false);
         controller.replaceRootOnRefresh = true;
         withScreen(controller, (game, screen) -> {
             assertTrue(screen.mouseScrolled(10, 10, 0, -1));
