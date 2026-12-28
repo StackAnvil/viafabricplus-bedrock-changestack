@@ -70,6 +70,7 @@ import com.viaversion.viafabricplus.bedrock.render.CustomEntityRenderStore;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import com.viaversion.viafabricplus.bedrock.appearance.SoundPlaybackPayload;
 import com.viaversion.viafabricplus.bedrock.appearance.NativeParticlePlaybackPayload;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockSquidInk;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockServerParticles;
 import com.viaversion.viafabricplus.bedrock.appearance.NativeBlockIdentifiersPayload;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockNativeBlocks;
@@ -286,6 +287,7 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         FeelFeature.NATIVE_SOUNDS.onInit((listener, client) ->
             ClientPlayNetworking.registerReceiver(SoundPlaybackPayload.TYPE,
                 (payload, context) -> BedrockSoundPlayback.accept(payload.message())));
+        BedrockSquidInk.register();
         OptionalPayload.register(NativeParticlePlaybackPayload.TYPE, NativeParticlePlaybackPayload.CODEC,
                 NativeParticlePlaybackPayload.class, FeelFeature.NATIVE_PARTICLES::enabled);
         FeelFeature.NATIVE_PARTICLES.onInit((listener, client) ->
