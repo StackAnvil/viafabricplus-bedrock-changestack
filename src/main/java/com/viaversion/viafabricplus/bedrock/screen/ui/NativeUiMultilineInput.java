@@ -179,11 +179,9 @@ class NativeUiMultilineInput extends AbstractWidget {
     @Override
     public void onClick(final MouseButtonEvent event, final boolean doubleClick) {
         if (!this.editable) return;
+        this.text.setSelecting(!doubleClick && event.hasShiftDown());
+        this.seek(event);
         if (doubleClick) this.text.selectWordAtCursor();
-        else {
-            this.text.setSelecting(event.hasShiftDown());
-            this.seek(event);
-        }
     }
 
     @Override

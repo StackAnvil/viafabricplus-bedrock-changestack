@@ -108,6 +108,18 @@ class NativeUiMultilineInputTest {
     }
 
     @Test
+    void doubleClickSelectsTheWordUnderThePointerAfterTheTextScrolls() throws Exception {
+        withGame((game, font) -> {
+            final var input = new NativeUiMultilineInput(font, Component.empty(), "first\nsecond", "", 100, value -> {});
+            input.configure(new NativeUiLayout.Rect(10, 20, 60, 9), -1, false);
+            input.onClick(click(16, 20, 0), false);
+            assertTrue(input.mouseScrolled(16, 20, 0, -1));
+            input.onClick(click(16, 20, 0), true);
+            assertEquals("second", input.selectedText());
+        });
+    }
+
+    @Test
     void scrollsTextBeforeItsParentAndMapsPointerSelectionToTheScrolledLines() throws Exception {
         withGame((game, font) -> {
             final var input = new NativeUiMultilineInput(font, Component.empty(), "aa\nbb\ncc\ndd", "", 100, value -> {});
