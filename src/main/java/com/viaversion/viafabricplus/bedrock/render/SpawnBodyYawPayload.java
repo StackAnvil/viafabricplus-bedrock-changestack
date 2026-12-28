@@ -70,6 +70,10 @@ public record SpawnBodyYawPayload(UUID uuid, float yaw) implements CustomPacketP
         }
     }
 
+    static void clear(final Interaction proxy) {
+        CUSTOM.remove(proxy);
+    }
+
     static void discardTurnedActors() {
         CUSTOM.entrySet().removeIf(entry -> entry.getKey().isRemoved() || entry.getKey().getYRot() != entry.getValue().facing);
     }
