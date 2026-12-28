@@ -239,12 +239,10 @@ public final class BedrockActorQueries {
         // query.is_grazing (0x142cbf440) asks equines for their eating state and sheep for a running eat timer.
         queries.put("is_grazing", actor instanceof AbstractHorse horse ? horse.isEating()
                 : actor instanceof Sheep sheep && sheep.eatAnimationTick > 0);
-        // The wolf queries read client fields that Java's Wolf keeps the same way: the interest angle that
-        // query.head_roll_angle (0x142cb9900) lerps and scales by 0.15 * pi, the shake timer behind
-        // query.is_shaking_wetness (0x142cb9a30) and the raw shake angle of query.shake_angle (0x142cb99b0).
         queries.put("head_roll_angle", actor instanceof Wolf wolf ? wolf.getHeadRollAngle(partial) : 0F);
-        queries.put("is_shaking_wetness", actor instanceof Wolf wolf && wolf.isShaking);
-        queries.put("shake_angle", actor instanceof Wolf wolf ? wolf.shakeAnim : 0F);
+        // The timer advances one tick before the angle reported to the animation.
+        queries.put("is_shaking_wetness", actor instanceof Wolf wolf && wolf.shakeAnim > 0F);
+        queries.put("shake_angle", actor instanceof Wolf wolf ? wolf.shakeAnimO : 0F);
         final float yaw = Mth.rotLerp(partial, actor.yRotO, actor.getYRot());
         final boolean wither = actor instanceof WitherBoss;
         final float[] witherPitch = wither ? ((WitherBoss) actor).getHeadXRots().clone() : new float[2];

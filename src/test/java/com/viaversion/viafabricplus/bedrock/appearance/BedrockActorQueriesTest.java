@@ -37,6 +37,7 @@ import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.equine.Horse;
+import net.minecraft.world.entity.animal.wolf.Wolf;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.Item;
@@ -519,6 +520,19 @@ final class BedrockActorQueriesTest {
         assertEquals(4F, BedrockActorQueries.actorState(panda, active).get("sneeze_counter"));
         assertEquals(0F, BedrockActorQueries.actorState(panda, idle).get("sneeze_counter"));
         assertEquals(1F, BedrockActorQueries.actorState(panda, active).get("sneeze_counter"));
+    }
+
+    @Test
+    void wolfQueriesStartAfterTheFirstTickAndExposeThePreviousShakeAngle() {
+        final var wolf = mock(Wolf.class);
+        wolf.isShaking = true;
+        assertEquals(false, BedrockActorQueries.actorMotion(wolf, 1F).get("is_shaking_wetness"));
+
+        wolf.shakeAnimO = 0.6F;
+        wolf.shakeAnim = 0.65F;
+        final var queries = BedrockActorQueries.actorMotion(wolf, 1F);
+        assertEquals(true, queries.get("is_shaking_wetness"));
+        assertEquals(0.6F, queries.get("shake_angle"));
     }
 
     @Test
