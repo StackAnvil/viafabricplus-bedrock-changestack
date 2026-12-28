@@ -136,6 +136,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
         controls(this.root, "", 0, boxes);
         Collections.reverse(boxes);
         boxes.sort(Comparator.comparingDouble((ControlBox control) -> control.box.layer()).reversed());
+        final Map<GuiEventListener, Integer> order = new IdentityHashMap<>();
         final Set<String> retainedActions = new HashSet<>(), retainedInputs = new HashSet<>();
         for (final var control : boxes) {
             final var box = control.box;
@@ -145,12 +146,14 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
                     key -> box.node().flag("enabled_newline", false) ? new MultilineInput(box) : new SingleLineInput(box));
                 input.place(box);
                 if (!this.children().contains(input.widget())) this.addWidget(input.widget());
+                order.put(input.widget(), order.size());
                 this.inputs.put(box.node(), input);
                 retainedInputs.add(control.key);
             } else {
                 final Action action = this.actionWidgets.computeIfAbsent(control.key, key -> new Action(box));
                 action.place(box);
                 if (!this.children().contains(action)) this.addWidget(action);
+                order.put(action, order.size());
                 this.actions.put(box.node(), action);
                 retainedActions.add(control.key);
             }
@@ -165,6 +168,8 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
             this.removeWidget(entry.getValue());
             return true;
         });
+        // A refresh can move retained controls behind a new overlay without replacing their widgets.
+        this.children().sort(Comparator.comparingInt(widget -> order.getOrDefault(widget, Integer.MAX_VALUE)));
         this.synchronize(this.draws(-1, -1));
         this.controller.validateResponseControls(this.actions.values().stream()
             .filter(action -> action.isVisible() && action.eligible).map(action -> action.node).toList());

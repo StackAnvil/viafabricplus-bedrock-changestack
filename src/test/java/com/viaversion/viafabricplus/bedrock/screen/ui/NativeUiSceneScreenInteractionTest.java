@@ -369,6 +369,14 @@ final class NativeUiSceneScreenInteractionTest {
             withScreen(controller, (game, screen) -> {
                 assertTrue(screen.mouseClicked(event(10, 10), false));
                 assertEquals(List.of(reversed ? 10 : 20), controller.responses);
+                screen.mouseReleased(event(10, 10));
+                wrapper.addProperty("layer", reversed ? 1 : -1);
+                controller.root = NativeUiScene.parse(scene.toString(), Set.of()).root();
+                final var refresh = NativeUiSceneScreen.class.getDeclaredMethod("refreshScene");
+                refresh.setAccessible(true);
+                refresh.invoke(screen);
+                assertTrue(screen.mouseClicked(event(10, 10), false));
+                assertEquals(reversed ? List.of(10, 20) : List.of(20, 10), controller.responses);
             });
         }
     }
