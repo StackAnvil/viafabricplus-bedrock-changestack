@@ -165,9 +165,13 @@ final class NativeWorkstationRenderer {
             for (final var layer : layers.layers()) {
                 final var flat = optionCell ? images.optionalImage(JsonUiProgram.textureId(
                         "textures/entity/banner/banner_" + layer.pattern().value().assetId().getPath())) : null;
-                if (flat != null) graphics.innerBlit(GuiPipeline.TEXTURED, flat.id(), 0, 20, 0, 40,
-                        1F / 64, 21F / 64, 1F / 64, 41F / 64, LOOM_OPTION_WHITE);
-                else graphics.blitSprite(GuiPipeline.TEXTURED, graphics.getSprite(Sheets.getBannerSprite(layer.pattern())),
+                if (flat != null) {
+                    // Bedrock takes the upper texel at an exact boundary. Keep interpolation error from
+                    // choosing the lower neighbour on downscaled masks (notably 20 texels across 14 pixels).
+                    final float bias = 1F / 1024;
+                    graphics.innerBlit(GuiPipeline.TEXTURED, flat.id(), 0, 20, 0, 40,
+                            (1 + bias) / 64, (21 + bias) / 64, (1 + bias) / 64, (41 + bias) / 64, LOOM_OPTION_WHITE);
+                } else graphics.blitSprite(GuiPipeline.TEXTURED, graphics.getSprite(Sheets.getBannerSprite(layer.pattern())),
                         -1, -1, 64, 64, BannerRenderer.DYED_PATTERN_COLOR.pick(layer.color()));
             }
         } finally {

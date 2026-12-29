@@ -250,7 +250,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         if (!(this.menu instanceof LoomMenu loom) || index < 0 || index >= this.loomOptions.size()) return;
         final Holder<BannerPattern> pattern = this.loomOptions.get(index);
         final Slot material = loom.getPatternSlot();
-        final List<Holder<BannerPattern>> inserted = templatePatterns(material);
+        final List<Holder<BannerPattern>> inserted = templatePatterns(material.getItem());
         final boolean needsItem = !this.patternsWithoutItem().contains(pattern) && !inserted.contains(pattern);
         final int source = needsItem ? this.templateSlot(pattern) : -1;
         if (needsItem && source < 0) return;
@@ -277,14 +277,14 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         this.refreshSafely();
     }
 
-    private static List<Holder<BannerPattern>> templatePatterns(final Slot slot) {
-        final var patterns = slot.getItem().get(DataComponents.PROVIDES_BANNER_PATTERNS);
+    private static List<Holder<BannerPattern>> templatePatterns(final ItemStack stack) {
+        final var patterns = stack.get(DataComponents.PROVIDES_BANNER_PATTERNS);
         return patterns == null ? List.of() : patterns.stream().toList();
     }
 
     private int templateSlot(final Holder<BannerPattern> pattern) {
         for (int slot = LOOM_MAIN; slot < LOOM_HOTBAR + 9; slot++) {
-            if (templatePatterns(this.menu.getSlot(slot)).contains(pattern)) return slot;
+            if (templatePatterns(this.menu.getSlot(slot).getItem()).contains(pattern)) return slot;
         }
         return -1;
     }
@@ -718,13 +718,20 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         if (this.loom() && this.menu instanceof LoomMenu loom) {
             // Patterns follow the Java slots as display-only entries of the native "patterns" collection.
             final List<Holder<BannerPattern>> offered = loom.getSelectablePatterns();
-            final var inserted = templatePatterns(loom.getPatternSlot());
+            final var inserted = templatePatterns(loom.getPatternSlot().getItem());
             final var available = new ArrayList<>(inserted);
             for (int slot = LOOM_MAIN; slot < LOOM_HOTBAR + 9; slot++) {
-                available.addAll(templatePatterns(this.menu.getSlot(slot)));
+                available.addAll(templatePatterns(this.menu.getSlot(slot).getItem()));
             }
-            this.loomOptions = NativeLoomPatterns.shown(available, this.patternsWithoutItem(), BedrockNativeContainerScreen::patternName);
+            available.addAll(templatePatterns(this.menu.getCarried()));
+            final var free = this.patternsWithoutItem();
+            this.loomOptions = NativeLoomPatterns.shown(available, free, BedrockNativeContainerScreen::patternName);
             this.loomPattern = NativeLoomPatterns.selected(this.loomOptions, inserted, loom.getPatternSlot().hasItem(), this.loomPattern);
+            if (this.loomPattern != null && !free.contains(this.loomPattern) && !inserted.contains(this.loomPattern)) {
+                final var values = new HashMap<>(slots.get(2).presentation());
+                values.put("#container_cell_background_texture", new JsonPrimitive("textures/ui/cell_image_red"));
+                slots.set(2, new ContainerUi.Slot(2, values));
+            }
             // Java clears its selection whenever its offer changes, while the native selection stays, so send it again.
             final int button = NativeLoomPatterns.button(offered, this.loomPattern);
             if (button >= 0 && button != loom.getSelectedBannerPatternIndex() && loom.clickMenuButton(this.minecraft.player, button))
