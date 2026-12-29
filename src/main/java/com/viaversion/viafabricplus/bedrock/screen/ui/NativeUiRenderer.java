@@ -87,11 +87,13 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
             || renderer.equals(JUMP_RENDERER) || renderer.equals(DASH_RENDERER)
             || renderer.equals(HEART_RENDERER) || renderer.equals(MOUNT_HEART_RENDERER)
             || renderer.equals(HUNGER_RENDERER) || renderer.equals(BUBBLES_RENDERER) || renderer.equals(BedrockMobEffects.RENDERER)
-            || renderer.equals(CAMERA_RENDERER) || renderer.equals(ARMOR_RENDERER) || renderer.equals(GRADIENT_RENDERER);
+            || renderer.equals(CAMERA_RENDERER) || renderer.equals(ARMOR_RENDERER) || renderer.equals(GRADIENT_RENDERER)
+            || renderer.equals(NativeUiPanorama.RENDERER);
     }
 
     private final BedrockCameraItem camera = new BedrockCameraItem();
     private final NativeUiActorPortraits portraits = new NativeUiActorPortraits();
+    private final Map<NativeUiScene.Node, NativeUiPanorama> panoramas = new IdentityHashMap<>();
     private NativeUiSplash splash;
     private final Font font;
     private final NativeUiImages images;
@@ -105,12 +107,13 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
         this.images = images;
     }
 
-    public void reset() { this.splash = null; this.texts.clear(); this.wrapped.clear(); this.hunger.clear(); this.hearts.clear(); this.camera.reset(); }
+    public void reset() { this.splash = null; this.panoramas.clear(); this.texts.clear(); this.wrapped.clear(); this.hunger.clear(); this.hearts.clear(); this.camera.reset(); }
     public void retain(final List<NativeUiScene.Node> roots) {
         final Set<NativeUiScene.Node> live = Collections.newSetFromMap(new IdentityHashMap<>());
         for (final var root : roots) collect(root, live);
         this.texts.keySet().retainAll(live);
         this.wrapped.keySet().retainAll(live);
+        this.panoramas.keySet().retainAll(live);
     }
 
     private static void collect(final NativeUiScene.Node node, final Set<NativeUiScene.Node> live) {
@@ -223,6 +226,12 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
         else if (node.type().equals("label")) this.label(graphics, draw.box(), draw.alpha());
         else if (node.type().equals("custom")) {
             switch (node.string("renderer", "")) {
+                case NativeUiPanorama.RENDERER -> {
+                    if (!node.string("texture", "").isEmpty()) {
+                        this.images.draw(graphics, draw.box(), imageColor(node, draw.alpha(), animations), animations,
+                            this.panoramas.computeIfAbsent(node, ignored -> new NativeUiPanorama()));
+                    }
+                }
                 case NativeUiItem.RENDERER -> NativeUiItem.drawAuthored(graphics, draw.box(), draw.alpha());
                 case SPLASH_RENDERER -> this.drawSplash(graphics, draw.box(), draw.alpha());
                 case TRIAL_TIME_RENDERER -> this.drawTrialTime(graphics, draw.box(), draw.alpha());

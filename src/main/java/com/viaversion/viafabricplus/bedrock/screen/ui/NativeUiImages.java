@@ -240,6 +240,11 @@ public final class NativeUiImages implements AutoCloseable {
     }
 
     public void draw(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box, final int color, final NativeUiAnimations animations) {
+        this.draw(graphics, box, color, animations, null);
+    }
+
+    void draw(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box, final int color,
+              final NativeUiAnimations animations, final NativeUiPanorama panorama) {
         final NativeUiScene.Node node = box.node();
         final Image image = this.image(node);
         if (image == null) {
@@ -249,12 +254,14 @@ public final class NativeUiImages implements AutoCloseable {
                 color & 0xFF000000 | 0x303030);
             return;
         }
+        final var crop = panorama == null ? null : panorama.source(node, box.bounds(), image.width, image.height);
+        final var source = crop != null ? crop : animations.source(node, image.width, image.height);
         // Edges round on the physical pixel grid: native draws a background whose left edge is 294.5 units at UI
         // scale 2 from pixel 589, where whole-unit rounding started it a pixel later.
         final int pixels = NativeUiViewport.current().scale();
         boolean scaled = false;
         try {
-            for (final var region : NativeUiImageRegions.regions(node, box.bounds(), animations.source(node, image.width, image.height))) {
+            for (final var region : NativeUiImageRegions.regions(node, box.bounds(), source)) {
                 final int x0 = pixelEdge(Math.min(region.x0(), region.x1()) * pixels), x1 = pixelEdge(Math.max(region.x0(), region.x1()) * pixels);
                 final int y0 = pixelEdge(Math.min(region.y0(), region.y1()) * pixels), y1 = pixelEdge(Math.max(region.y0(), region.y1()) * pixels);
                 // Native solid nine-slices can stretch a single texture point across a nonempty region.
