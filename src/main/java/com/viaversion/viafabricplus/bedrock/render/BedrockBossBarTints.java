@@ -40,6 +40,22 @@ public final class BedrockBossBarTints {
     private BedrockBossBarTints() {
     }
 
+    /** The stock filled_progress_bar clips its center between two four-unit borders. */
+    public static int fillPixels(final float progress, final int width, final int scale) {
+        if (!(progress > 0F)) return 0;
+        if (progress >= 1F) return width * scale;
+        // On 1.26.70.3 the center advances at three quarters of a physical pixel.
+        return (int) Math.floor((4F + (width - 8) * progress) * scale + 0.25F);
+    }
+
+    /** The center spans five texture columns. Clipping also shortens the sampled source region. */
+    public static int shadeStart(final float progress, final int width, final int scale, final int fill) {
+        if (!(progress > 0.8F)) return fill;
+        final int border = 4 * scale;
+        final int center = Math.min(fill, width * scale - border) - border;
+        return Math.min(fill, border + Math.round(center * 0.8F / Math.min(1F, progress)));
+    }
+
     /** Replaces every tint with the server's latest snapshot of shown bars. */
     public static void accept(final NativeBossBarTints tints) {
         TINTS.clear();

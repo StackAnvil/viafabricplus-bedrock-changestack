@@ -40,6 +40,25 @@ final class BedrockBossBarTintsTest {
     }
 
     @Test
+    void partialProgressClipsOnlyTheCenterWhileFullProgressIncludesBothCaps() {
+        // At scale two the native 75% bar runs from x=459 up to x=728 (exclusive).
+        assertEquals(269, BedrockBossBarTints.fillPixels(0.75F, 182, 2));
+        assertEquals(130, BedrockBossBarTints.fillPixels(0.35F, 182, 2));
+        assertEquals(251, BedrockBossBarTints.fillPixels(0.70F, 182, 2));
+        assertEquals(8, BedrockBossBarTints.fillPixels(0.001F, 182, 2));
+        assertEquals(355, BedrockBossBarTints.fillPixels(0.999F, 182, 2));
+        assertEquals(0, BedrockBossBarTints.fillPixels(0F, 182, 2));
+        assertEquals(364, BedrockBossBarTints.fillPixels(1F, 182, 2));
+    }
+
+    @Test
+    void almostFullBarsStretchTheShadedColumnBeforeTheRightCap() {
+        // The tint changes at x=746 for 98.5% and x=745 at full health, measured from x=459.
+        assertEquals(287, BedrockBossBarTints.shadeStart(0.985F, 182, 2, 351));
+        assertEquals(286, BedrockBossBarTints.shadeStart(1F, 182, 2, 364));
+    }
+
+    @Test
     void aSnapshotReplacesBarsTheServerNoLongerShows() {
         BedrockBossBarTints.accept(new NativeBossBarTints(List.of(
             new NativeBossBarTints.Bar(DRAGON, 0xFF00FF), new NativeBossBarTints.Bar(WITHER, 0x663399))));

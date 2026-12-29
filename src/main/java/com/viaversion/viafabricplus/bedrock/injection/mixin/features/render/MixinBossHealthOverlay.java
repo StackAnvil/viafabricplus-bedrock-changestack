@@ -86,10 +86,37 @@ public abstract class MixinBossHealthOverlay {
         final Integer tint = BedrockInputPermissions.isBedrockConnection() && FeelFeature.NATIVE_BOSS_BARS.enabled() ? BedrockBossBarTints.argb(event.getId()) : null;
         if (tint == null) {
             original.call(graphics, pipeline, sprite, textureWidth, textureHeight, u, v, x, y, width, height);
-        } else if (sprites == BAR_PROGRESS_SPRITES) {
-            graphics.blitSprite(pipeline, BedrockBossBarTints.PROGRESS, textureWidth, textureHeight, u, v, x, y, width, height, tint);
         } else {
-            original.call(graphics, pipeline, BedrockBossBarTints.BACKGROUND, textureWidth, textureHeight, u, v, x, y, width, height);
+            // The desktop HUD centers the 182-unit bar half a UI unit to the right of Java's origin.
+            graphics.pose().pushMatrix();
+            try {
+                graphics.pose().translate(x + 0.5F, y);
+                if (sprites == BAR_PROGRESS_SPRITES) {
+                    final int scale = Minecraft.getInstance().getWindow().getGuiScale();
+                    final float progress = event.getProgress();
+                    final int fill = BedrockBossBarTints.fillPixels(progress, textureWidth, scale);
+                    final int shade = BedrockBossBarTints.shadeStart(progress, textureWidth, scale, fill);
+                    graphics.pose().scale(1F / scale, 1F);
+                    graphics.blitSprite(pipeline, BedrockBossBarTints.PROGRESS, textureWidth * scale, textureHeight,
+                        u * scale, v, 0, 0, shade, height, tint);
+                    if (shade < fill) {
+                        final int end = Math.min(fill, (textureWidth - 4) * scale);
+                        if (fill > end) {
+                            graphics.blitSprite(pipeline, BedrockBossBarTints.PROGRESS, textureWidth * scale, textureHeight,
+                                end, v, end, 0, fill - end, height, tint);
+                        }
+                        // Stretch the last center texel of the Java sprite over the final fifth of the native center.
+                        graphics.pose().translate(shade, 0);
+                        graphics.pose().scale(end - shade, 1F);
+                        graphics.blitSprite(pipeline, BedrockBossBarTints.PROGRESS, textureWidth, textureHeight,
+                            textureWidth - 5, v, 0, 0, 1, height, tint);
+                    }
+                } else {
+                    original.call(graphics, pipeline, BedrockBossBarTints.BACKGROUND, textureWidth, textureHeight, u, v, 0, 0, width, height);
+                }
+            } finally {
+                graphics.pose().popMatrix();
+            }
         }
     }
 
