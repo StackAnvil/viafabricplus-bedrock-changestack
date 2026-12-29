@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
+import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.render.BedrockAvatarFrames;
 import com.viaversion.viafabricplus.bedrock.render.BedrockEquippedAttachableLayer;
 import com.viaversion.viafabricplus.bedrock.render.BedrockGuiActorContext;
@@ -30,6 +31,7 @@ import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerSkins;
 import com.viaversion.viafabricplus.bedrock.render.BedrockShoulderParrots;
 
 import net.minecraft.client.model.player.PlayerModel;
+import net.minecraft.client.player.RemotePlayer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.entity.player.AvatarRenderer;
@@ -62,6 +64,11 @@ public abstract class MixinAvatarAnimationRenderer extends LivingEntityRenderer<
             final AvatarRenderState state,
             final float partialTick,
             final CallbackInfo ci) {
+        // Only spectator viewers pass world culling. Use the translucent head without changing actor flags.
+        if (state.isSpectator && entity instanceof RemotePlayer && BedrockInputPermissions.isBedrockConnection()) {
+            state.isInvisible = true;
+            state.isInvisibleToPlayer = false;
+        }
         // Client skin mods can override getSkin() after this add-on. Restore the installed Bedrock skin by UUID
         // so the renderer, first-person hand and texture lookups all read the same identity.
         state.skin = BedrockPlayerSkins.skin(entity.getUUID(), state.skin);

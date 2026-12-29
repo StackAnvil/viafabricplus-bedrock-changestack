@@ -24,6 +24,7 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.render.BedrockEntityRenderer;
 import com.viaversion.viafabricplus.bedrock.render.BedrockWorldActorRenderer;
 import com.viaversion.viafabricplus.bedrock.render.BedrockGuiActorRenderer;
@@ -32,7 +33,9 @@ import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerSkins;
 import com.viaversion.viafabricplus.bedrock.render.BedrockShoulderParrots;
 import com.viaversion.viafabricplus.bedrock.render.CustomEntityRenderStore;
 import java.util.Map;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.client.player.RemotePlayer;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.entity.EntityRenderer;
@@ -106,6 +109,10 @@ public abstract class MixinEntityRenderDispatcher implements IBedrockGuiActorRen
     @WrapMethod(method = "shouldRender")
     private boolean nativeWorldActorCulling(final Entity entity, final Frustum frustum, final double x, final double y, final double z,
                                             final float partialTicks, final Operation<Boolean> original) {
+        if (entity instanceof RemotePlayer player && player.isSpectator() && BedrockInputPermissions.isBedrockConnection()) {
+            final var viewer = Minecraft.getInstance().player;
+            if (viewer == null || !viewer.isSpectator()) return false;
+        }
         if (BedrockShoulderParrots.onShoulder(entity)) return false;
         final var previous = this.viaFabricPlusBedrock$culling;
         this.viaFabricPlusBedrock$culling = new BedrockWorldActorRenderer.Culling(frustum, x, y, z, partialTicks);
