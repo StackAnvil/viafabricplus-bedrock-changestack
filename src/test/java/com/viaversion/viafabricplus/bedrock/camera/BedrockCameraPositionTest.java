@@ -115,6 +115,15 @@ final class BedrockCameraPositionTest {
     }
 
     @Test
+    void freeCameraIgnoresPlayerZoomUntilClearEvenBeforeTheNextFrame() {
+        BedrockCameraPosition.accept(command(1, Mode.FREE, TARGET, 0));
+        assertEquals(1F, BedrockCameraPosition.playerFovModifier(1.34F));
+        assertEquals(1F, BedrockCameraPosition.playerFovModifier(.9F));
+        BedrockCameraPosition.accept(command(2, Mode.LOCAL, CameraPose.Vector.ZERO, 0));
+        assertEquals(.9F, BedrockCameraPosition.playerFovModifier(.9F));
+    }
+
+    @Test
     void clearBeforeAnotherCommandInTheSameFrameStartsItsBlendAtThePlayerCamera() {
         try (final var singleton = MinecraftFixture.use(mock(Minecraft.class))) {
             BedrockCameraPosition.accept(command(1, Mode.FREE, OLD, 0));

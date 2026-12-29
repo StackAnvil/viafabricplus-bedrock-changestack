@@ -114,6 +114,11 @@ public final class BedrockCameraPosition {
         }
     }
 
+    /** Free cameras use the configured field of view without the player zoom multiplier. */
+    public static float playerFovModifier(final float modifier) {
+        return requestedState().mode() == Mode.FREE ? 1F : modifier;
+    }
+
     public static void clear() {
         DEATH.clear();
         deathSubject = null;

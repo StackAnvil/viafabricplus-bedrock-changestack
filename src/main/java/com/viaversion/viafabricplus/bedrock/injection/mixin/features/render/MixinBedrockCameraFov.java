@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -99,6 +100,13 @@ public abstract class MixinBedrockCameraFov {
     private float retainNativeModifierHistory(final float value, final float minimum, final float maximum,
                                               final Operation<Float> original) {
         return BedrockCameraPosition.usesBedrockCamera() ? value : original.call(value, minimum, maximum);
+    }
+
+    @ModifyExpressionValue(method = "calculateFov", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/util/Mth;lerp(FFF)F"), require = 1, allow = 1)
+    private float applyPlayerZoom(final float modifier) {
+        return (Object) this == Minecraft.getInstance().gameRenderer.mainCamera()
+                ? BedrockCameraPosition.playerFovModifier(modifier) : modifier;
     }
 
     @ModifyReturnValue(method = "calculateFov", at = @At("RETURN"))
