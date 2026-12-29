@@ -240,6 +240,8 @@
     "features.screen.DeathScreenAccess",
     "features.screen.MixinBedrockDeathScreenUpdates",
     "features.screen.MixinBedrockTickingAreaProgress",
+    "features.screen.MixinBedrockTransfer",
+    "features.screen.MixinBedrockTransferScreen",
     "features.screen.MixinBedrockCreditsScreen",
     "features.screen.MixinBedrockRespawnScreen",
     "features.screen.MixinBedrockDeathHud",
