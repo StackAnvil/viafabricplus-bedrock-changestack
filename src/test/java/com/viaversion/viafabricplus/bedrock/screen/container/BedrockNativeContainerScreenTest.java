@@ -85,6 +85,7 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.client.gui.screens.inventory.DispenserScreen;
 import net.minecraft.client.gui.screens.inventory.HopperScreen;
+import net.minecraft.client.gui.screens.inventory.LoomScreen;
 import net.minecraft.client.gui.screens.inventory.ShulkerBoxScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -103,6 +104,7 @@ import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.DispenserMenu;
 import net.minecraft.world.inventory.HopperMenu;
 import net.minecraft.world.inventory.ShulkerBoxMenu;
+import net.minecraft.world.inventory.LoomMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -118,6 +120,7 @@ import java.util.Map;
 import java.util.stream.IntStream;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.Style;
+import net.minecraft.network.protocol.game.ServerboundContainerClickPacket;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.crafting.RecipeAccess;
 import org.mockito.ArgumentCaptor;
@@ -128,6 +131,28 @@ final class BedrockNativeContainerScreenTest {
     private enum ExitOwner { CURRENT, REPLACED_SCREEN, RETIRED_MENU }
 
     private enum ReplacementFailure { DECODE, PREPARE, INSTALLED }
+
+    @Test
+    void shiftClickingLoomOutputRequestsOneBatchWithoutPredictingJavaPlacements() throws Exception {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        final var player = mock(LocalPlayer.class, RETURNS_DEEP_STUBS);
+        final var inventory = new Inventory(player, new EntityEquipment());
+        final var owner = mock(ClientPacketListener.class);
+        try (final var singleton = MinecraftFixture.use(mock(Minecraft.class))) {
+            final var menu = new LoomMenu(7, inventory);
+            final var screen = new BedrockNativeContainerScreen(owner, new LoomScreen(menu, inventory, Component.empty()),
+                    inventory, Component.empty(), new NativeContainerPresentation(program(null, true), ContainerUi.Kind.LOOM, ContainerUi.Kind.LOOM.initialData()),
+                    false, 1, System::nanoTime, () -> true);
+            screen.slotClicked(menu.getSlot(3), 3, 0, ContainerInput.QUICK_MOVE);
+            final var click = ArgumentCaptor.forClass(ServerboundContainerClickPacket.class);
+            verify(owner).send(click.capture());
+            assertEquals(7, click.getValue().containerId());
+            assertEquals(3, click.getValue().slotNum());
+            assertEquals(ContainerInput.QUICK_MOVE, click.getValue().containerInput());
+            assertTrue(click.getValue().changedSlots().isEmpty());
+        }
+    }
 
     @Test
     void invalidReplacementRestoresOrdinaryStorageWithoutChangingMenuOrCursor() throws Exception {

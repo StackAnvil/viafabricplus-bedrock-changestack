@@ -391,6 +391,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         return this.ordinary instanceof BedrockCartographyScreen cartography ? cartography : null;
     }
     private List<ItemStack> previous = List.of();
+    private boolean slotsReceived;
     private ItemStack previousCarried = ItemStack.EMPTY;
     private boolean fallingBack;
     private NativeContainerScroll scroll = new NativeContainerScroll();
@@ -770,7 +771,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         }
         final var current = this.sceneSlots.stream().map(slot -> slot.getItem().copy()).toList();
         if (!this.previous.isEmpty()) this.flights.update(this.previous, current, this.anchors(), this.clock.getAsLong());
-        this.previous = this.sceneSlots.stream().map(slot -> slot.getItem().copy()).toList();
+        this.previous = current;
+        this.slotsReceived = false;
         this.previousCarried = this.menu.getCarried().copy();
         this.previousPresentationRevision = this.presentation.revision();
         this.imageRevision = this.images.revision();
@@ -1487,11 +1489,15 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     public void slotReceived(final ClientPacketListener owner, final int menuId, final int index, final ItemStack received) {
         if (owner != this.owner || !this.current() || this.menu.containerId != menuId || index < 0 || index >= this.menu.slots.size()) return;
         final Slot slot = this.menu.getSlot(index);
-        if (slot.getItem() == received) this.pickups.received(slot, this.clock.getAsLong());
+        if (slot.getItem() == received) {
+            this.slotsReceived = true;
+            this.pickups.received(slot, this.clock.getAsLong());
+        }
     }
 
     public void contentsReceived(final ClientPacketListener owner, final int menuId, final List<ItemStack> received) {
         if (owner != this.owner || !this.current() || this.menu.containerId != menuId || this.logical != null) return;
+        this.slotsReceived = true;
         // A full Java refresh also includes unchanged slots copied from other Bedrock inventories.
         final long now = this.clock.getAsLong();
         for (int i = 0; i < Math.min(received.size(), this.menu.slots.size()); i++) {
@@ -1519,6 +1525,12 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         this.pointerX = mouseX;
         this.pointerY = mouseY;
         try {
+            // Slots render directly from the menu. Update counts and flights in the same frame, after all
+            // pending slot packets have landed, even when the next container tick is still several frames away.
+            if (this.slotsReceived) {
+                this.slotsReceived = false;
+                if (!this.closing() && this.stale()) this.refresh();
+            }
             this.advanceCookingInput();
             this.advanceSourceInput(mouseX, mouseY);
             this.tooltipSources.frame(this.clock.getAsLong());
@@ -1835,10 +1847,11 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         final var node = box.node();
         if (this.flightOwner == null && node.string("renderer", "").equals("flying_item_renderer"))
             this.flightOwner = node;
-        if (node.has("inventory_slot") && node.has("collection")
-            && box.bounds().width() > 0 && box.bounds().height() > 0)
+        // A cell also owns the padded button, count and progress controls. Only its icon defines flight geometry.
+        if (node.has("inventory_slot") && NativeUiItem.RENDERER.equals(node.string("renderer", ""))
+                && box.bounds().width() > 0 && box.bounds().height() > 0)
             this.anchors.putIfAbsent(node.get("inventory_slot").getAsInt(),
-                new NativeInventoryFlights.Anchor(box.bounds().x(), box.bounds().y(), box.bounds().width() / 16));
+                    new NativeInventoryFlights.Anchor(box.bounds().x(), box.bounds().y(), box.bounds().width() / 16));
         for (final var child : box.children()) this.anchors(child);
     }
 
@@ -1868,6 +1881,12 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                 BedrockNativePlayerInventory.action(this.owner, this.menu, index, NativePlayerInventoryAction.Kind.AUTO_DESTROY);
                 this.refreshSafely();
             }
+            return;
+        }
+        if (this.loom() && index == 3 && input == ContainerInput.QUICK_MOVE) {
+            // LoomMenu recreates each banner locally, losing the preview's Bedrock components after the first.
+            // Core already places the whole CraftLoom batch, including splits across partial stacks.
+            this.sendCoreInput(index, button, input);
             return;
         }
         super.slotClicked(this.widget(slot), index, button, input);
@@ -2097,8 +2116,12 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
 
     private void sendDragInput(final int slot, final int button) {
         // Core predicts every visit. Vanilla menu quick craft would redistribute again on release.
+        this.sendCoreInput(slot, button, ContainerInput.QUICK_CRAFT);
+    }
+
+    private void sendCoreInput(final int slot, final int button, final ContainerInput input) {
         this.owner.send(new ServerboundContainerClickPacket(this.menu.containerId, this.menu.getStateId(),
-                (short) slot, (byte) button, ContainerInput.QUICK_CRAFT, Int2ObjectMaps.emptyMap(),
+                (short) slot, (byte) button, input, Int2ObjectMaps.emptyMap(),
                 HashedStack.create(this.menu.getCarried(), this.owner.decoratedHashOpsGenenerator())));
     }
 
