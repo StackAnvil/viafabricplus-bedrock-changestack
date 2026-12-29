@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.render;
 
+import net.pistonmaster.stackanvil.models.BoneMatrices;
+
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAttachableBindings;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
@@ -236,10 +238,7 @@ public final class BedrockAnimatedModel {
         this.boundMatrices.clear();
         final Map<ModelPart, Matrix4f> original = new HashMap<>();
         this.parts.values().forEach(part -> this.global(part, original));
-        this.parts.forEach((name, part) -> {
-            final Matrix4f deformation = deformations.get(name);
-            if (deformation != null) this.boundMatrices.put(part, new Matrix4f(deformation).mul(original.get(part)));
-        });
+        BoneMatrices.bind(this.parts, deformations, original, this.boundMatrices);
     }
 
     /** Explicit bindings reparent the complete current local pose to the selected owner bone. */
@@ -279,10 +278,7 @@ public final class BedrockAnimatedModel {
     /** Native animated owners retain the complete authored parent hierarchy in their bind matrices. */
     Map<String, Matrix4f> deformations() {
         final Map<ModelPart, Matrix4f> current = new HashMap<>();
-        final Map<String, Matrix4f> result = new HashMap<>();
-        this.parts.forEach((name, part) -> result.put(name, new Matrix4f(this.global(part, current))
-                .mul(new Matrix4f(this.bindMatrices.get(part)).invert())));
-        return Map.copyOf(result);
+        return BoneMatrices.deformations(this.parts, this.bindMatrices, part -> this.global(part, current));
     }
 
     static Map<String, Matrix4f> deformations(final PlayerModel owner) {
@@ -319,20 +315,8 @@ public final class BedrockAnimatedModel {
     }
 
     private Matrix4f global(final ModelPart part, final Map<ModelPart, Matrix4f> matrices) {
-        final Matrix4f cached = matrices.get(part);
-        if (cached != null) return cached;
-        final Matrix4f bound = this.boundMatrices.get(part);
-        if (bound != null) {
-            final Matrix4f transform = new Matrix4f(bound);
-            matrices.put(part, transform);
-            return transform;
-        }
-        final ModelPart parent = this.parents.get(part);
-        final Matrix4f transform =
-                parent == null ? new Matrix4f() : new Matrix4f(this.global(parent, matrices));
-        BedrockBoneTransform.compose(transform, part, this.entityRelative.contains(part));
-        matrices.put(part, transform);
-        return transform;
+        return BoneMatrices.global(part, this.parents, this.boundMatrices, matrices,
+                (transform, bone) -> BedrockBoneTransform.compose(transform, bone, this.entityRelative.contains(bone)));
     }
 
     private String boneName(final String name) {

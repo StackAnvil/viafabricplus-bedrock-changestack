@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.actors.ActorQueries;
+
 import net.pistonmaster.cubeconverter.molang.runtime.value.MolangColor;
 import com.google.common.collect.MapMaker;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
@@ -367,17 +369,15 @@ public final class BedrockActorQueries {
             EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET, EquipmentSlot.BODY};
 
     static float nativeHealth(final float health) {
-        return health <= 0F ? 0F : (float) Math.ceil(health);
+        return ActorQueries.nativeHealth(health);
     }
 
     static float wolfTailAngle(final Set<ActorFlags> flags, final float health, final float maxHealth) {
-        if (flags.contains(ActorFlags.ANGRY)) return 1.5393804F;
-        if (flags.contains(ActorFlags.TAMED)) return (health / maxHealth * 0.4F + 0.15F) * (float) Math.PI;
-        return (float) Math.PI / 5F;
+        return ActorQueries.wolfTailAngle(flags.contains(ActorFlags.ANGRY), flags.contains(ActorFlags.TAMED), health, maxHealth);
     }
 
     static float kineticHitTicks(final long lastHit, final long gameTime) {
-        return lastHit < 0L ? -1F : gameTime - lastHit;
+        return ActorQueries.kineticHitTicks(lastHit, gameTime);
     }
 
     private enum ArmorOwner { EQUINE, NAUTILUS, OTHER }
@@ -594,7 +594,6 @@ public final class BedrockActorQueries {
     }
 
     public static float groundSpeed(final Vec3 movement) {
-        final float x = (float) movement.x * 20F, y = (float) movement.y * 20F, z = (float) movement.z * 20F;
-        return (float) Math.sqrt(z * z + (y * y + x * x));
+        return ActorQueries.groundSpeed(movement.x, movement.y, movement.z);
     }
 }

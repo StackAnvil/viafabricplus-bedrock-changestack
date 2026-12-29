@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.particles.ParticleContacts;
+
 import net.pistonmaster.stackanvil.particles.ParticleCollision;
 
 import net.pistonmaster.stackanvil.particles.ParticleCollision.Box;
@@ -63,40 +65,10 @@ record BedrockParticleCollision(BedrockMolang.Program enabled, float drag, float
                     final Consumer<Contact> sink) {
         if (environment.evaluate(this.enabled, 1) == 0) return false;
         final Vector3f translation = new Vector3f((float) origin.x, (float) origin.y, (float) origin.z);
-        final Vector3f start = new Vector3f(previous).add(translation);
-        position.add(translation);
-        final Vector3f displacement = new Vector3f(position).sub(start);
-        final float distance = (float) Math.sqrt(displacement.x * displacement.x + displacement.y * displacement.y + displacement.z * displacement.z);
-        if (distance > 1) {
-            final float scale = 1F / distance;
-            start.set(position.x - displacement.x * scale, position.y - displacement.y * scale, position.z - displacement.z * scale);
-        }
-        final List<Box> boxes = collect(start, position, terrain);
-        final float drag = ((float) nanos / 1_000_000_000F) * this.drag;
         final Vector3f incoming = new Vector3f(velocity);
-        int lastAxis = -1;
-        boolean contacted = false;
-        for (int pass = 0; pass < 3; pass++) {
-            final int axis = sweep(start, position, velocity, boxes);
-            if (axis < 0) break;
-            contacted = true;
-            lastAxis = axis;
-            // Native drag removes speed in the contact plane once per collision pass.
-            final Vector3f tangent = new Vector3f(velocity).setComponent(axis, 0);
-            final float squared = tangent.x * tangent.x + tangent.y * tangent.y + tangent.z * tangent.z;
-            float changeX = 0, changeY = 0, changeZ = 0;
-            if (squared > 0) {
-                final float length = (float) Math.sqrt(squared);
-                final float remaining = Math.max(0, length - drag);
-                final float x = length >= .0001F ? tangent.x / length : 0;
-                final float y = length >= .0001F ? tangent.y / length : 0;
-                final float z = length >= .0001F ? tangent.z / length : 0;
-                changeX = x * remaining - tangent.x;
-                changeY = y * remaining - tangent.y;
-                changeZ = z * remaining - tangent.z;
-            }
-            velocity.add(changeX, changeY, changeZ);
-        }
+        final int lastAxis = ParticleContacts.resolve(previous, position, velocity, translation, nanos,
+                this.drag, this.radius, this.restitution, terrain::boxes);
+        final boolean contacted = lastAxis >= 0;
         // Dispatch once after all passes, against incoming velocity and the last contact axis.
         if (contacted && lifetime > 0 && !this.events.isEmpty()) {
             final float speed = Math.abs(incoming.get(lastAxis));
@@ -136,23 +108,4 @@ record BedrockParticleCollision(BedrockMolang.Program enabled, float drag, float
                 normal.y * rightX - normal.x * rightY, 0,
                 position.x, position.y, position.z, 1});
     }
-
-    private List<Box> collect(final Vector3f start, final Vector3f end, final Terrain terrain) {
-        final List<Box> result = new ArrayList<>();
-        final int minX = Math.max(floor(Math.min(start.x, end.x) - this.radius), floor(start.x) - 1);
-        final int minY = Math.max(floor(Math.min(start.y, end.y) - this.radius), floor(start.y) - 1);
-        final int minZ = Math.max(floor(Math.min(start.z, end.z) - this.radius), floor(start.z) - 1);
-        final int maxX = Math.min(floor(Math.max(start.x, end.x) + this.radius), floor(start.x) + 1);
-        final int maxY = Math.min(floor(Math.max(start.y, end.y) + this.radius), floor(start.y) + 1);
-        final int maxZ = Math.min(floor(Math.max(start.z, end.z) + this.radius), floor(start.z) + 1);
-        for (int x = minX; x <= maxX; x++) for (int z = minZ; z <= maxZ; z++) for (int y = maxY; y >= minY; y--)
-            result.addAll(terrain.boxes(x, y, z));
-        return result;
-    }
-
-    private int sweep(final Vector3f start, final Vector3f end, final Vector3f velocity, final List<Box> boxes) {
-        return new ParticleCollision(this.radius, this.restitution).sweep(start, end, velocity, boxes);
-    }
-
-    private static int floor(final float value) { return (int) Math.floor(value); }
 }

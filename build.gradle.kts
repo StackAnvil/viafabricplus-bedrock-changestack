@@ -64,29 +64,34 @@ dependencies {
     implementation(viaFabricPlusDependency)
 
     jarInJar("net.pistonmaster.stackanvil:bedrock-camera:0.2.0") { isTransitive = false }
-    jarInJar("net.pistonmaster.stackanvil:bedrock-movement:0.3.0") { isTransitive = false }
-    jarInJar("net.pistonmaster.stackanvil:bedrock-forms:0.3.0") { isTransitive = false }
-    jarInJar("net.pistonmaster.stackanvil:bedrock-environment:0.2.0") { isTransitive = false }
+    jarInJar("net.pistonmaster.stackanvil:bedrock-movement:0.4.0") { isTransitive = false }
+    jarInJar("net.pistonmaster.stackanvil:bedrock-forms:0.4.0") { isTransitive = false }
+    jarInJar("net.pistonmaster.stackanvil:bedrock-environment:0.3.0") { isTransitive = false }
     jarInJar("net.pistonmaster.stackanvil:bedrock-blocks:0.3.0") { isTransitive = false }
     jarInJar("net.pistonmaster.stackanvil:bedrock-realms:0.1.0") { isTransitive = false }
     jarInJar("net.pistonmaster.stackanvil:bedrock-social:0.1.0") { isTransitive = false }
     jarInJar("net.pistonmaster.stackanvil:bedrock-emotes:0.2.0") { isTransitive = false }
     jarInJar("net.pistonmaster.stackanvil:bedrock-marketplace:0.1.0") { isTransitive = false }
-    jarInJar("net.pistonmaster.stackanvil:bedrock-inventory:0.3.0") { isTransitive = false }
+    jarInJar("net.pistonmaster.stackanvil:bedrock-inventory:0.4.0") { isTransitive = false }
     jarInJar("net.pistonmaster.stackanvil:bedrock-maps:0.1.0") { isTransitive = false }
-    jarInJar("net.pistonmaster.stackanvil:bedrock-animation:0.1.0") { isTransitive = false }
-    jarInJar("net.pistonmaster.stackanvil:bedrock-chunks:0.1.0") { isTransitive = false }
+    jarInJar("net.pistonmaster.stackanvil:bedrock-actors:0.1.0") { isTransitive = false }
+    jarInJar("net.pistonmaster.stackanvil:bedrock-containers:0.1.0") { isTransitive = false }
+    jarInJar("net.pistonmaster.stackanvil:bedrock-resource-packs:0.1.0") { isTransitive = false }
+    jarInJar("net.pistonmaster.stackanvil:bedrock-models:0.1.0") { isTransitive = false }
+    jarInJar("net.pistonmaster.stackanvil:bedrock-interactions:0.1.0") { isTransitive = false }
+    jarInJar("net.pistonmaster.stackanvil:bedrock-animation:0.2.0") { isTransitive = false }
+    jarInJar("net.pistonmaster.stackanvil:bedrock-chunks:0.2.0") { isTransitive = false }
     jarInJar("net.pistonmaster.stackanvil:bedrock-attributes:0.1.0") { isTransitive = false }
     jarInJar("net.pistonmaster.stackanvil:bedrock-structures:0.1.0") { isTransitive = false }
     jarInJar("net.pistonmaster.stackanvil:bedrock-dialogue:0.1.0") { isTransitive = false }
     jarInJar("net.pistonmaster.stackanvil:bedrock-shapes:0.1.0") { isTransitive = false }
     jarInJar("net.pistonmaster.stackanvil:bedrock-text:0.2.0") { isTransitive = false }
-    jarInJar("net.pistonmaster.stackanvil:bedrock-skins:0.2.0") { isTransitive = false }
+    jarInJar("net.pistonmaster.stackanvil:bedrock-skins:0.3.0") { isTransitive = false }
     jarInJar("net.pistonmaster.stackanvil:bedrock-commands:0.2.0") { isTransitive = false }
     jarInJar("net.pistonmaster.stackanvil:bedrock-lighting:0.1.0") { isTransitive = false }
     jarInJar("net.pistonmaster.stackanvil:bedrock-fonts:0.1.0") { isTransitive = false }
-    jarInJar("net.pistonmaster.stackanvil:bedrock-hud:0.2.0") { isTransitive = false }
-    jarInJar("net.pistonmaster.stackanvil:bedrock-crafting:0.2.0") { isTransitive = false }
+    jarInJar("net.pistonmaster.stackanvil:bedrock-hud:0.3.0") { isTransitive = false }
+    jarInJar("net.pistonmaster.stackanvil:bedrock-crafting:0.3.0") { isTransitive = false }
     jarInJar("net.pistonmaster.stackanvil:bedrock-party:0.1.0") { isTransitive = false }
     jarInJar(viaBedrockDependency) {
         exclude(group = "org.joml", module = "joml") // Minecraft provides JOML.
@@ -119,8 +124,8 @@ dependencies {
 
     jarInJar("net.pistonmaster.stackanvil:nethernet:0.1.0") { isTransitive = false }
     jarInJar("net.pistonmaster.stackanvil:bedrock-assets:0.3.0") { isTransitive = false }
-    jarInJar("net.pistonmaster.stackanvil:bedrock-particles:0.3.0") { isTransitive = false }
-    jarInJar("net.pistonmaster.stackanvil:json-ui:0.3.0") { isTransitive = false }
+    jarInJar("net.pistonmaster.stackanvil:bedrock-particles:0.4.0") { isTransitive = false }
+    jarInJar("net.pistonmaster.stackanvil:json-ui:0.4.0") { isTransitive = false }
     jarInJar(libs.netty.transport.nethernet) {
         exclude(group = "io.netty")
         exclude(group = "org.bouncycastle")

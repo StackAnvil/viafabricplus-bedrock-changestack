@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.render;
 
+import net.pistonmaster.stackanvil.models.ModelLocators;
+
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
 
 import com.viaversion.viaversion.libs.gson.JsonElement;
@@ -30,7 +32,6 @@ import net.pistonmaster.cubeconverter.model.element.BoneTransforms;
 import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
 import net.pistonmaster.cubeconverter.util.element.Vec3;
 import org.joml.Matrix4f;
-import org.joml.Vector3f;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -101,10 +102,8 @@ final class BedrockModelLocators {
             checkVector(locator.offset());
             if (modern) checkVector(locator.rotation());
             final var resolved = BoneTransforms.resolve(pivot, locator, modern);
-            if (entry.getKey().length() > 512 || locators.size() >= 4096
-                    || locators.putIfAbsent(entry.getKey(), new Locator(name, resolved.x(), resolved.y(), resolved.z(),
-                    resolved.rotationX(), resolved.rotationY(), resolved.rotationZ(), resolved.ignoreScale())) != null)
-                throw new IllegalArgumentException("Invalid or ambiguous model locator");
+            ModelLocators.add(locators, entry.getKey(), new Locator(name, resolved.x(), resolved.y(), resolved.z(),
+                    resolved.rotationX(), resolved.rotationY(), resolved.rotationZ(), resolved.ignoreScale()));
         }
     }
 
@@ -114,9 +113,7 @@ final class BedrockModelLocators {
     }
 
     private static void checkVector(final Vec3 position) {
-        final Vector3f vector = new Vector3f(position.getX(), position.getY(), position.getZ());
-        if (!vector.isFinite() || Math.max(Math.max(Math.abs(vector.x), Math.abs(vector.y)), Math.abs(vector.z)) > 100000)
-            throw new IllegalArgumentException("Model locator exceeds coordinate limits");
+        ModelLocators.validate(position.getX(), position.getY(), position.getZ());
     }
 
     static Matrix4f transform(final Matrix4f bone, final Locator locator) {
