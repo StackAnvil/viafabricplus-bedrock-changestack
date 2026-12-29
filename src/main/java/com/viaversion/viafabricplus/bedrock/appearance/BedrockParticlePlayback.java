@@ -89,6 +89,19 @@ public final class BedrockParticlePlayback {
     static CompletableFuture<Boolean> play(final BedrockResourceLibrary resources, final String event,
                                            final BedrockMolang environment, final BedrockMolang.Program initialization,
                                            final Vec3 origin, final Supplier<BedrockParticleAttachment> attachment) {
+        return play(resources, event, environment, initialization, origin, attachment, false);
+    }
+
+    static CompletableFuture<Boolean> playServer(final BedrockResourceLibrary resources, final String event,
+                                                 final BedrockMolang environment, final Vec3 origin,
+                                                 final Supplier<BedrockParticleAttachment> attachment) {
+        return play(resources, event, environment, null, origin, attachment, true);
+    }
+
+    private static CompletableFuture<Boolean> play(final BedrockResourceLibrary resources, final String event,
+                                                   final BedrockMolang environment, final BedrockMolang.Program initialization,
+                                                   final Vec3 origin, final Supplier<BedrockParticleAttachment> attachment,
+                                                   final boolean serverRequest) {
         if (!FeelFeature.NATIVE_PARTICLES.enabled()) return CompletableFuture.completedFuture(false);
         final Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level == null || EMITTERS.size() >= 512) return CompletableFuture.completedFuture(false);
@@ -105,7 +118,7 @@ public final class BedrockParticlePlayback {
             final Loaded loaded = loaded(key);
             return error == null && generation == GENERATION.get() && minecraft.level == requestedLevel
                     && loaded != null && start(key, loaded, environment, initialization,
-                    BedrockParticleAttachment.Matrix.translation(origin), attachment, 0, null, null);
+                    BedrockParticleAttachment.Matrix.translation(origin), attachment, 0, null, null, serverRequest);
         })));
         return started;
     }
@@ -133,7 +146,7 @@ public final class BedrockParticlePlayback {
     private static boolean start(final Key key, final Loaded loaded, final BedrockMolang environment,
                               final BedrockMolang.Program initialization, final BedrockParticleAttachment.Matrix transform,
                               final Supplier<BedrockParticleAttachment> attachment, final int depth,
-                              final BedrockParticleEvents.Request manual, final Playing parent) {
+                              final BedrockParticleEvents.Request manual, final Playing parent, final boolean serverRequest) {
         final Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level == null || depth > 16) return false;
         Playing created = null;
@@ -156,6 +169,7 @@ public final class BedrockParticlePlayback {
             if (playing == null) return false;
             playing.emitter.queryContext(sampledAttachment, minecraft.gameRenderer.mainCamera().position());
             if (parent != null) playing.emitter.initialize(initialization);
+            if (serverRequest) playing.emitter.requestServerParticle();
             if (manual != null) playing.emitter.emit(manual.position(), manual.velocity(), available());
             return true;
         } catch (RuntimeException invalid) {
@@ -220,7 +234,7 @@ public final class BedrockParticlePlayback {
         final Key key = new Key(parent.key.resources, spawn.effect());
         final Loaded loaded = loaded(key);
         start(key, loaded, new BedrockMolang(), spawn.initialization(), transform,
-                attachment, parent.depth + 1, manual ? request : null, parent);
+                attachment, parent.depth + 1, manual ? request : null, parent, false);
     }
 
     private static void load(final Key key, final long generation, final CompletableFuture<Loaded> result) {

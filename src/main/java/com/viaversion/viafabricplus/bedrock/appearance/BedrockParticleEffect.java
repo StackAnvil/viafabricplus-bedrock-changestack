@@ -191,6 +191,7 @@ final class BedrockParticleEffect {
         private final BedrockParticleAttachment.Matrix baseMatrix;
         private final Vector3f currentOrigin = new Vector3f(), previousOrigin = new Vector3f(), inheritedVelocity = new Vector3f();
         private BedrockParticleAttachment.Matrix renderMatrix;
+        private boolean serverParticle;
         private boolean firstUpdate = true, hadAttachment, absolute, attached, contextValid = true;
         private float remainder, cachedRate, distance, clockAge, clockDelta;
         private int maximum, emitted;
@@ -215,6 +216,10 @@ final class BedrockParticleEffect {
             this.emitted = 0;
             randomVariables(this.environment, this.random);
             this.environment.evaluate(creation, 0);
+        }
+
+        void requestServerParticle() {
+            this.serverParticle = rates.size() == 1 && rates.getFirst().kind == ParticleComponents.RateKind.MANUAL;
         }
 
         boolean alive() { return !this.clock.expired() || !this.particles.isEmpty(); }
@@ -282,6 +287,10 @@ final class BedrockParticleEffect {
                 emitterEvents.lifetime().advance(frame.previous(), frame.current(), this::emitterEvent);
                 emitterEvents.travel(previousDistance, this.distance, this.clock.expired(), this::emitterEvent);
             }
+            if (this.serverParticle) {
+                this.serverParticle = false;
+                this.expire();
+            }
             // Native emits against the existing population, then updates newborns in this frame.
             this.environment.variable(BedrockMolang.EMITTER_AGE, frame.age());
             this.environment.variable(BedrockMolang.EMITTER_LIFETIME, frame.lifetime());
@@ -317,6 +326,10 @@ final class BedrockParticleEffect {
         }
 
         private int automaticRequests(final float seconds) {
+            if (this.serverParticle) {
+                this.maximum = this.manualLimit();
+                return 1;
+            }
             int requested = 0;
             // Native components share emitter capacity and rate state, and sum requests in resource order.
             for (final Rate rate : rates) {

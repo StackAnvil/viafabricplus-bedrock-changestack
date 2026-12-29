@@ -199,6 +199,23 @@ final class BedrockParticleEventsTest {
     }
 
     @Test
+    void serverRequestEmitsOnceAndReleasesEvenAPermanentManualEmitter() throws Exception {
+        final var document = manual();
+        components(document).add("minecraft:emitter_lifetime_expression", json("""
+                {"activation_expression":1,"expiration_expression":0}"""));
+        components(document).add("minecraft:particle_lifetime_expression", json("""
+                {"max_lifetime":0.2}"""));
+        final var emitter = BedrockParticleEffect.read(document).emitter(new BedrockMolang(), new Random(2), Vec3.ZERO);
+        emitter.requestServerParticle();
+        emitter.advance(50_000_000, 10, null, (x, y, z) -> List.of());
+        assertEquals(1, emitter.size());
+        emitter.advance(50_000_000, 10, null, (x, y, z) -> List.of());
+        assertEquals(1, emitter.size());
+        for (int tick = 0; tick < 5; tick++) emitter.advance(50_000_000, 10, null, (x, y, z) -> List.of());
+        assertFalse(emitter.alive());
+    }
+
+    @Test
     void emitsImmediatelyAndReevaluatesCapacityWithoutAutomaticBirths() throws Exception {
         final var document = manual();
         components(document).add("minecraft:emitter_rate_manual", json("{\"max_particles\":\"v.limit\"}"));

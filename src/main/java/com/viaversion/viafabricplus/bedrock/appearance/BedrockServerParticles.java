@@ -184,8 +184,8 @@ public final class BedrockServerParticles {
         try {
             final var environment = new BedrockMolang();
             environment.variables(message.variables());
-            BedrockParticlePlayback.play(BedrockServerResources.library(), message.effect().identifier(), environment,
-                    null, origin, attachment).whenComplete((started, error) -> minecraft.execute(() -> {
+            BedrockParticlePlayback.playServer(BedrockServerResources.library(), message.effect().identifier(), environment,
+                    origin, attachment).whenComplete((started, error) -> minecraft.execute(() -> {
                 if (minecraft.level == level && (error != null || !Boolean.TRUE.equals(started))) fallback(message, level);
             }));
         } catch (IOException | RuntimeException invalid) {
