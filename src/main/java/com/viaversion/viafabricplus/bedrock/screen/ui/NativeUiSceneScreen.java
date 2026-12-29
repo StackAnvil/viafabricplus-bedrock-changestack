@@ -87,6 +87,8 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
     private NativeUiLayout.ScrollOrigin wheelOrigin;
     private Drag drag;
     private InputDrag inputDrag;
+    private NativeUiScene.Node panoramaPanel;
+    private double panoramaX;
     private long imageRevision;
     private double pointerX = -1;
     private double pointerY = -1;
@@ -130,6 +132,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
 
     @Override
     protected void init() {
+        this.panoramaPanel = null;
         this.drag = null;
         this.inputDrag = null;
         this.setDragging(false);
@@ -500,6 +503,12 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
                 this.layout();
                 return true;
             }
+            this.panoramaPanel = NativeUiPanorama.press(this.draws((int) event.x(), (int) event.y()), event.x(), event.y());
+            if (this.panoramaPanel != null) {
+                this.panoramaX = event.x();
+                this.setDragging(true);
+                return true;
+            }
         }
         return super.mouseClicked(event, doubleClick);
     }
@@ -523,15 +532,24 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
             }
             return true;
         }
+        if (this.panoramaPanel != null && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
+            if (!NativeUiPanorama.move(this.panoramaPanel, this.draws((int) event.x(), (int) event.y()), (float) (event.x() - this.panoramaX))) {
+                this.panoramaPanel = null;
+                this.setDragging(false);
+            }
+            this.panoramaX = event.x();
+            return true;
+        }
         return super.mouseDragged(event, deltaX, deltaY);
     }
 
     private boolean released(final MouseButtonEvent event) {
-        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && (this.inputDrag != null || this.drag != null)) {
+        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && (this.inputDrag != null || this.drag != null || this.panoramaPanel != null)) {
             // A release can arrive before the next frame samples the last pointer motion.
             this.dragged(event, 0, 0);
             if (this.drag != null) this.animations.event(this.drag.node, "scrollbar.released", this.animationTime());
             this.inputDrag = null;
+            this.panoramaPanel = null;
             this.drag = null;
             this.setDragging(false);
             return true;
