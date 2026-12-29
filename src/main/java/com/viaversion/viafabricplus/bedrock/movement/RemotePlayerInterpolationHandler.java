@@ -62,7 +62,7 @@ public final class RemotePlayerInterpolationHandler implements InterpolationHand
     }
 
     public boolean receive(final RemotePlayerMovement movement) {
-        if (movement == null || movement.riding() || this.player.isPassenger()
+        if (movement == null || movement.riding() != this.player.isPassenger()
                 || this.player.isLocalInstanceAuthoritative() || !BedrockInputPermissions.isBedrockConnection()
                 || !movement.uuid().equals(this.player.getUUID()) || movement.entityId() != this.player.getId()
                 || !movement.lifetime().equals(BedrockActorState.liveLifetime(this.player.getUUID()))) {
@@ -76,6 +76,14 @@ public final class RemotePlayerInterpolationHandler implements InterpolationHand
                 || client.player == null || this.player.hasIndirectPassenger(client.player) || this.player.isRemoved()) {
             this.releaseNative();
             return false;
+        }
+        if (movement.riding()) {
+            // A resolved vehicle owns seat placement. MovePlayer writes the rider angles directly.
+            this.cancel();
+            this.applyRotation(movement.rotation().x(), movement.rotation().y());
+            this.player.setYHeadRot(movement.rotation().z());
+            this.player.lerpHeadTo(movement.rotation().z());
+            return true;
         }
         final boolean continuing = this.validContext() && movement.lifetime().equals(this.lifetime);
         if (!continuing) {

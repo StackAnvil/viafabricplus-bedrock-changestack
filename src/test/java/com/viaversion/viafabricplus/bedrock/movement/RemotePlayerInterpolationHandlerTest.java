@@ -331,7 +331,26 @@ class RemotePlayerInterpolationHandlerTest {
     }
 
     @Test
-    void mountedPlayersRetainTheHostFallback() {
+    void resolvedRiderTurnsImmediatelyWithoutMovingOffTheSeat() {
+        try (final var f = new Fixture()) {
+            assertTrue(f.handler.receive(f.movement(0, false)));
+            when(f.player.isPassenger()).thenReturn(true);
+            final var seated = f.movement(0, true);
+            final var turn = new RemotePlayerMovement(17, f.uuid, f.lifetime, 0, true,
+                    seated.position(), new Position3f(30F, 135F, -180F), 1.62001F, (short) 0, 3, false, seated.javaTarget());
+            assertTrue(f.handler.receive(turn));
+            assertEquals(30F, f.player.getXRot());
+            assertEquals(135F, f.player.getYRot());
+            assertEquals(-180F, f.player.getYHeadRot());
+            when(f.player.isPassenger()).thenReturn(false);
+            f.handler.interpolate();
+            verify(f.host).interpolate();
+            verify(f.player, never()).setPos(anyDouble(), anyDouble(), anyDouble());
+        }
+    }
+
+    @Test
+    void ridingReceiptWithoutASeatRetainsTheHostFallback() {
         try (final var f = new Fixture()) {
             assertTrue(f.handler.receive(f.movement(0, false)));
             assertFalse(f.handler.receive(f.movement(0, true)));
