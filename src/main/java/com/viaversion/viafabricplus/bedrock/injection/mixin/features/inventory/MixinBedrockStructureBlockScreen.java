@@ -67,7 +67,8 @@ public abstract class MixinBedrockStructureBlockScreen extends Screen {
     @Unique private int viaFabricPlusBedrock$redstoneSaveMode;
     @Unique private int viaFabricPlusBedrock$animationMode;
     @Unique private float viaFabricPlusBedrock$animationSeconds;
-    /** Starts off for each opened screen, as the native editor's toggle does. */
+    @Unique private boolean viaFabricPlusBedrock$keepStructureVoid;
+    @Unique private CycleButton<Boolean> viaFabricPlusBedrock$keepVoidButton;
     @Unique private boolean viaFabricPlusBedrock$waterlog;
     @Unique private CycleButton<Boolean> viaFabricPlusBedrock$removeBlocksButton;
     @Unique private CycleButton<Integer> viaFabricPlusBedrock$redstoneButton;
@@ -86,6 +87,7 @@ public abstract class MixinBedrockStructureBlockScreen extends Screen {
         if (!this.viaFabricPlusBedrock$loaded) {
             final var settings = (IBedrockStructureBlockSettings) this.structure;
             this.viaFabricPlusBedrock$removeBlocks = settings.viaFabricPlusBedrock$removeBlocks();
+            this.viaFabricPlusBedrock$keepStructureVoid = settings.viaFabricPlusBedrock$keepStructureVoid();
             this.viaFabricPlusBedrock$redstoneSaveMode = settings.viaFabricPlusBedrock$redstoneSaveMode();
             this.viaFabricPlusBedrock$animationMode = settings.viaFabricPlusBedrock$animationMode();
             this.viaFabricPlusBedrock$animationSeconds = settings.viaFabricPlusBedrock$animationSeconds();
@@ -110,6 +112,11 @@ public abstract class MixinBedrockStructureBlockScreen extends Screen {
                 .create(this.strictButton.getX(), this.strictButton.getY(), this.strictButton.getWidth(), this.strictButton.getHeight(),
                         Component.translatable("structure_block.viafabricplus.waterlog_blocks"),
                         (button, value) -> this.viaFabricPlusBedrock$waterlog = value));
+        final Component keepVoid = Component.translatable("structure_block.viafabricplus.keep_structure_void");
+        this.viaFabricPlusBedrock$keepVoidButton = this.addRenderableWidget(CycleButton.onOffBuilder(this.viaFabricPlusBedrock$keepStructureVoid)
+                .displayOnlyValue()
+                .create(left + 52, ROW_Y, 56, ROW_HEIGHT, keepVoid, (button, value) -> this.viaFabricPlusBedrock$keepStructureVoid = value));
+        this.viaFabricPlusBedrock$keepVoidButton.setTooltip(Tooltip.create(keepVoid));
         this.viaFabricPlusBedrock$animationButton = this.addRenderableWidget(CycleButton.<Integer>builder(mode -> Component.translatable(switch (mode) {
                     case 1 -> "structure_block.viafabricplus.place_by_layer";
                     case 2 -> "structure_block.viafabricplus.place_by_block";
@@ -117,7 +124,7 @@ public abstract class MixinBedrockStructureBlockScreen extends Screen {
                 }), this.viaFabricPlusBedrock$animationMode)
                 .withValues(0, 1, 2)
                 .displayOnlyValue()
-                .create(left + 80, ROW_Y, 100, ROW_HEIGHT, Component.translatable("structure_block.viafabricplus.animation_mode"),
+                .create(left + 112, ROW_Y, 68, ROW_HEIGHT, Component.translatable("structure_block.viafabricplus.animation_mode"),
                         (button, value) -> this.viaFabricPlusBedrock$animationMode = value));
         final var time = new EditBox(this.font, left + 184, ROW_Y, 40, ROW_HEIGHT, Component.translatable("structure_block.viafabricplus.animation_time"));
         time.setMaxLength(8);
@@ -151,6 +158,9 @@ public abstract class MixinBedrockStructureBlockScreen extends Screen {
         final Set<NativeStructureEditorControls> shown = NativeStructureEditorControls.shownIn(mode);
         show(this.viaFabricPlusBedrock$removeBlocksButton, shown.contains(NativeStructureEditorControls.REMOVE_BLOCKS));
         show(this.viaFabricPlusBedrock$redstoneButton, shown.contains(NativeStructureEditorControls.REDSTONE_SAVE_MODE));
+        final boolean keepVoid = shown.contains(NativeStructureEditorControls.KEEP_STRUCTURE_VOID);
+        show(this.viaFabricPlusBedrock$keepVoidButton, keepVoid);
+        this.viaFabricPlusBedrock$removeBlocksButton.setWidth(keepVoid ? 48 : 76);
         final boolean waterlog = shown.contains(NativeStructureEditorControls.WATERLOG_BLOCKS);
         show(this.viaFabricPlusBedrock$waterlogButton, waterlog);
         if (waterlog) show(this.strictButton, false);
@@ -174,9 +184,13 @@ public abstract class MixinBedrockStructureBlockScreen extends Screen {
     @Inject(method = "extractRenderState", at = @At("TAIL"))
     private void labelNativeSettings(final GuiGraphicsExtractor graphics, final CallbackInfo ci) {
         if (this.viaFabricPlusBedrock$removeBlocksButton == null || !this.viaFabricPlusBedrock$removeBlocksButton.isVisible()) return;
-        graphics.text(this.font, Component.translatable("structure_block.viafabricplus.remove_blocks"),
-                this.viaFabricPlusBedrock$removeBlocksButton.getX() + 1, LABEL_Y, LABEL_COLOR);
         final boolean save = this.viaFabricPlusBedrock$redstoneButton.isVisible();
+        if (!save) {
+            graphics.text(this.font, Component.translatable("structure_block.viafabricplus.keep_voids"),
+                    this.viaFabricPlusBedrock$keepVoidButton.getX() + 1, LABEL_Y, LABEL_COLOR);
+        }
+        graphics.text(this.font, Component.translatable(save ? "structure_block.viafabricplus.remove_blocks" : "structure_block.viafabricplus.remove"),
+                this.viaFabricPlusBedrock$removeBlocksButton.getX() + 1, LABEL_Y, LABEL_COLOR);
         graphics.text(this.font, Component.translatable(save ? "structure_block.viafabricplus.redstone_save_mode"
                         : "structure_block.viafabricplus.animation_mode"),
                 (save ? this.viaFabricPlusBedrock$redstoneButton : this.viaFabricPlusBedrock$animationButton).getX() + 1, LABEL_Y, LABEL_COLOR);
@@ -189,6 +203,6 @@ public abstract class MixinBedrockStructureBlockScreen extends Screen {
         ClientPlayNetworking.send(new StructureBlockSettingsPayload(new StructureBlockSettings(
                 new BlockPosition(position.getX(), position.getY(), position.getZ()), this.viaFabricPlusBedrock$removeBlocks,
                 this.viaFabricPlusBedrock$redstoneSaveMode, this.viaFabricPlusBedrock$animationMode,
-                this.viaFabricPlusBedrock$animationSeconds, this.viaFabricPlusBedrock$waterlog)));
+                this.viaFabricPlusBedrock$animationSeconds, this.viaFabricPlusBedrock$waterlog, this.viaFabricPlusBedrock$keepStructureVoid)));
     }
 }
