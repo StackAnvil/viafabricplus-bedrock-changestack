@@ -21,8 +21,9 @@
 
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
+import net.pistonmaster.stackanvil.structures.StructurePreview;
+
 import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.pistonmaster.stackanvil.jsonui.NativeUiInput;
 import net.pistonmaster.stackanvil.jsonui.NativeUiLayout;
@@ -59,7 +60,7 @@ import org.joml.Vector3f;
 public final class NativeStructurePreview {
     static final String RENDERER = "3d_structure_renderer";
     // Share the previous four full-screen targets' worst-case cost across all previews.
-    private static final int FRAME_VOLUME = 4 * 4096;
+    private static final int FRAME_VOLUME = StructurePreview.FRAME_VOLUME;
     private static final int FRAME_ACTORS = 4 * 64;
     private final List<Object> pictures = new ArrayList<>();
     private NativeUiLayout.Box axesRoot;
@@ -238,35 +239,11 @@ public final class NativeStructurePreview {
 
     record Region(AABB bounds, int volume, boolean blocks, boolean entities, boolean players) {
         static Region read(final JsonElement properties) {
-            if (properties == null || !properties.isJsonObject()) return null;
-            final var bag = properties.getAsJsonObject();
-            final var from = corner(bag.get("#bottom_left_block"));
-            final var to = corner(bag.get("#top_right_block"));
-            if (from == null || to == null) return null;
-            // The upper corner is the far face of the region, not another block to include.
-            final var bounds = new AABB(from.getX(), from.getY(), from.getZ(), to.getX(), to.getY(), to.getZ());
-            final double volume = bounds.getXsize() * bounds.getYsize() * bounds.getZsize();
-            if (volume < 1 || volume > FRAME_VOLUME) return null;
-            return new Region(bounds, (int) volume, !flag(bag, "#remove_blocks"), flag(bag, "#include_entities"), flag(bag, "#include_players"));
-        }
-
-        private static boolean flag(final JsonObject bag, final String key) {
-            final var value = bag.get(key);
-            return value != null && value.isJsonPrimitive() && (value.getAsJsonPrimitive().isNumber()
-                    ? value.getAsDouble() != 0 : value.getAsBoolean());
-        }
-
-        private static BlockPos corner(final JsonElement value) {
-            if (value == null || !value.isJsonArray() || value.getAsJsonArray().size() != 3) return null;
-            final int[] xyz = new int[3];
-            for (int i = 0; i < 3; i++) {
-                final var part = value.getAsJsonArray().get(i);
-                if (!part.isJsonPrimitive() || !part.getAsJsonPrimitive().isNumber()) return null;
-                final double n = part.getAsDouble();
-                if (n != Math.rint(n) || Math.abs(n) > (i == 1 ? 2048 : 30_000_000)) return null;
-                xyz[i] = (int) n;
-            }
-            return new BlockPos(xyz[0], xyz[1], xyz[2]);
+            final var region = StructurePreview.Region.read(properties);
+            if (region == null) return null;
+            final var b = region.bounds();
+            return new Region(new AABB(b.x(), b.y(), b.z(), b.endX(), b.endY(), b.endZ()),
+                    region.volume(), region.blocks(), region.entities(), region.players());
         }
     }
 

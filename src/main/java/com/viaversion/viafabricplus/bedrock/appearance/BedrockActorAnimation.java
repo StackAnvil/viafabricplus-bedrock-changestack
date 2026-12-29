@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.animation.AnimationLayers;
+
 import net.pistonmaster.cubeconverter.animation.ActorScripts;
 import net.pistonmaster.cubeconverter.resource.ActorDefinitions;
 import net.pistonmaster.cubeconverter.resource.BedrockNames;
@@ -947,9 +949,8 @@ public final class BedrockActorAnimation {
             }
 
             protected String transition() {
-                for (final var transition : this.definition.transitions)
-                    if (molang.evaluate(transition.condition, 0) != 0) return transition.target;
-                return null;
+                return AnimationLayers.transition(this.definition.transitions,
+                        transition -> molang.evaluate(transition.condition, 0) != 0, Transition::target);
             }
 
             protected void enter() { run(this.definition.entry); }
@@ -981,7 +982,6 @@ public final class BedrockActorAnimation {
     }
 
     private record Transition(String target, BedrockMolang.Program condition, String source) {}
-
 
     private record Variable(BedrockMolang.Program input, AnimationController.Variable definition) {
         float sample(final BedrockMolang molang) {

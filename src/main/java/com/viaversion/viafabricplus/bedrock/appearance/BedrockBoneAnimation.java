@@ -21,6 +21,10 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.animation.AnimationLayers;
+
+import net.pistonmaster.stackanvil.animation.PlaybackClock;
+
 import net.pistonmaster.cubeconverter.animation.BonePose;
 import com.google.gson.JsonPrimitive;
 import net.pistonmaster.cubeconverter.animation.AnimationClip;
@@ -37,7 +41,6 @@ import org.joml.Vector3fc;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -177,26 +180,15 @@ public final class BedrockBoneAnimation {
             final Map<String, Transform> before,
             final Map<String, Transform> after,
             final float fraction) {
-        final var names = new HashSet<>(before.keySet());
-        names.addAll(after.keySet());
-        final Transform identity = new Transform(ZERO, ZERO, ONE, false);
-        for (final String name : names) {
-            final Transform base = pose.getOrDefault(name, identity),
-                    old = before.getOrDefault(name, identity),
-                    next = after.getOrDefault(name, identity);
-            pose.put(name, Transform.from(base.pose().blend(old.pose(), next.pose(), ZERO.joml(), fraction)));
-        }
+        AnimationLayers.blend(pose, before, after, new Transform(ZERO, ZERO, ONE, false), fraction,
+                (base, old, next, amount) -> Transform.from(base.pose().blend(old.pose(), next.pose(), ZERO.joml(), amount)));
     }
 
     // Preserve the client delay boundaries captured by BedrockBoneAnimationTest.
     // Its persistent completion flag changes when loop_delay runs after the first wrap.
     public final class Playback {
         private final BedrockMolang molang;
-        private float previousElapsed = Float.NaN;
-        private float clock;
-        private float previousEventTime = -1;
-        private float delay = Float.NaN;
-        private boolean completed;
+        private final PlaybackClock playbackClock = new PlaybackClock(length, loop, holdLastFrame);
         private Map<String, Transform> pose = Map.of();
 
         private Playback(final BedrockMolang molang) {
@@ -208,12 +200,12 @@ public final class BedrockBoneAnimation {
 
         /** Whether this playback has reached its end at least once, including a loop. */
         public boolean completed() {
-            return this.completed;
+            return this.playbackClock.completed();
         }
 
         /** A stopped track contributes no pose; held tracks retain their final frame. */
         public boolean stopped() {
-            return !loop && !holdLastFrame && this.clock > length;
+            return this.playbackClock.stopped();
         }
 
         public Map<String, Transform> sample(final float elapsed, final Map<String, ?> queries) {
@@ -254,45 +246,18 @@ public final class BedrockBoneAnimation {
                 final Consumer<BedrockAnimationParticle.Cue> particleOutput) {
             if (!Float.isFinite(elapsed)) return Map.of();
             final float time = Math.max(0, elapsed);
-            if (time < this.previousElapsed) {
-                this.previousElapsed = Float.NaN;
-                this.clock = 0;
-                this.previousEventTime = -1;
-                this.delay = Float.NaN;
-                this.completed = false;
-            }
-            if (time == this.previousElapsed) return this.pose;
-            float delta = Float.isNaN(this.previousElapsed) ? time : time - this.previousElapsed;
-            this.previousElapsed = time;
+            float delta = this.playbackClock.begin(time);
+            if (Float.isNaN(delta)) return this.pose;
             this.pose = Map.of();
-            this.molang.queries(queries, this.clock, time, delta);
+            this.molang.queries(queries, this.playbackClock.time(), time, delta);
             final float weight = Math.clamp(this.molang.evaluate(blendWeight, 1), 0, 1);
             if (weight < Math.ulp(1F)) return this.pose;
-            if (Float.isNaN(this.delay))
-                this.delay = Math.max(0, this.molang.evaluate(startDelay, 0));
-            if (this.delay > 0) {
-                this.delay -= delta;
-                // The target player retains the full delta when delay reaches exactly zero.
-                if (this.delay < 0) delta = -this.delay;
-            }
-            if (this.delay > 0) return this.pose;
-            this.molang.queries(queries, this.clock, time, delta);
-            this.clock = this.molang.evaluate(timeUpdate, this.clock + delta);
-            if (this.clock >= length) {
-                this.completed = true;
-                this.delay = 0;
-            }
-            if (holdLastFrame) this.clock = Math.min(this.clock, length);
-            else if (loop && this.completed) {
-                // The native completion flag persists, so this runs on every later active update.
-                this.delay = Math.max(0, this.molang.evaluate(loopDelay, 0));
-                if (this.clock > length) {
-                    this.previousEventTime = -1;
-                    this.clock %= length;
-                }
-            }
+            delta = this.playbackClock.activeDelta(delta, () -> this.molang.evaluate(startDelay, 0));
+            if (Float.isNaN(delta)) return this.pose;
+            this.molang.queries(queries, this.playbackClock.time(), time, delta);
+            this.playbackClock.advance(this.molang.evaluate(timeUpdate, this.playbackClock.time() + delta), () -> this.molang.evaluate(loopDelay, 0));
             if (this.stopped()) return this.pose;
-            this.molang.queries(queries, this.clock, time, delta);
+            this.molang.queries(queries, this.playbackClock.time(), time, delta);
             final Map<String, Transform> result = new LinkedHashMap<>();
             bones.forEach(
                     (name, bone) -> {
@@ -305,13 +270,13 @@ public final class BedrockBoneAnimation {
                                 name,
                                 new Transform(
                                         bone.position()
-                                                .sample(this.clock, this.molang, current.position())
+                                                .sample(this.playbackClock.time(), this.molang, current.position())
                                                 .blend(ZERO, weight),
                                         bone.rotation()
-                                                .sample(this.clock, this.molang, current.rotation())
+                                                .sample(this.playbackClock.time(), this.molang, current.rotation())
                                                 .blend(ZERO, weight),
                                         bone.scale()
-                                                .sample(this.clock, this.molang, current.scale())
+                                                .sample(this.playbackClock.time(), this.molang, current.scale())
                                                 .blend(ONE, weight),
                                         bone.entityRelativeRotation));
                     });
@@ -319,17 +284,17 @@ public final class BedrockBoneAnimation {
             if (eventsEnabled) {
                 if (particleOutput != null)
                     for (final BedrockAnimationParticle particle : particles)
-                        if (this.previousEventTime < particle.time() && particle.time() <= this.clock)
+                        if (this.playbackClock.crosses(particle.time()))
                             particleOutput.accept(new BedrockAnimationParticle.Cue(particle, this.molang.copy()));
                 if (soundOutput != null)
                     for (final BedrockAnimationSound sound : sounds)
-                        if (this.previousEventTime < sound.time() && sound.time() <= this.clock)
+                        if (this.playbackClock.crosses(sound.time()))
                             soundOutput.accept(sound);
                 for (final TimelineEntry entry : timeline)
-                    if (this.previousEventTime < entry.time && entry.time <= this.clock)
+                    if (this.playbackClock.crosses(entry.time))
                         this.molang.evaluate(entry.script, 0);
             }
-            this.previousEventTime = this.clock;
+            this.playbackClock.finishEvents();
             return this.pose;
         }
     }

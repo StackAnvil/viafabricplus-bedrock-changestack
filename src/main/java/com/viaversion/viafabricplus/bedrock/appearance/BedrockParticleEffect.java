@@ -21,6 +21,10 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.particles.BillboardFrame;
+
+import net.pistonmaster.stackanvil.particles.EmitterRates;
+
 import net.pistonmaster.stackanvil.assets.BedrockAssets;
 import net.pistonmaster.stackanvil.particles.BedrockParticleFacing;
 import net.pistonmaster.stackanvil.particles.BedrockParticleInterpolation;
@@ -51,25 +55,12 @@ import java.util.random.RandomGenerator;
 
 /** Parsed emitter components with independent Molang state for each emitted particle. */
 final class BedrockParticleEffect {
-    private static final Set<String> COMPONENTS = Set.of(
-            "minecraft:emitter_initialization", "minecraft:emitter_lifetime_events", "minecraft:emitter_lifetime_once",
-            "minecraft:emitter_lifetime_looping", "minecraft:emitter_lifetime_expression",
-            "minecraft:emitter_rate_instant", "minecraft:emitter_rate_steady", "minecraft:emitter_rate_manual",
-            "minecraft:emitter_local_space",
-            "minecraft:emitter_shape_point", "minecraft:emitter_shape_custom",
-            "minecraft:emitter_shape_box", "minecraft:emitter_shape_sphere",
-            "minecraft:emitter_shape_disc", "minecraft:emitter_shape_entity_aabb",
-            "minecraft:particle_initialization", "minecraft:particle_initial_speed",
-            "minecraft:particle_initial_spin", "minecraft:particle_lifetime_expression", "minecraft:particle_lifetime_events",
-            "minecraft:particle_motion_dynamic", "minecraft:particle_motion_parametric", "minecraft:particle_motion_collision",
-            "minecraft:particle_appearance_billboard", "minecraft:particle_appearance_tinting",
-            "minecraft:particle_appearance_lighting", "minecraft:particle_kill_plane",
-            "minecraft:particle_expire_if_in_blocks", "minecraft:particle_expire_if_not_in_blocks");
+
     final String identifier, texture, material;
     final boolean lighting;
     private final BedrockMolang.Program creation, update, particleCreation, particleUpdate, particleRender;
     private final BedrockMolang.Program lifetime, expiration;
-    private final List<Rate> rates;
+    private final List<EmitterRates.Rate<BedrockMolang.Program>> rates;
     private final BedrockParticleLifetime emitterLifetime;
     private final BedrockMolang.Program rotation, rotationRate;
     private final BedrockParticleShape shape;
@@ -98,14 +89,13 @@ final class BedrockParticleEffect {
         BedrockAssets.validPath(this.texture);
         this.material = appearance.material();
         final var components = definition.getAsJsonObject("components");
-        for (final String component : particle.components().keySet())
-            if (!COMPONENTS.contains(component)) throw new IOException("Unsupported particle component: " + component);
+        EmitterRates.validate(particle.components().keySet());
         final var emitter = particle.parsedComponents();
         this.blocks = BedrockParticleBlocks.read(emitter);
         this.killPlane = emitter.killPlane();
-        final List<Rate> rates = new ArrayList<>();
+        final List<EmitterRates.Rate<BedrockMolang.Program>> rates = new ArrayList<>();
         for (final var rate : emitter.rates()) {
-            rates.add(new Rate(rate.kind(), switch (rate.kind()) {
+            rates.add(new EmitterRates.Rate<>(EmitterRates.Kind.valueOf(rate.kind().name()), switch (rate.kind()) {
                 case INSTANT -> AnimationInput.compile(rate.count(), 10);
                 case STEADY -> AnimationInput.compile(rate.spawnRate(), 1);
                 case MANUAL -> AnimationInput.compile(rate.maximum(), 50);
@@ -146,7 +136,6 @@ final class BedrockParticleEffect {
         try { return new BedrockParticleEffect(document); }
         catch (RuntimeException invalid) { throw new IOException("Invalid particle effect", invalid); }
     }
-
 
     boolean renderable() { return this.billboard.hasArea(); }
 
@@ -193,8 +182,8 @@ final class BedrockParticleEffect {
         private BedrockParticleAttachment.Matrix renderMatrix;
         private boolean serverParticle;
         private boolean firstUpdate = true, hadAttachment, absolute, attached, contextValid = true;
-        private float remainder, cachedRate, distance, clockAge, clockDelta;
-        private int maximum, emitted;
+        private float distance, clockAge, clockDelta;
+        private final EmitterRates<BedrockMolang.Program> emission = new EmitterRates<>();
 
         private Emitter(final BedrockMolang environment, final RandomGenerator random, final BedrockParticleAttachment.Matrix transform,
                         final BedrockParticleBlocks.World world, final Map<String, Object> countQueries) {
@@ -212,14 +201,13 @@ final class BedrockParticleEffect {
         }
 
         private void restart() {
-            this.maximum = this.manualLimit();
-            this.emitted = 0;
+            this.emission.reset(this.emission.manualLimit(rates, this.environment::evaluate));
             randomVariables(this.environment, this.random);
             this.environment.evaluate(creation, 0);
         }
 
         void requestServerParticle() {
-            this.serverParticle = rates.size() == 1 && rates.getFirst().kind == ParticleComponents.RateKind.MANUAL;
+            this.serverParticle = rates.size() == 1 && rates.getFirst().kind() == EmitterRates.Kind.MANUAL;
         }
 
         boolean alive() { return !this.clock.expired() || !this.particles.isEmpty(); }
@@ -250,14 +238,14 @@ final class BedrockParticleEffect {
             final float seconds = (float) frame.nanos() / 1_000_000_000F;
             this.clockAge = frame.age();
             this.clockDelta = seconds;
-            final int requested = frame.emitting() ? this.automaticRequests(seconds) : 0;
-            final int room = Math.min(Math.max(0, available.getAsInt()), this.maximum - this.particles.size());
+            final int requested = frame.emitting() ? this.emission.requests(seconds, this.serverParticle, rates, this.environment::evaluate) : 0;
+            final int room = Math.min(Math.max(0, available.getAsInt()), this.emission.maximum() - this.particles.size());
             for (int index = 0; index < Math.min(requested, room); index++) {
                 if (available.getAsInt() <= 0) break;
                 final Particle particle = new Particle(this.environment, this.random, attachment, this.inheritedVelocity, new Vector3f(), new Vector3f());
                 this.addParticle(particle);
                 this.event(particleEvents.creation(), particle);
-                this.emitted++;
+                this.emission.emitted();
             }
             // Births inherit the previous update's velocity, before this frame samples actor displacement.
             final var matrix = attachment == null ? BedrockParticleAttachment.Matrix.IDENTITY
@@ -325,54 +313,13 @@ final class BedrockParticleEffect {
             this.environment.queries(BedrockQueryLayer.of(BedrockParticleQueries.sample(attachment, this.previousOrigin, camera), this.countQueries));
         }
 
-        private int automaticRequests(final float seconds) {
-            if (this.serverParticle) {
-                this.maximum = this.manualLimit();
-                return 1;
-            }
-            int requested = 0;
-            // Native components share emitter capacity and rate state, and sum requests in resource order.
-            for (final Rate rate : rates) {
-                switch (rate.kind) {
-                    case INSTANT -> {
-                        if (this.emitted == 0) {
-                            requested += boundedCount(this.environment.evaluate(rate.expression, 10), 1000);
-                            this.maximum = 1000;
-                        }
-                    }
-                    case STEADY -> {
-                        if (this.maximum == 0) {
-                            this.maximum = boundedCount(this.environment.evaluate(rate.capacity, 50), 1000);
-                            this.cachedRate = Math.max(0, this.environment.evaluate(rate.expression, 1));
-                        }
-                        final var emission = ParticleMath.emit(this.remainder + seconds, this.cachedRate);
-                        this.remainder = emission.remainder();
-                        if (emission.count() > 0) {
-                            requested += boundedCount(emission.count(), 1000);
-                            this.cachedRate = Math.max(0, this.environment.evaluate(rate.expression, 1));
-                        }
-                    }
-                    case MANUAL -> { }
-                }
-            }
-            return requested;
-        }
-
-        private int manualLimit() {
-            int limit = 0;
-            for (final Rate rate : rates)
-                if (rate.kind == ParticleComponents.RateKind.MANUAL)
-                    limit = Math.max(limit, manualCapacity(this.environment.evaluate(rate.expression, 50)));
-            return limit;
-        }
-
         boolean emit(final Vector3f position, final Vector3f velocity, final int available) {
             if (this.clock.expired() || available <= 0 || !position.isFinite() || !velocity.isFinite()) return false;
-            if (this.particles.size() >= this.manualLimit()) return false;
+            if (this.particles.size() >= this.emission.manualLimit(rates, this.environment::evaluate)) return false;
             final Particle particle = new Particle(this.environment, this.random, null, new Vector3f(), position, velocity);
             this.addParticle(particle);
             this.event(particleEvents.creation(), particle);
-            this.emitted++;
+            this.emission.emitted();
             return true;
         }
 
@@ -677,22 +624,23 @@ final class BedrockParticleEffect {
             return environment.evaluateGroup(() -> {
                 final float width = Math.max(0, environment.evaluate(this.size.get(0), 1));
                 final float height = Math.max(0, environment.evaluate(this.size.get(1), 1));
-                final float u, v, u1, v1;
+                final float u, v, sizeU, sizeV;
                 if (this.flipbook != null) {
                     final float frame = this.flipbook.frame(environment, age, lifetime);
                     // The native updater evaluates max_frame, base V, then base U.
                     v = environment.evaluate(this.flipbook.base.get(1), 0) + this.flipbook.stepV * frame;
                     u = frame * this.flipbook.stepU + environment.evaluate(this.flipbook.base.get(0), 0);
-                    u1 = (this.flipbook.sizeU + u) * this.inverseWidth;
-                    v1 = (this.flipbook.sizeV + v) * this.inverseHeight;
+                    sizeU = this.flipbook.sizeU;
+                    sizeV = this.flipbook.sizeV;
                 } else {
                     u = environment.evaluate(this.uv.get(0), 0);
                     v = environment.evaluate(this.uv.get(1), 0);
-                    u1 = environment.evaluate(this.uvSize.get(0), 1) * this.inverseWidth + u * this.inverseWidth;
-                    v1 = environment.evaluate(this.uvSize.get(1), 1) * this.inverseHeight + v * this.inverseHeight;
+                    sizeU = environment.evaluate(this.uvSize.get(0), 1);
+                    sizeV = environment.evaluate(this.uvSize.get(1), 1);
                 }
                 this.direction.sample(environment, velocity, previousDirection);
-                return new View(width, height, u * this.inverseWidth, v * this.inverseHeight, u1, v1);
+                final var region = BillboardFrame.frame(u, v, sizeU, sizeV, this.inverseWidth, this.inverseHeight, this.flipbook != null);
+                return new View(width, height, region.u0(), region.v0(), region.u1(), region.v1());
             });
         }
     }
@@ -728,8 +676,7 @@ final class BedrockParticleEffect {
 
         void sample(final BedrockMolang environment, final Vector3f velocity, final Vector3f previous) {
             if (this.custom) previous.set(evaluated(this.vector, environment));
-            else if (velocity.lengthSquared() > this.thresholdSquared)
-                previous.set(velocity).mul(1F / (float) Math.sqrt(velocity.lengthSquared()));
+            else BillboardFrame.faceVelocity(previous, velocity, this.thresholdSquared);
         }
     }
 
@@ -770,14 +717,9 @@ final class BedrockParticleEffect {
         }
     }
 
-    private record Rate(ParticleComponents.RateKind kind, BedrockMolang.Program expression, BedrockMolang.Program capacity) {}
-
-    static int manualCapacity(final float value) {
-        // Native converts through unsigned 64-bit before applying the 2,000-particle cap.
-        return !Float.isFinite(value) || value <= -1 || value >= 2000 ? 2000 : (int) value;
-    }
+    static int manualCapacity(final float value) { return EmitterRates.manualCapacity(value); }
     static int boundedCount(final float value, final int maximum) {
-        return Float.isFinite(value) ? (int) Math.clamp(value, 0, maximum) : 0;
+        return EmitterRates.boundedCount(value, maximum);
     }
     private static void randomVariables(final BedrockMolang environment, final RandomGenerator random) {
         for (int index = 1; index <= 4; index++) environment.variable("emitter_random_" + index, random.nextFloat());

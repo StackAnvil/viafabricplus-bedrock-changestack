@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.screen.form;
 
+import net.pistonmaster.stackanvil.text.StyledText;
+
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
@@ -29,7 +31,6 @@ import net.pistonmaster.stackanvil.oreui.OreUiGlyphs;
 import net.pistonmaster.stackanvil.oreui.OreUiText;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiViewport;
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -99,38 +100,8 @@ public final class BedrockDataDrivenText implements AutoCloseable {
      * {@code §r} resets. This differs from the Java palette.
      */
     static Formatted format(final String raw) {
-        final StringBuilder text = new StringBuilder();
-        final List<Integer> colors = new ArrayList<>();
-        int color = 0;
-        for (int index = 0; index < raw.length(); index++) {
-            final char c = raw.charAt(index);
-            if (c == '§' && index + 1 < raw.length()) {
-                final char code = Character.toLowerCase(raw.charAt(++index));
-                if (code == 'r') color = 0;
-                else {
-                    final int mapped = palette(code);
-                    if (mapped != 0) color = mapped;
-                }
-                continue;
-            }
-            text.append(c);
-            colors.add(color);
-        }
-        return new Formatted(text.toString(), colors.stream().mapToInt(Integer::intValue).toArray());
-    }
-
-    private static int palette(final char code) {
-        final int rgb = switch (code) {
-            case '0' -> 0x000000; case '1' -> 0x5245FF; case '2' -> 0x00AA00; case '3' -> 0x00AAAA;
-            case '4' -> 0xD00000; case '5' -> 0xB50BB5; case '6' -> 0xFFAA00; case '7' -> 0xAAAAAA;
-            case '8' -> 0x666666; case '9' -> 0x447FFF; case 'a' -> 0x55FF55; case 'b' -> 0x55FFFF;
-            case 'c' -> 0xFF5555; case 'd' -> 0xFF55FF; case 'e' -> 0xFFFF55; case 'f' -> 0xFFFFFF;
-            case 'g' -> 0xDDD605; case 'h' -> 0xD9CCB8; case 'i' -> 0xAAB4B7; case 'j' -> 0x7C5F6A;
-            case 'm' -> 0xE1151F; case 'n' -> 0xC87363; case 'p' -> 0xFFBF1E; case 'q' -> 0x14A045;
-            case 's' -> 0x5FECFF; case 't' -> 0x577BFF; case 'u' -> 0xB66CDD; case 'v' -> 0xFF6A00;
-            default -> -1;
-        };
-        return rgb < 0 ? 0 : 0xFF000000 | rgb;
+        final var result = StyledText.format(raw);
+        return new Formatted(result.text(), result.colors());
     }
 
     private record Key(Face face, String text, float scale) {}
@@ -174,57 +145,13 @@ public final class BedrockDataDrivenText implements AutoCloseable {
      * color span. Every paragraph keeps at least one line.
      */
     List<Formatted> wrap(final Face face, final Formatted text, final float width) {
-        final List<Formatted> lines = new ArrayList<>();
-        final String value = text.text();
-        int start = 0;
-        while (start <= value.length()) {
-            final int newline = value.indexOf('\n', start);
-            final int end = newline < 0 ? value.length() : newline;
-            this.wrapParagraph(face, text, start, end, width, lines);
-            if (newline < 0) break;
-            start = newline + 1;
-        }
-        return lines;
-    }
-
-    private void wrapParagraph(final Face face, final Formatted text, final int start, final int end, final float width,
-                               final List<Formatted> lines) {
-        final String value = text.text();
-        int lineStart = start;
-        while (true) {
-            if (this.width(face, value.substring(lineStart, end)) <= width || lineStart >= end) {
-                lines.add(text.sub(lineStart, end));
-                return;
-            }
-            int cut = -1;
-            for (int index = end; index > lineStart; index--) {
-                if (value.charAt(index - 1) == ' ' && this.width(face, value.substring(lineStart, index - 1)) <= width) {
-                    cut = index - 1;
-                    break;
-                }
-            }
-            if (cut <= lineStart) {
-                // break-word: the longest prefix that fits, at least one character.
-                cut = lineStart + 1;
-                while (cut < end && this.width(face, value.substring(lineStart, cut + 1)) <= width) cut++;
-                lines.add(text.sub(lineStart, cut));
-                lineStart = cut;
-            } else {
-                lines.add(text.sub(lineStart, cut));
-                // A space that starts a color span stays at the start of the next line, as native draws " codes.".
-                lineStart = cut > start && text.colors()[cut] != text.colors()[cut - 1] ? cut : cut + 1;
-            }
-        }
+        return StyledText.wrap(value -> this.width(face, value), new StyledText.Formatted(text.text(), text.colors()), width)
+                .stream().map(line -> new Formatted(line.text(), line.colors())).toList();
     }
 
     /** Single-line text cut with an ellipsis, as {@code text-overflow: ellipsis}. */
     public String ellipsize(final Face face, final String text, final float width) {
-        if (this.width(face, text) <= width) return text;
-        for (int end = text.length() - 1; end > 0; end--) {
-            final String candidate = text.substring(0, end) + "…";
-            if (this.width(face, candidate) <= width) return candidate;
-        }
-        return "…";
+        return StyledText.ellipsize(value -> this.width(face, value), text, width);
     }
 
     /** Draws one line whose line box starts at {@code top}. {@code shadow} is an ARGB color or 0 for none. */

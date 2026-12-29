@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.audio.PlaybackClock;
+
 import net.pistonmaster.stackanvil.audio.BedrockSoundEnvelope;
 
 import net.pistonmaster.stackanvil.audio.PlaybackSchedule;
@@ -408,33 +410,29 @@ public final class BedrockSoundPlayback {
             this.stream = new BedrockPcmStream(pcm, format, sound.loopCount(),
                     sound.playbackPosition() == null ? 0 : sound.playbackPosition());
             long last = sound.startDelay() == null ? now : this.deadline;
-            double elapsed = 0;
-            float pitch = selection.pitch();
+            final PlaybackClock clock = new PlaybackClock(last, selection.pitch(), this.paused);
             while (!this.commands.isEmpty()) {
                 final Command command = this.commands.removeFirst();
-                if (command.time - last > 0) {
-                    if (!this.paused) elapsed += (command.time - last) * (double) pitch / 1_000_000_000D;
-                    last = command.time;
-                }
+                clock.advance(command.time);
                 final SoundUpdate.Event event = command.event;
-                if (event instanceof SoundUpdate.Pause) this.paused = true;
-                else if (event instanceof SoundUpdate.Resume) this.paused = false;
+                if (event instanceof SoundUpdate.Pause) clock.paused(true);
+                else if (event instanceof SoundUpdate.Resume) clock.paused(false);
                 else if (event instanceof SoundUpdate.Pitch change && Float.isFinite(change.pitch()) && change.pitch() > 0) {
-                    pitch = change.pitch() * selection.sample().pitch();
+                    clock.pitch(change.pitch() * selection.sample().pitch());
                 } else if (event instanceof SoundUpdate.Seek seek && valid(seek.seconds())) {
-                    this.stream.catchUp(elapsed);
+                    this.stream.catchUp(clock.drain());
                     if (this.stream.finished()) break;
                     this.stream = new BedrockPcmStream(pcm, format, this.stream.remainingLoops(0), seek.seconds());
-                    elapsed = 0;
                 } else if (event instanceof SoundUpdate.Volume volume && valid(volume.volume())) {
                     this.envelope.set(volume.volume());
                 } else if (event instanceof SoundUpdate.Fade fade && valid(fade.duration()) && valid(fade.targetVolume())) {
                     this.envelope.fade(fade.duration(), fade.targetVolume(), last);
                 }
             }
-            if (!this.paused && now - last > 0) elapsed += (now - last) * (double) pitch / 1_000_000_000D;
-            this.stream.catchUp(elapsed);
-            return pitch;
+            clock.advance(now);
+            this.paused = clock.paused();
+            this.stream.catchUp(clock.drain());
+            return clock.pitch();
         }
 
         private static boolean valid(final float value) {
