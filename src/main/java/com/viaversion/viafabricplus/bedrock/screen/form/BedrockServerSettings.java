@@ -46,7 +46,7 @@ import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
 /**
  * Native Bedrock requests the server settings form each time its settings screen opens and shows the form there.
  * The Java options screen takes that role: opening it requests the form, a row opens the form when it arrives, and
- * leaving the form submits it. Closing the options screen without opening the form answers it as closed.
+ * leaving the form submits it. Leaving a preview unanswered sends no Bedrock reply.
  */
 public final class BedrockServerSettings {
     static final Component FALLBACK_TITLE = Component.translatable("screen.viafabricplus.bedrock_server_settings");
@@ -54,6 +54,7 @@ public final class BedrockServerSettings {
     private static Consumer<Button> addRow;
     private static ClientPacketListener owner;
     private static ServerSettingsFormMessage form;
+    private static boolean opening;
     private static boolean answered;
 
     private BedrockServerSettings() {}
@@ -75,14 +76,21 @@ public final class BedrockServerSettings {
         addRow = addButton;
         owner = listener;
         form = null;
+        opening = false;
         answered = false;
+        request(listener);
+    }
+
+    private static void request(final ClientPacketListener listener) {
         listener.send(new ServerboundCustomClickActionPacket(Identifier.parse(ServerSettingsFormMessage.REQUEST_IDENTIFIER), Optional.empty()));
     }
 
-    /** Answers an unopened form when its settings screen closes. */
+    /** Retire the preview so a late reply cannot add a row after the screen closes. */
     public static void close(final Screen screen) {
         if (screen != settings) return;
-        if (form != null && !answered) respond(owner, form.formId(), closed());
+        if (!answered && BedrockNativeForms.current(owner)) {
+            owner.send(new ServerboundCustomClickActionPacket(Identifier.parse(ServerSettingsFormMessage.DISMISS_IDENTIFIER), Optional.empty()));
+        }
         settings = null;
         addRow = null;
         owner = null;
@@ -95,11 +103,22 @@ public final class BedrockServerSettings {
             if (listener != owner || settings == null || form != null || !BedrockNativeForms.current(listener)) return;
             form = message;
             final Screen screen = settings;
-            addRow.accept(Button.builder(title(message), button -> {
-                button.setVisible(false);
-                show(screen);
-            }).width(310).build());
+            if (opening) {
+                opening = false;
+                if (client.gui.screen() == screen) show(screen);
+                return;
+            }
+            addRow.accept(Button.builder(title(message), button -> select(screen)).width(310).build());
         });
+    }
+
+    static void select(final Screen screen) {
+        if (screen != settings || !BedrockNativeForms.current(owner)) return;
+        // The Server page gets its own request on each visit. Leave the row usable if the server stays silent.
+        opening = true;
+        answered = false;
+        form = null;
+        request(owner);
     }
 
     static void show(final Screen screen) {
@@ -137,12 +156,6 @@ public final class BedrockServerSettings {
         final CompoundTag result = new CompoundTag();
         result.putBoolean("fallback", true);
         respond(listener, formId, result);
-    }
-
-    private static CompoundTag closed() {
-        final CompoundTag result = new CompoundTag();
-        result.putBoolean("closed", true);
-        return result;
     }
 
     private static Component title(final ServerSettingsFormMessage message) {

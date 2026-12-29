@@ -48,7 +48,7 @@ final class BedrockServerSettingsTest {
     private static final String FORM = "{\"type\":\"custom_form\",\"title\":\"Realm Rules\",\"content\":[]}";
 
     @Test
-    void settingsScreenRequestsOnceAndAnswersAnUnopenedFormAsClosed() throws Exception {
+    void leavingOptionsDiscardsThePreviewWithoutAnsweringItsForm() throws Exception {
         final var screen = mock(Screen.class);
         final var rows = new ArrayDeque<Button>();
         try (final var fixture = new Fixture(); final var singleton = MinecraftFixture.use(fixture.game)) {
@@ -65,12 +65,35 @@ final class BedrockServerSettingsTest {
 
             BedrockServerSettings.close(screen);
             final var answers = fixture.sent();
-            assertEquals(1, answers.size(), "one answer for the first form of this screen");
-            assertEquals("viabedrock:server_settings/7", answers.getFirst().id().toString());
-            assertTrue(((CompoundTag) answers.getFirst().payload().orElseThrow()).getBooleanOr("closed", false));
+            assertEquals(1, answers.size());
+            assertEquals("viabedrock:server_settings/dismiss", answers.getFirst().id().toString());
+            assertTrue(answers.getFirst().payload().isEmpty());
             BedrockServerSettings.accept(fixture.owner, new ServerSettingsFormMessage(0, 9, FORM));
             while (!fixture.queue.isEmpty()) fixture.queue.removeFirst().run();
             assertTrue(rows.isEmpty());
+        } finally {
+            BedrockServerSettings.close(screen);
+        }
+    }
+
+    @Test
+    void selectingServerRequestsFreshValuesOnEachVisitWithoutAddingAnotherRow() throws Exception {
+        final var screen = mock(Screen.class);
+        final var rows = new ArrayDeque<Button>();
+        try (final var fixture = new Fixture(); final var singleton = MinecraftFixture.use(fixture.game)) {
+            when(fixture.game.gui.screen()).thenReturn(screen);
+            BedrockServerSettings.open(screen, rows::add);
+            fixture.sent();
+            BedrockServerSettings.accept(fixture.owner, new ServerSettingsFormMessage(0, 7, FORM));
+            fixture.queue.removeFirst().run();
+            for (int id : new int[]{8, 9}) {
+                BedrockServerSettings.select(screen);
+                assertEquals("viabedrock:server_settings", fixture.sent().getFirst().id().toString());
+                BedrockServerSettings.accept(fixture.owner, new ServerSettingsFormMessage(0, id, FORM));
+                fixture.queue.removeFirst().run();
+                assertEquals("viabedrock:server_settings/" + id, fixture.sent().getFirst().id().toString());
+                assertEquals(1, rows.size());
+            }
         } finally {
             BedrockServerSettings.close(screen);
         }
