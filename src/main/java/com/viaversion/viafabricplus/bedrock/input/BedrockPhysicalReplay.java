@@ -103,6 +103,10 @@ public final class BedrockPhysicalReplay {
         if (session != null && session.level == level) session.prepareFrame();
     }
 
+    public static boolean replayed(final long frame) {
+        return session != null && session.frame == frame && session.replayed;
+    }
+
     public static void complete(final long frame) {
         if (session != null) {
             session.prepareFrame();
@@ -341,6 +345,7 @@ public final class BedrockPhysicalReplay {
         private final List<Runnable> external = new ArrayList<>();
         private long frame;
         private boolean openFrame;
+        private boolean replayed;
         private boolean prepared;
         private Entity controlledRoot;
         private long controlEpoch = -1;
@@ -371,6 +376,7 @@ public final class BedrockPhysicalReplay {
             if (this.openFrame && this.frame == frame) return;
             this.frame = frame;
             this.openFrame = true;
+            this.replayed = false;
             this.prepared = false;
         }
 
@@ -422,6 +428,7 @@ public final class BedrockPhysicalReplay {
                     try (var ignored = PhysicalReplayContext.enter(this.level, this.player.connection.getConnection(), all)) {
                         replayed = this.history.replay();
                         if (replayed) {
+                            this.replayed = true;
                             final var relationships = all.stream().map(PhysicalActorState::relationships).toList();
                             unowned.values().forEach(PhysicalActorState::restore);
                             relationships.forEach(PhysicalActorState::restore);

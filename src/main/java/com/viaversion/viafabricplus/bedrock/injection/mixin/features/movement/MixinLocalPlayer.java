@@ -443,7 +443,7 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
                 new Position3f((float) motion.x, (float) motion.y, (float) motion.z),
                 this.viaFabricPlusBedrock$posture, player.horizontalCollision, player.verticalCollision, this.viaFabricPlusBedrock$groundJump,
                 this.viaFabricPlusBedrock$inputInWater, this.viaFabricPlusBedrock$itemUseScale, this.viaFabricPlusBedrock$serverCrawling,
-                this.viaFabricPlusBedrock$stopGliding)));
+                this.viaFabricPlusBedrock$stopGliding, BedrockPhysicalReplay.replayed(frame))));
     }
 
     @Shadow
