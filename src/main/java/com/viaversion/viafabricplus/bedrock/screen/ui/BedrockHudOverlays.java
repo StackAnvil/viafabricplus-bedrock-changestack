@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
+import net.pistonmaster.stackanvil.jsonui.NativeUiLayout;
+
 import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import com.viaversion.viafabricplus.bedrock.settings.base.OptionalPayload;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;

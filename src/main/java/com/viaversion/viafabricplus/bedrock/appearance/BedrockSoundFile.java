@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.assets.BedrockAssets;
+
 import net.minecraft.client.sounds.JOrbisAudioStream;
 import net.pistonmaster.cubeconverter.resource.WaveSound;
 import net.pistonmaster.stackanvil.audio.BedrockAudio;
@@ -36,7 +38,7 @@ final class BedrockSoundFile {
     private BedrockSoundFile() {}
 
     static BedrockAudio read(final byte[] bytes) throws IOException {
-        if (bytes == null || bytes.length < 4 || bytes.length > BedrockBuiltinAssets.MAX_FILE_BYTES)
+        if (bytes == null || bytes.length < 4 || bytes.length > BedrockAssets.MAX_FILE_BYTES)
             throw new IOException("Missing or oversized Bedrock sound file");
         final ByteBuffer data = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
         return switch (data.getInt(0)) {

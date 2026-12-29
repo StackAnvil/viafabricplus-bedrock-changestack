@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
+import net.pistonmaster.stackanvil.jsonui.NativeUiLayout;
+
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockGuiScissor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;

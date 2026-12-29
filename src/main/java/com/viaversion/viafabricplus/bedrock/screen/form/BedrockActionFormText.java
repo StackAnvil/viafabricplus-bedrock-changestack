@@ -21,7 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.screen.form;
 
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiController;
+import net.pistonmaster.stackanvil.jsonui.NativeUiController;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import net.minecraft.nbt.ByteArrayTag;
 import net.minecraft.nbt.CompoundTag;

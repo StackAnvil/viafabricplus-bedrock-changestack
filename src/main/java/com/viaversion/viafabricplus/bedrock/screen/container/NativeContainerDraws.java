@@ -22,8 +22,8 @@
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiAnimations;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPresentation;
+import net.pistonmaster.stackanvil.jsonui.NativeUiLayout;
+import net.pistonmaster.stackanvil.jsonui.NativeUiPresentation;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
 import java.util.ArrayList;
 import java.util.BitSet;

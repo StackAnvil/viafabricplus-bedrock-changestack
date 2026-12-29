@@ -23,9 +23,9 @@ package com.viaversion.viafabricplus.bedrock.screen.container;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiInput;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPresentation;
+import net.pistonmaster.stackanvil.jsonui.NativeUiInput;
+import net.pistonmaster.stackanvil.jsonui.NativeUiLayout;
+import net.pistonmaster.stackanvil.jsonui.NativeUiPresentation;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
 import java.util.ArrayList;
 import java.util.Arrays;

@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.assets.BedrockAssets;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.JsonArray;
@@ -169,7 +171,7 @@ final class BedrockSoundEventTest {
                 assertSame(sample, resolved.selection().sample());
                 final JsonObject expected = reference.getAsJsonObject("package-assets/library/vanilla/" + path);
                 assertNotNull(expected, path);
-                assertEquals(expected.get("hash").getAsString(), BedrockBuiltinAssets.hash(resolved.audio().pcm()), path);
+                assertEquals(expected.get("hash").getAsString(), BedrockAssets.hash(resolved.audio().pcm()), path);
                 assertEquals(expected.get("rate").getAsInt(), resolved.audio().sampleRate(), path);
                 assertEquals(expected.get("channels").getAsInt(), resolved.audio().channels(), path);
                 assertEquals(expected.get("samples").getAsInt(), resolved.audio().samples(), path);

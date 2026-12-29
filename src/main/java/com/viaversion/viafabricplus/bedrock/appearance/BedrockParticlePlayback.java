@@ -21,6 +21,13 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.particles.BedrockParticleChildren;
+import net.pistonmaster.stackanvil.particles.BedrockParticleFacing;
+import net.pistonmaster.stackanvil.particles.BedrockParticleFrames;
+import net.pistonmaster.stackanvil.particles.BedrockParticleGraph;
+import net.pistonmaster.stackanvil.particles.BedrockParticleInterpolation;
+import net.pistonmaster.stackanvil.particles.BedrockParticlePending;
+
 import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;

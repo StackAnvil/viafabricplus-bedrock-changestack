@@ -46,7 +46,7 @@ import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.screens.Screen;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiController;
+import net.pistonmaster.stackanvil.jsonui.NativeUiController;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.nbt.CompoundTag;

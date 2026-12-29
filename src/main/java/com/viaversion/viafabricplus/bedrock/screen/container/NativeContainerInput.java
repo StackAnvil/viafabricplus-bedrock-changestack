@@ -22,15 +22,15 @@
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
 import com.google.gson.JsonElement;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiButton;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiFocus;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiInput;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiInputRouter;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPresentation;
+import net.pistonmaster.stackanvil.jsonui.NativeUiButton;
+import net.pistonmaster.stackanvil.jsonui.NativeUiFocus;
+import net.pistonmaster.stackanvil.jsonui.NativeUiInput;
+import net.pistonmaster.stackanvil.jsonui.NativeUiInputRouter;
+import net.pistonmaster.stackanvil.jsonui.NativeUiLayout;
+import net.pistonmaster.stackanvil.jsonui.NativeUiPresentation;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScroll;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiToggle;
+import net.pistonmaster.stackanvil.jsonui.NativeUiScroll;
+import net.pistonmaster.stackanvil.jsonui.NativeUiToggle;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.HashMap;

@@ -22,9 +22,9 @@
 package com.viaversion.viafabricplus.bedrock.screen;
 
 import com.viaversion.viafabricplus.bedrock.lan.BedrockLanAddress;
-import com.viaversion.viafabricplus.bedrock.lan.BedrockLanDiscovery;
-import com.viaversion.viafabricplus.bedrock.lan.BedrockLanWorld;
-import com.viaversion.viafabricplus.bedrock.lan.BedrockLanWorld.AuthMode;
+import net.pistonmaster.stackanvil.nethernet.BedrockLanDiscovery;
+import net.pistonmaster.stackanvil.nethernet.BedrockLanWorld;
+import net.pistonmaster.stackanvil.nethernet.BedrockLanWorld.AuthMode;
 import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.BedrockConnectionUtil;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.screen.base.VFPScreen;

@@ -32,7 +32,7 @@ import net.raphimc.viabedrock.api.resourcepack.ui.BundleTooltipLayout;
 import net.raphimc.viabedrock.api.resourcepack.ui.BundleTooltipUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.UiFactoryInstances;
 import net.raphimc.viabedrock.api.model.NativeBundleAction;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiInput;
+import net.pistonmaster.stackanvil.jsonui.NativeUiInput;
 
 /** Retained native source contexts, separate from recipe hover and Java menu item ordinals. */
 final class NativeInventorySourceState {

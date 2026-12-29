@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
+import net.pistonmaster.stackanvil.jsonui.NativeUiLayout;
+
 import com.mojang.blaze3d.platform.cursor.CursorTypes;
 import java.util.ArrayList;
 import java.util.List;

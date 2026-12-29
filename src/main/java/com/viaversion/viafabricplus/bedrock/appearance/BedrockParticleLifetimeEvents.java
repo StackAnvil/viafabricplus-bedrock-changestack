@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.particles.EmitterClock;
+
 import com.google.gson.JsonObject;
 import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 import net.pistonmaster.cubeconverter.particle.ParticleEvents;
@@ -57,7 +59,7 @@ record BedrockParticleLifetimeEvents(List<String> creation, List<String> expirat
 
     static BedrockParticleLifetimeEvents from(final ParticleEvents.Lifetime events) {
         final var times = events.timeline().stream()
-                .map(event -> new Timed(BedrockParticleLifetime.duration(event.seconds()), event.names()))
+                .map(event -> new Timed(EmitterClock.duration(event.seconds()), event.names()))
                 .toList();
         return new BedrockParticleLifetimeEvents(events.creation(), events.expiration(), times);
     }

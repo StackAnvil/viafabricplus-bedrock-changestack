@@ -30,7 +30,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.core.component.DataComponentMap;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiHold;
+import net.pistonmaster.stackanvil.jsonui.NativeUiHold;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.Item;
 import net.raphimc.viabedrock.api.model.NativeCookingHoldAction;

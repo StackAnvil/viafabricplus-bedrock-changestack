@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.particles.BedrockParticleGraph;
+
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 

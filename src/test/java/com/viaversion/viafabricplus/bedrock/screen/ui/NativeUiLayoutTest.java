@@ -21,6 +21,12 @@
 
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
+import net.pistonmaster.stackanvil.jsonui.NativeUiColor;
+import net.pistonmaster.stackanvil.jsonui.NativeUiCursorPlacement;
+import net.pistonmaster.stackanvil.jsonui.NativeUiLayout;
+import net.pistonmaster.stackanvil.jsonui.NativeUiPresentation;
+import net.pistonmaster.stackanvil.jsonui.NativeUiScroll;
+
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import java.util.Collections;

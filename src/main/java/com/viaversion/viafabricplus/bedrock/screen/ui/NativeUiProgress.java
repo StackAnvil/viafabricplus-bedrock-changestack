@@ -21,6 +21,9 @@
 
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
+import net.pistonmaster.stackanvil.jsonui.NativeUiColor;
+import net.pistonmaster.stackanvil.jsonui.NativeUiLayout;
+
 import com.google.gson.JsonObject;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 

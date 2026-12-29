@@ -21,7 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiInput;
+import net.pistonmaster.stackanvil.jsonui.NativeUiInput;
 
 /** Bedrock 1.26.60.5 reset callbacks use raw phases, independently of activation. */
 final class NativeCookingReset {

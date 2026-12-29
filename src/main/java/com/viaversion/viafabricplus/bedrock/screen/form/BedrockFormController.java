@@ -22,7 +22,7 @@
 package com.viaversion.viafabricplus.bedrock.screen.form;
 
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiController;
+import net.pistonmaster.stackanvil.jsonui.NativeUiController;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
 import java.util.List;
 import net.minecraft.client.Minecraft;

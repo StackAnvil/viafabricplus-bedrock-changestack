@@ -21,7 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
+import net.pistonmaster.stackanvil.jsonui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
 import java.util.Set;
 import org.junit.jupiter.api.Test;

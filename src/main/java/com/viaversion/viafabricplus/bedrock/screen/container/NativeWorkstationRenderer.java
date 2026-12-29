@@ -22,8 +22,8 @@
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiImages;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPresentation;
+import net.pistonmaster.stackanvil.jsonui.NativeUiLayout;
+import net.pistonmaster.stackanvil.jsonui.NativeUiPresentation;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;

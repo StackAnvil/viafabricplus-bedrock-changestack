@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
+import net.pistonmaster.stackanvil.jsonui.NativeUiLayout;
+
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.util.List;

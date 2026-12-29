@@ -14,6 +14,14 @@ plugins {
 
 dependencyResolutionManagement {
     repositories {
+        maven("https://stackanvil-maven.pistonmaster.net/") {
+            content {
+                includeModule("net.pistonmaster.stackanvil", "nethernet")
+                includeModule("net.pistonmaster.stackanvil", "bedrock-assets")
+                includeModule("net.pistonmaster.stackanvil", "bedrock-particles")
+                includeModule("net.pistonmaster.stackanvil", "json-ui")
+            }
+        }
         val stackAnvilMavenRepo = providers.gradleProperty("stackanvilMavenRepo")
         if (stackAnvilMavenRepo.isPresent) {
             exclusiveContent {

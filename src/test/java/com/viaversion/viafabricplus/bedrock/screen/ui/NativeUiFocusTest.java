@@ -21,6 +21,9 @@
 
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
+import net.pistonmaster.stackanvil.jsonui.NativeUiFocus;
+import net.pistonmaster.stackanvil.jsonui.NativeUiLayout;
+
 import com.google.gson.JsonObject;
 import java.math.BigInteger;
 import java.util.List;

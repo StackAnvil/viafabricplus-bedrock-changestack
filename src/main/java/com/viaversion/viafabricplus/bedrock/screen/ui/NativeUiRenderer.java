@@ -21,6 +21,11 @@
 
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
+import net.pistonmaster.stackanvil.jsonui.NativeUiColor;
+import net.pistonmaster.stackanvil.jsonui.NativeUiFont;
+import net.pistonmaster.stackanvil.jsonui.NativeUiLayout;
+import net.pistonmaster.stackanvil.jsonui.NativeUiPresentation;
+
 import com.mojang.serialization.JsonOps;
 import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraItem;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;

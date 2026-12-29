@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.particles.BedrockParticleInterpolation;
+
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.viaversion.viafabricplus.bedrock.json.GsonTrees;

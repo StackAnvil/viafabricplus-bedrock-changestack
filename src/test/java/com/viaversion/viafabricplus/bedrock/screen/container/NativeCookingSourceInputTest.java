@@ -22,7 +22,7 @@
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
 import com.viaversion.viafabricplus.bedrock.screen.container.NativeInventorySourceState.Source;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiInput;
+import net.pistonmaster.stackanvil.jsonui.NativeUiInput;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;

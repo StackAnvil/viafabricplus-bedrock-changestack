@@ -26,7 +26,7 @@ import static org.mockito.Mockito.*;
 
 import com.viaversion.viafabricplus.bedrock.MinecraftFixture;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiController;
+import net.pistonmaster.stackanvil.jsonui.NativeUiController;
 import java.util.ArrayDeque;
 import java.util.List;
 import net.minecraft.SharedConstants;

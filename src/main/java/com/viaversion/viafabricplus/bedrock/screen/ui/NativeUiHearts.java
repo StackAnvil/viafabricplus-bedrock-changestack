@@ -21,6 +21,9 @@
 
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
+import net.pistonmaster.stackanvil.jsonui.NativeUiColor;
+import net.pistonmaster.stackanvil.jsonui.NativeUiLayout;
+
 import com.viaversion.viafabricplus.bedrock.hud.BedrockHudVisibility;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import net.minecraft.client.Minecraft;

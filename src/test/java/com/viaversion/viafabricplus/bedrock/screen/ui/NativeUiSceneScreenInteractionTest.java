@@ -21,6 +21,9 @@
 
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
+import net.pistonmaster.stackanvil.jsonui.NativeUiController;
+import net.pistonmaster.stackanvil.jsonui.NativeUiPresentation;
+
 import com.viaversion.viafabricplus.bedrock.MinecraftFixture;
 import net.minecraft.client.InputType;
 import net.minecraft.client.gui.narration.NarrationTrigger;

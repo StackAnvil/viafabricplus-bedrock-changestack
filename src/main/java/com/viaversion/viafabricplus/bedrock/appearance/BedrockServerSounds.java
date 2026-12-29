@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.assets.BedrockAssets;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
@@ -73,7 +75,7 @@ final class BedrockServerSounds {
         if (sound == null) return null;
         final byte[] bytes;
         try (var input = minecraft.getResourceManager().getResourceOrThrow(sound.getPath()).open()) {
-            bytes = input.readNBytes(BedrockBuiltinAssets.MAX_FILE_BYTES + 1);
+            bytes = input.readNBytes(BedrockAssets.MAX_FILE_BYTES + 1);
         }
         final var sample = new BedrockSoundEvent.Sample(sound.getPath().toString(), request.getVolume(), request.getPitch(),
                 1, sound.shouldStream(), true, true, true);

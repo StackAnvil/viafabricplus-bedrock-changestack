@@ -23,7 +23,7 @@ package com.viaversion.viafabricplus.bedrock.screen.container;
 
 import com.viaversion.viafabricplus.bedrock.screen.container.NativeInventorySourceState.Source;
 import java.util.List;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiInput;
+import net.pistonmaster.stackanvil.jsonui.NativeUiInput;
 import java.util.stream.IntStream;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.component.DataComponentMap;

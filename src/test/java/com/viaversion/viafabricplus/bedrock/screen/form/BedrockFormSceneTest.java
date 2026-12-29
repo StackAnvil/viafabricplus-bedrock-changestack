@@ -23,7 +23,7 @@ package com.viaversion.viafabricplus.bedrock.screen.form;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
+import net.pistonmaster.stackanvil.jsonui.NativeUiLayout;
 import java.util.Map;
 import java.util.List;
 import org.junit.jupiter.api.Test;

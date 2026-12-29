@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.lan;
 
+import net.pistonmaster.stackanvil.nethernet.BedrockLanWorld;
+
 import java.net.SocketAddress;
 
 /** Keeps discovery metadata and the chosen login mode with one connection attempt. */

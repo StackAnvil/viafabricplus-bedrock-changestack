@@ -23,7 +23,7 @@ package com.viaversion.viafabricplus.bedrock.hud;
 
 import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockUiContext;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
+import net.pistonmaster.stackanvil.jsonui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiRidingBar;
 import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import java.util.ArrayList;

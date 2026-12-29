@@ -21,7 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.hud;
 
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
+import net.pistonmaster.stackanvil.jsonui.NativeUiLayout;
 import java.util.List;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;

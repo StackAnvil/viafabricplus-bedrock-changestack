@@ -22,7 +22,7 @@
 package com.viaversion.viafabricplus.bedrock.screen.npc;
 
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiController;
+import net.pistonmaster.stackanvil.jsonui.NativeUiController;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
 import com.mojang.blaze3d.Blaze3D;
 import com.viaversion.viaversion.libs.gson.JsonParser;

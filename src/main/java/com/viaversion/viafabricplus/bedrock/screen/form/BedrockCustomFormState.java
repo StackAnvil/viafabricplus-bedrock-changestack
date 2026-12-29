@@ -21,8 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.screen.form;
 
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiController;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiSlider;
+import net.pistonmaster.stackanvil.jsonui.NativeUiController;
+import net.pistonmaster.stackanvil.jsonui.NativeUiSlider;
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonNull;

@@ -29,7 +29,7 @@ import com.viaversion.viafabricplus.bedrock.screen.form.BedrockDataDrivenText.Fa
 import com.viaversion.viafabricplus.bedrock.screen.form.BedrockDataDrivenText.Formatted;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiHudPolicy;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiImages;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
+import net.pistonmaster.stackanvil.jsonui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScissor;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiViewport;
 import java.io.IOException;

@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.assets.BedrockAssets;
+
 import net.pistonmaster.stackanvil.persona.PersonaPack;
 import java.awt.image.BufferedImage;
 
@@ -353,13 +355,13 @@ final class BedrockMarketplaceAssets {
 
         @Override
         public BufferedImage image(final String path) throws IOException {
-            BedrockBuiltinAssets.validPath(path);
+            BedrockAssets.validPath(path);
             return BedrockPersonaAnimations.image(files.get(path));
         }
 
         @Override
         public BufferedImage mask(final String path) throws IOException {
-            BedrockBuiltinAssets.validPath(path);
+            BedrockAssets.validPath(path);
             return BedrockPersonaSources.tga(files.get(path));
         }
     }

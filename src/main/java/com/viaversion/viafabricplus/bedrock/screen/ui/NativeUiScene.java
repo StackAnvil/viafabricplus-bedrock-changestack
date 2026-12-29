@@ -21,27 +21,18 @@
 
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
+import net.pistonmaster.stackanvil.jsonui.UiScene;
+
 import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.google.gson.JsonPrimitive;
-import java.math.BigInteger;
-import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.List;
 import java.util.Set;
 
-/** Bounded resolved UI geometry and opaque controller annotations shared by forms and containers. */
-public record NativeUiScene(Node root) {
-    private static final Set<String> TYPES = Set.of("screen", "panel", "label", "image", "button", "toggle",
-        "stack_panel", "grid", "scroll_view", "scrollbar_box", "scroll_track", "collection_panel", "factory", "custom",
-        "slider", "slider_box", "edit_box", "input_panel");
-
-    /** Matches the core scene bound; the accepted 549-slot CubeCraft EggWars shop resolves to 15,296 nodes. */
-    static final int MAX_NODES = JsonUiProgram.MAX_SCENE_NODES;
+/** Adapts the client renderer registry and the protocol's JSON trees to the layout engine. */
+public final class NativeUiScene extends UiScene {
+    public NativeUiScene(final Node root) {
+        super(root);
+    }
 
     public static NativeUiScene parse(final String json, final Set<String> renderers) {
         return parse(JsonParser.parseString(json).getAsJsonObject(), renderers);
@@ -53,219 +44,15 @@ public record NativeUiScene(Node root) {
     }
 
     private static NativeUiScene parse(final JsonObject scene, final Set<String> renderers) {
-        final int format = scene.get("format").getAsBigDecimal().intValueExact();
-        if (format != 1 && format != 2) throw new IllegalArgumentException("Unsupported native UI format");
-        final JsonObject root = scene.getAsJsonObject("root");
-        return new NativeUiScene(node(root, 0, new ControlPath(string(root, "name", "")), true, renderers));
+        return new NativeUiScene(UiScene.parse(scene, (name, properties) -> supported(name, properties, renderers)).root());
     }
 
     public static void validateVisibleControls(final Node node, final Set<String> renderers) {
-        validateVisibleControls(node, 0, new ControlPath(node.name()), renderers);
+        UiScene.validateVisibleControls(node, (name, properties) -> supported(name, properties, renderers));
     }
 
-    private static void validateVisibleControls(final Node node, final int depth, final ControlPath path, final Set<String> renderers) {
-        if (!node.flag("visible", true) || node.flag("ignored", false)) return;
-        path.check(depth, node.type(), node.properties, renderers);
-        for (int i = 0; i < node.children().size(); i++) {
-            path.indices[depth] = i;
-            validateVisibleControls(node.children().get(i), depth + 1, path, renderers);
-        }
-    }
-
-    // One stack per traversal. Only build a diagnostic on failure. Child indices disambiguate repeated grid
-    // templates without logging labels, bound text, texture URLs or the server-supplied scene.
-    private static final class ControlPath {
-        private final String host;
-        private final int[] indices = new int[65];
-        private int count;
-
-        private ControlPath(final String host) {
-            this.host = host;
-        }
-
-        private void check(final int depth, final String type, final JsonObject properties, final Set<String> renderers) {
-            final boolean custom = type.equals("custom");
-            final String renderer = custom ? string(properties, "renderer", "") : "";
-            if (TYPES.contains(type) && (!custom || NativeUiRenderer.shared(renderer) || renderers.contains(renderer)
-                    || renderer.equals(NativeUiItem.RENDERER) && NativeUiItem.packed(properties.get("item_id_aux"), properties.get("property_bag")) != null)) return;
-            final StringBuilder path = new StringBuilder("root");
-            for (int i = 0; i < depth; i++) path.append("/children[").append(this.indices[i]).append(']');
-            throw new IllegalArgumentException("Unsupported native UI control " + identifier(type)
-                    + (custom ? " renderer=" + identifier(renderer) : "") + " host=" + identifier(this.host) + " path=" + path);
-        }
-
-        private static String identifier(final String value) {
-            return value != null && value.length() <= 96 && value.matches("[a-zA-Z0-9_.-]+") ? value : "<unknown>";
-        }
-    }
-
-    private static Node node(final JsonObject value, final int depth, final ControlPath path, final boolean inheritedVisible,
-                             final Set<String> renderers) {
-        if (depth >= path.indices.length || ++path.count > MAX_NODES) throw new IllegalArgumentException("Native UI scene exceeds layout limits");
-        final String type = string(value, "type", "panel");
-        final boolean visible = inheritedVisible && flag(value, "visible", true) && !flag(value, "ignored", false);
-        if (visible) path.check(depth, type, value, renderers);
-        final List<Node> children = new ArrayList<>();
-        if (value.has("children")) for (final JsonElement child : value.getAsJsonArray("children")) {
-            path.indices[depth] = children.size();
-            children.add(node(child.getAsJsonObject(), depth + 1, path, visible, renderers));
-        }
-        // The JSON parser created this tree exclusively for this scene. Transfer its properties
-        // after constructing the children rather than duplicating every nested property.
-        final JsonObject properties = value;
-        properties.remove("children");
-        final int action = value.has("action") ? value.get("action").getAsBigDecimal().intValueExact() : Integer.MIN_VALUE;
-        return new Node(string(value, "name", ""), type, properties, List.copyOf(children), action);
-    }
-
-    public static String string(final JsonObject properties, final String key, final String fallback) {
-        return string(properties.get(key), fallback);
-    }
-
-    private static String string(final JsonElement value, final String fallback) {
-        return value == null || !value.isJsonPrimitive() ? fallback : value.getAsString();
-    }
-
-    static boolean flag(final JsonObject properties, final String key, final boolean fallback) {
-        return flag(properties.get(key), fallback);
-    }
-
-    private static boolean flag(final JsonElement value, final boolean fallback) {
-        if (value == null || !value.isJsonPrimitive()) return fallback;
-        final var primitive = value.getAsJsonPrimitive();
-        if (primitive.isBoolean()) return primitive.getAsBoolean();
-        if (!primitive.isNumber()) return fallback;
-        // Native component readers accept JsonCpp signed/unsigned integers, but not real values.
-        final String encoded = primitive.getAsString();
-        if (encoded.indexOf('.') >= 0 || encoded.indexOf('e') >= 0 || encoded.indexOf('E') >= 0) return fallback;
-        // Up to 18 digits always fit the signed 64-bit range, so only the zero test remains. Longer or unusual text
-        // takes the exact BigInteger path.
-        final int start = !encoded.isEmpty() && (encoded.charAt(0) == '-' || encoded.charAt(0) == '+') ? 1 : 0;
-        if (encoded.length() > start && encoded.length() - start <= 18) {
-            boolean nonzero = false, digits = true;
-            for (int index = start; index < encoded.length() && digits; index++) {
-                final char character = encoded.charAt(index);
-                digits = character >= '0' && character <= '9';
-                nonzero |= character != '0';
-            }
-            if (digits) return nonzero;
-        }
-        try {
-            final BigInteger integer = new BigInteger(encoded);
-            if (integer.bitLength() > (integer.signum() < 0 ? 63 : 64)) return fallback;
-            return integer.signum() != 0;
-        } catch (final NumberFormatException invalid) {
-            return fallback;
-        }
-    }
-
-    /**
-     * A node's properties. Layout, input and drawing read the same properties of thousands of nodes on every pass, and
-     * Gson's tree map compares strings on each read, so reads go through a hash index built on first use. Replace a
-     * property with {@link #set} so the index follows; added or removed keys also rebuild it.
-     */
-    public record Node(String name, String type, JsonObject properties, List<Node> children, int action, PropertyIndex index) {
-        public Node(final String name, final String type, final JsonObject properties, final List<Node> children, final int action) {
-            this(name, type, properties, children, action, new PropertyIndex());
-        }
-
-        public boolean has(final String key) {
-            return this.get(key) != null;
-        }
-
-        /**
-         * The mutable property object. A caller may change it, so the hash index is rebuilt on the next read. Read
-         * single properties with {@link #get}, {@link #string}, {@link #number} or {@link #flag} instead.
-         */
-        @Override
-        public JsonObject properties() {
-            this.index.invalidate();
-            return this.properties;
-        }
-
-        /** The property's value, or {@code null}. */
-        public JsonElement get(final String key) {
-            return this.index.get(this.properties, key);
-        }
-
-        public void set(final String key, final boolean value) {
-            this.set(key, new JsonPrimitive(value));
-        }
-
-        public void set(final String key, final Number value) {
-            this.set(key, new JsonPrimitive(value));
-        }
-
-        private void set(final String key, final JsonPrimitive value) {
-            // Button and visibility passes rewrite the same state on every frame.
-            if (value.equals(this.get(key))) return;
-            this.properties.add(key, value);
-            this.index.put(this.properties, key, value);
-        }
-
-        public String string(final String key, final String fallback) {
-            return NativeUiScene.string(this.get(key), fallback);
-        }
-
-        public float number(final String key, final float fallback) {
-            final JsonElement value = this.get(key);
-            if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) return fallback;
-            final float result = value.getAsFloat();
-            if (!Float.isFinite(result)) throw new IllegalArgumentException("Non-finite native UI property");
-            return result;
-        }
-
-        public boolean flag(final String key, final boolean fallback) {
-            return NativeUiScene.flag(this.get(key), fallback);
-        }
-
-        public boolean interactive() {
-            return this.type.equals("toggle") || this.action != Integer.MIN_VALUE || this.has("input") || this.has("command")
-                || this.has("recipe_actions") || this.has("inventory_actions") || this.has("inventory_command") || this.has("url");
-        }
-
-        public boolean scroll() {
-            return this.type.equals("scroll_view");
-        }
-    }
-
-    /** Lazily hashed view of one node's properties. It never takes part in node equality. */
-    public static final class PropertyIndex {
-        private Map<String, JsonElement> values;
-
-        JsonElement get(final JsonObject properties, final String key) {
-            Map<String, JsonElement> values = this.values;
-            if (values == null || values.size() != properties.size()) {
-                values = HashMap.newHashMap(properties.size());
-                for (final var entry : properties.entrySet()) values.put(entry.getKey(), entry.getValue());
-                this.values = values;
-            }
-            return values.get(key);
-        }
-
-        void invalidate() {
-            this.values = null;
-        }
-
-        void put(final JsonObject properties, final String key, final JsonElement value) {
-            if (this.values != null && this.values.size() + (this.values.containsKey(key) ? 0 : 1) == properties.size())
-                this.values.put(key, value);
-            else this.values = null;
-        }
-
-        @Override
-        public boolean equals(final Object other) {
-            return other instanceof PropertyIndex;
-        }
-
-        @Override
-        public int hashCode() {
-            return 0;
-        }
-
-        @Override
-        public String toString() {
-            return "PropertyIndex";
-        }
+    private static boolean supported(final String renderer, final JsonObject properties, final Set<String> renderers) {
+        return NativeUiRenderer.shared(renderer) || renderers.contains(renderer)
+                    || renderer.equals(NativeUiItem.RENDERER) && NativeUiItem.packed(properties.get("item_id_aux"), properties.get("property_bag")) != null;
     }
 }

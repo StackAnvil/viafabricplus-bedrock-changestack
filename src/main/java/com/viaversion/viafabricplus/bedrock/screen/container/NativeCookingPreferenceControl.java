@@ -21,9 +21,9 @@
 
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiInput;
+import net.pistonmaster.stackanvil.jsonui.NativeUiInput;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiToggle;
+import net.pistonmaster.stackanvil.jsonui.NativeUiToggle;
 import net.raphimc.viabedrock.api.resourcepack.ui.CookingUi;
 import net.raphimc.viabedrock.protocol.model.FurnaceOptions;
 

@@ -21,6 +21,9 @@
 
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
+import net.pistonmaster.stackanvil.jsonui.NativeUiImageRegions;
+import net.pistonmaster.stackanvil.jsonui.NativeUiLayout;
+
 import net.minecraft.client.gui.GuiPipeline;
 import com.mojang.blaze3d.platform.NativeImage;
 import java.io.ByteArrayInputStream;

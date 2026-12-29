@@ -27,7 +27,7 @@ import com.viaversion.viafabricplus.bedrock.UiProgramFixtures;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.InputConstants;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
+import net.pistonmaster.stackanvil.jsonui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiSceneScreen;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
 import java.lang.reflect.InvocationTargetException;

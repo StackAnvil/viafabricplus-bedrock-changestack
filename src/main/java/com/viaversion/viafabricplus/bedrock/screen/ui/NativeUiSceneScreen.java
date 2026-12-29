@@ -21,6 +21,13 @@
 
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
+import net.pistonmaster.stackanvil.jsonui.NativeUiController;
+import net.pistonmaster.stackanvil.jsonui.NativeUiFocus;
+import net.pistonmaster.stackanvil.jsonui.NativeUiLayout;
+import net.pistonmaster.stackanvil.jsonui.NativeUiPresentation;
+import net.pistonmaster.stackanvil.jsonui.NativeUiScroll;
+import net.pistonmaster.stackanvil.jsonui.NativeUiSlider;
+
 import net.minecraft.client.gui.narration.NarrationTrigger;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;

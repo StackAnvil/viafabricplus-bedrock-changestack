@@ -24,7 +24,7 @@ package com.viaversion.viafabricplus.bedrock.screen.npc;
 import com.viaversion.viafabricplus.bedrock.UiProgramFixtures;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiSceneScreen;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiController;
+import net.pistonmaster.stackanvil.jsonui.NativeUiController;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.api.resourcepack.ui.NpcDialogueUi;

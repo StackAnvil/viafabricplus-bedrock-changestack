@@ -22,7 +22,7 @@
 package com.viaversion.viafabricplus.bedrock.render;
 
 import com.google.gson.JsonParser;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
+import net.pistonmaster.stackanvil.jsonui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiPlayerCamera;
 import java.util.HashMap;
 import java.util.Map;

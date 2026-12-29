@@ -25,7 +25,7 @@ import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiToggle;
+import net.pistonmaster.stackanvil.jsonui.NativeUiToggle;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;

@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.assets.BedrockAssets;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.JsonParser;
@@ -45,7 +47,7 @@ final class BedrockSoundBankTest {
             final var audio = entry.getKey().startsWith(prefix)
                     ? library.sound(entry.getKey().substring(prefix.length()))
                     : BedrockSoundFile.read(Files.readAllBytes(root.resolve(entry.getKey())));
-            assertEquals(expected.get("hash").getAsString(), BedrockBuiltinAssets.hash(audio.pcm()), entry.getKey());
+            assertEquals(expected.get("hash").getAsString(), BedrockAssets.hash(audio.pcm()), entry.getKey());
             assertEquals(expected.get("rate").getAsInt(), audio.sampleRate(), entry.getKey());
             assertEquals(expected.get("channels").getAsInt(), audio.channels(), entry.getKey());
             assertEquals(expected.get("samples").getAsInt(), audio.samples(), entry.getKey());

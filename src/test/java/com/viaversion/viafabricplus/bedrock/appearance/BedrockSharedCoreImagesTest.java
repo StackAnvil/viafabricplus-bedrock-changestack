@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.assets.BedrockAssets;
+
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import java.io.ByteArrayInputStream;
@@ -44,7 +46,7 @@ final class BedrockSharedCoreImagesTest {
     void restoresSharedTexturesFromTheCoreImageBundle() throws Exception {
         final byte[] archive = zip(Map.of(MODEL, new byte[] {1}));
         final byte[] images = zip(Map.of("manifest.json", "{\"format\":2,\"files\":[]}".getBytes(StandardCharsets.UTF_8), TEXTURE, new byte[] {2, 3}));
-        final var files = BedrockBuiltinAssets.readFiles(manifest(archive, images), "1.26.51", open(archive, images), _ -> null);
+        final var files = BedrockAssets.readFiles(manifest(archive, images), "1.26.51", open(archive, images), _ -> null);
         assertEquals(2, files.size());
         assertArrayEquals(new byte[] {1}, files.get(MODEL));
         assertArrayEquals(new byte[] {2, 3}, files.get(TEXTURE));
@@ -55,7 +57,7 @@ final class BedrockSharedCoreImagesTest {
         final byte[] archive = zip(Map.of(MODEL, new byte[] {1}));
         final var record = new JsonObject();
         record.addProperty("path", TEXTURE);
-        record.addProperty("sha256", BedrockBuiltinAssets.hash(new byte[] {2, 3}));
+        record.addProperty("sha256", BedrockAssets.hash(new byte[] {2, 3}));
         record.addProperty("ui", true);
         final var records = new JsonArray();
         records.add(record);
@@ -64,13 +66,13 @@ final class BedrockSharedCoreImagesTest {
         imageManifest.add("files", records);
         final byte[] images = zip(Map.of("manifest.json", imageManifest.toString().getBytes(StandardCharsets.UTF_8)));
         final var manifest = manifest(archive, images);
-        final var files = BedrockBuiltinAssets.readFiles(manifest, "1.26.51", open(archive, images),
+        final var files = BedrockAssets.readFiles(manifest, "1.26.51", open(archive, images),
                 path -> path.equals("textures/pixels.png") ? new byte[] {2, 3} : null);
         assertArrayEquals(new byte[] {2, 3}, files.get(TEXTURE));
         // The record digest rejects a UI layer without the image or with other bytes.
         assertThrows(IOException.class,
-                () -> BedrockBuiltinAssets.readFiles(manifest, "1.26.51", open(archive, images), _ -> null));
-        assertThrows(IOException.class, () -> BedrockBuiltinAssets.readFiles(manifest, "1.26.51",
+                () -> BedrockAssets.readFiles(manifest, "1.26.51", open(archive, images), _ -> null));
+        assertThrows(IOException.class, () -> BedrockAssets.readFiles(manifest, "1.26.51",
                 open(archive, images), _ -> new byte[] {2, 4}));
     }
 
@@ -82,7 +84,7 @@ final class BedrockSharedCoreImagesTest {
         final byte[] changed = images.clone();
         changed[changed.length - 1] ^= 1;
         assertThrows(IOException.class,
-                () -> BedrockBuiltinAssets.readFiles(manifest, "1.26.51", open(archive, changed), _ -> null));
+                () -> BedrockAssets.readFiles(manifest, "1.26.51", open(archive, changed), _ -> null));
     }
 
     @Test
@@ -90,11 +92,11 @@ final class BedrockSharedCoreImagesTest {
         final byte[] archive = zip(Map.of(TEXTURE, new byte[] {1}));
         final byte[] images = zip(Map.of(TEXTURE, new byte[] {2, 3}));
         assertThrows(IOException.class,
-                () -> BedrockBuiltinAssets.readFiles(manifest(archive, images), "1.26.51", open(archive, images), _ -> null));
+                () -> BedrockAssets.readFiles(manifest(archive, images), "1.26.51", open(archive, images), _ -> null));
     }
 
-    private static BedrockBuiltinAssets.ResourceOpener open(final byte[] archive, final byte[] images) {
-        return name -> new ByteArrayInputStream(name.equals(BedrockBuiltinAssets.CORE_IMAGES) ? images : archive);
+    private static BedrockAssets.ResourceOpener open(final byte[] archive, final byte[] images) {
+        return name -> new ByteArrayInputStream(name.equals(BedrockAssets.CORE_IMAGES) ? images : archive);
     }
 
     /** One one-byte file in the archive, and one two-byte image in the core bundle. */
@@ -107,14 +109,14 @@ final class BedrockSharedCoreImagesTest {
         manifest.addProperty("expandedBytes", 3);
         final var entry = new JsonObject();
         entry.addProperty("name", "builtin-01.zip.xz");
-        entry.addProperty("sha256", BedrockBuiltinAssets.hash(archive));
+        entry.addProperty("sha256", BedrockAssets.hash(archive));
         entry.addProperty("files", 1);
         entry.addProperty("expandedBytes", 1);
         final var archives = new JsonArray();
         archives.add(entry);
         manifest.add("archives", archives);
         final var shared = new JsonObject();
-        shared.addProperty("sha256", BedrockBuiltinAssets.hash(images));
+        shared.addProperty("sha256", BedrockAssets.hash(images));
         shared.addProperty("files", 1);
         shared.addProperty("expandedBytes", 2);
         manifest.add("images", shared);

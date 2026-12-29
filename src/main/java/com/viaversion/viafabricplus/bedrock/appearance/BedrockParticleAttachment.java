@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.particles.BedrockParticleFacing;
+
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4fc;
@@ -93,7 +95,7 @@ public final class BedrockParticleAttachment {
     }
 
     /** Column-major float products retain the target's scalar operation order. */
-    static final class Matrix {
+    static final class Matrix implements BedrockParticleFacing.Transform {
         static final Matrix IDENTITY = translation(Vec3.ZERO);
         private final float[] values;
 
@@ -171,13 +173,15 @@ public final class BedrockParticleAttachment {
                     (this.values[10] * z + this.values[14]) + (this.values[6] * y + this.values[2] * x));
         }
 
-        Vector3f direction(final Vector3f value) {
+        @Override
+        public Vector3f direction(final Vector3f value) {
             final float x = value.x, y = value.y, z = value.z;
             return value.set(this.values[8] * z + (this.values[4] * y + this.values[0] * x),
                     this.values[9] * z + (this.values[5] * y + this.values[1] * x),
                     this.values[10] * z + (this.values[6] * y + this.values[2] * x));
         }
 
-        float[] values() { return this.values.clone(); }
+        @Override
+        public float[] values() { return this.values.clone(); }
     }
 }

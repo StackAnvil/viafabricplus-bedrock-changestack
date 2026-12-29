@@ -22,8 +22,8 @@
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiHold;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiInput;
+import net.pistonmaster.stackanvil.jsonui.NativeUiHold;
+import net.pistonmaster.stackanvil.jsonui.NativeUiInput;
 import java.util.function.Consumer;
 import net.minecraft.world.item.ItemStack;
 import net.raphimc.viabedrock.api.model.NativeCookingHoldAction;

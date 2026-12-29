@@ -21,9 +21,9 @@
 
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
+import net.pistonmaster.stackanvil.jsonui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScroll;
+import net.pistonmaster.stackanvil.jsonui.NativeUiScroll;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.Map;

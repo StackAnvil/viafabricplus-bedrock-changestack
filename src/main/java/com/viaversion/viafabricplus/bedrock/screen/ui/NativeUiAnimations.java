@@ -21,6 +21,14 @@
 
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
+import net.pistonmaster.stackanvil.jsonui.NativeUiAseprite;
+import net.pistonmaster.stackanvil.jsonui.NativeUiColor;
+import net.pistonmaster.stackanvil.jsonui.NativeUiDimension;
+import net.pistonmaster.stackanvil.jsonui.NativeUiFlipbook;
+import net.pistonmaster.stackanvil.jsonui.NativeUiImageRegions;
+import net.pistonmaster.stackanvil.jsonui.NativeUiLayout;
+import net.pistonmaster.stackanvil.jsonui.NativeUiPresentation;
+
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.util.ArrayDeque;
@@ -37,7 +45,7 @@ import java.util.function.BiPredicate;
 import net.raphimc.viabedrock.api.model.CameraEase;
 
 /** Per-control animation managers with native next-track and play/reset event semantics. */
-public final class NativeUiAnimations {
+public final class NativeUiAnimations implements NativeUiLayout.Dimensions {
     private final Map<NativeUiScene.Node, Entry> entries = new IdentityHashMap<>();
     private final BiPredicate<NativeUiScene.Node, String> destroy;
     private final Consumer<Completion> completed;
@@ -93,7 +101,8 @@ public final class NativeUiAnimations {
         this.structureRevision++;
     }
 
-    NativeUiDimension dimension(final NativeUiScene.Node node, final String property, final int axis) {
+    @Override
+    public NativeUiDimension dimension(final NativeUiScene.Node node, final String property, final int axis) {
         final Entry entry = this.entries.get(node);
         if (entry == null) return null;
         final Vector vector = switch (property) {

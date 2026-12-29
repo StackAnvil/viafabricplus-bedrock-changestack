@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.assets.BedrockAssets;
+
 import net.pistonmaster.cubeconverter.resource.EntityCatalog;
 import net.pistonmaster.cubeconverter.resource.GeometryCatalog;
 import net.pistonmaster.cubeconverter.resource.ActorDefinitions.Definition;
@@ -168,7 +170,7 @@ final class BedrockResourceLibrary {
             final Map<String, Map<String, byte[]>> grouped = new LinkedHashMap<>();
             for (final var entry : files.entrySet()) {
                 if (!entry.getKey().startsWith("library/")) continue;
-                BedrockBuiltinAssets.validPath(entry.getKey());
+                BedrockAssets.validPath(entry.getKey());
                 final String path = entry.getKey().substring("library/".length());
                 final int separator = path.indexOf('/');
                 if (separator < 0 || !packName(path.substring(0, separator)))
@@ -327,7 +329,7 @@ final class BedrockResourceLibrary {
     }
 
     byte[] file(final String path) throws IOException {
-        BedrockBuiltinAssets.validPath(path);
+        BedrockAssets.validPath(path);
         for (int index = this.packs.size() - 1; index >= 0; index--) {
             final byte[] bytes = this.packs.get(index).files.get(path);
             if (bytes != null) return bytes;
@@ -337,7 +339,7 @@ final class BedrockResourceLibrary {
 
     /** Resolve a short texture name within the highest matching pack before considering its format. */
     BufferedImage image(final String path) throws IOException {
-        BedrockBuiltinAssets.validPath(path);
+        BedrockAssets.validPath(path);
         var resource = this.textureSetColor(path);
         if (resource == null) {
             final var texture = this.resources.texture(path);
@@ -392,7 +394,7 @@ final class BedrockResourceLibrary {
     }
 
     byte[] particleTexture(final String path) throws IOException {
-        BedrockBuiltinAssets.validPath(path);
+        BedrockAssets.validPath(path);
         final var color = this.textureSetColor(path);
         if (color != null) return color.getPngBytes();
         final var texture = this.resources.texture(path);
@@ -400,7 +402,7 @@ final class BedrockResourceLibrary {
     }
 
     byte[] sound(final String path) throws IOException {
-        BedrockBuiltinAssets.validPath(path);
+        BedrockAssets.validPath(path);
         if (!path.startsWith("sounds/")) throw new IOException("Invalid built-in sound path");
         final boolean explicit = path.endsWith(".fsb") || path.endsWith(".ogg") || path.endsWith(".wav");
         final var file = this.resources.soundFile(path, explicit ? List.of("") : List.of("fsb", "ogg", "wav"));

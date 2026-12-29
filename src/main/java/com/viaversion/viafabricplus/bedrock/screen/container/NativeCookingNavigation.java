@@ -21,7 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiInput;
+import net.pistonmaster.stackanvil.jsonui.NativeUiInput;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
 import java.util.Set;
 import net.raphimc.viabedrock.api.resourcepack.ui.CookingNavigation;

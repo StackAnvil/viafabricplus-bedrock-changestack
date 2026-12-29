@@ -25,7 +25,7 @@ import com.mojang.blaze3d.platform.Lighting;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorMaterialDefinitions;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorRenderTypes;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorUvTransform;
-import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiLayout;
+import net.pistonmaster.stackanvil.jsonui.NativeUiLayout;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;

@@ -30,7 +30,7 @@ import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.features.friends.BedrockFriendsService;
 import com.viaversion.viafabricplus.bedrock.lan.BedrockLanAddress;
 import com.viaversion.viafabricplus.bedrock.lan.BedrockLanSession;
-import com.viaversion.viafabricplus.bedrock.lan.BedrockLanWorld;
+import net.pistonmaster.stackanvil.nethernet.BedrockLanWorld;
 import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.BedrockHttpSession;
 import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.NetherNetInetSocketAddress;
 import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.NetherNetHttpAddress;

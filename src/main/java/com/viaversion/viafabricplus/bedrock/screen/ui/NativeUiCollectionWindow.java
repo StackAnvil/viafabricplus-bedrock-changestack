@@ -21,38 +21,22 @@
 
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
+import net.pistonmaster.stackanvil.jsonui.GridWindow;
+import net.pistonmaster.stackanvil.jsonui.NativeUiLayout;
+
 import com.google.gson.JsonElement;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Function;
-import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.api.resourcepack.ui.UiBindings;
 
 /** A bounded set of cell views retains the complete source's indices and scroll extent. */
 public record NativeUiCollectionWindow(String key, int size, UiBindings.Window range, float cellWidth, float cellHeight) {
     public static NativeUiCollectionWindow from(final NativeUiScene.Node node) {
-        if (!node.has("collection_window_key")) return null;
-        final String key = node.string("collection_window_key", "");
-        final int size = integer(node.get("collection_size"));
-        final int start = integer(node.get("collection_start"));
-        final int count = integer(node.get("collection_count"));
-        final int retainedStart = node.has("collection_retained_start") ? integer(node.get("collection_retained_start")) : 0;
-        final int retainedCount = node.has("collection_retained_count") ? integer(node.get("collection_retained_count")) : 0;
-        final float width = NativeUiLayout.vector(node, "collection_cell_size", 0, 0);
-        final float height = NativeUiLayout.vector(node, "collection_cell_size", 1, 0);
-        if (!node.type().equals("grid") || !node.string("grid_rescaling_type", "").equals("horizontal")
-                || node.string("grid_fill_direction", "horizontal").equals("vertical") || node.has("grid_dimensions")
-                || key.isEmpty() || key.length() > 16384 || size < 1 || size > JsonUiProgram.MAX_NODES
-                || start < 0 || start >= size || count < 1 || count > size - start || width <= 0 || height <= 0
-                || retainedStart < 0 || retainedStart >= size || retainedCount < 0 || retainedCount > size - retainedStart)
-            throw new IllegalArgumentException("Invalid native collection window");
-        final var range = new UiBindings.Window(start, count, retainedStart, retainedCount);
-        final var indices = range.indices(size);
-        if (indices.size() != node.children().size()) throw new IllegalArgumentException("Native collection window lost its cell views");
-        for (int index = 0; index < node.children().size(); index++)
-            if (integer(node.children().get(index).get("collection_index")) != indices.get(index))
-                throw new IllegalArgumentException("Native collection window lost its source index");
-        return new NativeUiCollectionWindow(key, size, range, width, height);
+        final var grid = GridWindow.from(node);
+        if (grid == null) return null;
+        final var range = new UiBindings.Window(grid.start(), grid.count(), grid.retainedStart(), grid.retainedCount());
+        return new NativeUiCollectionWindow(grid.key(), grid.size(), range, grid.cellWidth(), grid.cellHeight());
     }
 
     public static Map<String, UiBindings.Window> visible(final NativeUiLayout.Box root) {

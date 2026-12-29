@@ -21,6 +21,11 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.assets.BedrockAssets;
+import net.pistonmaster.stackanvil.particles.BedrockParticleFacing;
+import net.pistonmaster.stackanvil.particles.BedrockParticleInterpolation;
+import net.pistonmaster.stackanvil.particles.EmitterClock;
+
 import net.pistonmaster.cubeconverter.particle.ParticleDefinition;
 import net.pistonmaster.cubeconverter.particle.ParticleMath;
 import net.pistonmaster.cubeconverter.molang.runtime.value.MolangColor;
@@ -90,7 +95,7 @@ final class BedrockParticleEffect {
         final var appearance = particle.appearance();
         this.identifier = particle.identifier();
         this.texture = appearance.texture();
-        BedrockBuiltinAssets.validPath(this.texture);
+        BedrockAssets.validPath(this.texture);
         this.material = appearance.material();
         final var components = definition.getAsJsonObject("components");
         for (final String component : particle.components().keySet())
@@ -181,7 +186,7 @@ final class BedrockParticleEffect {
         private Consumer<BedrockParticleEvents.Action> dispatcher = _ -> {};
         private final List<String> eventLogs = new ArrayList<>();
         private final int[] eventBudget = {1024};
-        private final BedrockParticleLifetime.Clock clock;
+        private final EmitterClock clock;
         private final Vec3 baseOrigin;
         private final BedrockParticleAttachment.Matrix baseMatrix;
         private final Vector3f currentOrigin = new Vector3f(), previousOrigin = new Vector3f(), inheritedVelocity = new Vector3f();
@@ -232,7 +237,7 @@ final class BedrockParticleEffect {
             if (!this.contextValid && this.clock.expired() && space.position()) this.clearParticles();
             if (attachment != null && !this.hadAttachment) this.absolute = !space.position();
             this.hadAttachment |= attachment != null;
-            final var frame = this.clock.advance(nanos, attachment != null, this.contextValid, this.environment,
+            final var frame = this.clock.advance(nanos, attachment != null, this.contextValid,
                     () -> this.environment.evaluate(update, 0), this::restart, () -> {
                         this.emitterEvent(emitterEvents.lifetime().expiration());
                         if (!this.contextValid && space.position()) this.clearParticles();
@@ -446,7 +451,7 @@ final class BedrockParticleEffect {
             space.birth(attachment == null ? null : attachment.matrix(!space.position(), !space.rotation()),
                     attachment != null && attachment.hasLocator(!space.position()), this.position, this.velocity, this.facing,
                     () -> environment.evaluate(particleCreation, 0), inheritedVelocity);
-            this.duration = BedrockParticleLifetime.duration(environment.evaluate(lifetime, 1));
+            this.duration = EmitterClock.duration(environment.evaluate(lifetime, 1));
             environment.variable(BedrockMolang.PARTICLE_LIFETIME, (float) this.duration / 1_000_000_000F);
             this.rotation = environment.evaluate(BedrockParticleEffect.this.rotation, 0);
             this.rotationRate = environment.evaluate(BedrockParticleEffect.this.rotationRate, 0);
