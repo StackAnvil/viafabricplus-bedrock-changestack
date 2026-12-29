@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.screen.impl.friends;
 
+import com.viaversion.viafabricplus.bedrock.features.friends.ClientSocialAccount;
 import com.viaversion.viafabricplus.bedrock.screen.BedrockAchievementsScreen;
 import com.viaversion.viafabricplus.bedrock.screen.BedrockScreenshotGalleryScreen;
 import com.viaversion.viafabricplus.bedrock.screen.BedrockStatsScreen;
@@ -28,8 +29,8 @@ import com.viaversion.viafabricplus.bedrock.screen.BedrockStatsScreen;
 
 import com.mojang.blaze3d.Blaze3D;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
-import com.viaversion.viafabricplus.bedrock.features.friends.BedrockSocialService;
-import com.viaversion.viafabricplus.bedrock.features.friends.BedrockSocialService.SocialUser;
+import net.pistonmaster.stackanvil.social.BedrockSocialService;
+import net.pistonmaster.stackanvil.social.BedrockSocialService.SocialUser;
 import com.viaversion.viafabricplus.bedrock.features.friends.BedrockXboxError;
 import com.viaversion.viafabricplus.bedrock.visual.BedrockPlayerImages;
 import com.viaversion.viafabricplus.screen.base.VFPScreen;
@@ -177,7 +178,7 @@ public final class BedrockFriendProfileScreen extends VFPScreen {
     private void updateFriend(final boolean add) {
         final BedrockAuthManager account = ViaFabricPlusBedrock.impl().account().get();
         if (account != null && !this.busy) {
-            this.mutate(BedrockSocialService.updateFriend(account, this.user.xuid(), add), () -> {
+            this.mutate(BedrockSocialService.updateFriend(new ClientSocialAccount(account), this.user.xuid(), add), () -> {
                 final boolean accepted = add && this.incoming;
                 this.friend = add && this.incoming;
                 this.outgoing = add && !this.incoming;
@@ -193,7 +194,7 @@ public final class BedrockFriendProfileScreen extends VFPScreen {
         final BedrockAuthManager account = ViaFabricPlusBedrock.impl().account().get();
         if (account != null && !this.busy) {
             final boolean add = !this.favorite;
-            this.mutate(BedrockSocialService.updateFavorite(account, this.user.xuid(), add), () -> {
+            this.mutate(BedrockSocialService.updateFavorite(new ClientSocialAccount(account), this.user.xuid(), add), () -> {
                 this.favorite = add;
                 showToast(Component.translatable(add ? "bedrock_profile.viafabricplus.favorited"
                     : "bedrock_profile.viafabricplus.unfavorited", this.user.name()));

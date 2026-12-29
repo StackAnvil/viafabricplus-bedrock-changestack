@@ -21,9 +21,9 @@
 
 package com.viaversion.viafabricplus.bedrock.screen;
 
+import com.viaversion.viafabricplus.bedrock.features.realms.ClientRealmAccount;
 import com.google.gson.JsonObject;
-import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmHubService;
-import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmTransfer;
+import net.pistonmaster.stackanvil.realms.BedrockRealmHubService;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
@@ -111,7 +111,7 @@ final class BedrockRealmWorldScreen extends BedrockRealmPanelScreen {
                                         .uploadWorld(this.slot)
                                         .thenCompose(
                                                 response ->
-                                                        BedrockRealmTransfer.upload(
+                                                        ClientRealmAccount.TRANSFER.upload(
                                                                 response, Path.of(value))),
                         () -> {
                             this.changed.run();
@@ -155,7 +155,7 @@ final class BedrockRealmWorldScreen extends BedrockRealmPanelScreen {
                                 request.get()
                                         .thenCompose(
                                                 response ->
-                                                        BedrockRealmTransfer.download(
+                                                        ClientRealmAccount.TRANSFER.download(
                                                                 response, Path.of(value))),
                         () ->
                                 BedrockRealmPanelScreen.showToast(

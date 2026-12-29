@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.emotes.EmotePack;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.JsonArray;
@@ -60,28 +61,28 @@ final class BedrockEmotesTest {
         data.add("Items", items);
         final var response = new JsonObject();
         response.add("data", data);
-        assertThrows(IOException.class, () -> BedrockEmotes.catalogProduct(response, pack));
+        assertThrows(IOException.class, () -> EmotePack.catalogProduct(response, pack));
         items.add(item);
         assertEquals(
                 UUID.fromString(product),
-                UUID.fromString(BedrockEmotes.catalogProduct(response, pack)));
+                UUID.fromString(EmotePack.catalogProduct(response, pack)));
         assertThrows(
-                IOException.class, () -> BedrockEmotes.catalogProduct(response, UUID.randomUUID()));
+                IOException.class, () -> EmotePack.catalogProduct(response, UUID.randomUUID()));
         items.add(item.deepCopy());
         assertEquals(
                 UUID.fromString(product),
-                UUID.fromString(BedrockEmotes.catalogProduct(response, pack)));
+                UUID.fromString(EmotePack.catalogProduct(response, pack)));
         items.get(1).getAsJsonObject().addProperty("Id", UUID.randomUUID().toString());
-        assertThrows(IOException.class, () -> BedrockEmotes.catalogProduct(response, pack));
+        assertThrows(IOException.class, () -> EmotePack.catalogProduct(response, pack));
         items.remove(1);
         properties.addProperty("pieceType", "persona_skin");
-        assertThrows(IOException.class, () -> BedrockEmotes.catalogProduct(response, pack));
+        assertThrows(IOException.class, () -> EmotePack.catalogProduct(response, pack));
         properties.addProperty("pieceType", "persona_emote");
         items.add(item.deepCopy());
         items.add(item.deepCopy());
-        assertThrows(IOException.class, () -> BedrockEmotes.catalogProduct(response, pack));
+        assertThrows(IOException.class, () -> EmotePack.catalogProduct(response, pack));
         response.remove("data");
-        assertThrows(IOException.class, () -> BedrockEmotes.catalogProduct(response, pack));
+        assertThrows(IOException.class, () -> EmotePack.catalogProduct(response, pack));
     }
 
     @Test
@@ -101,24 +102,24 @@ final class BedrockEmotesTest {
         item.add("DisplayProperties", properties);
         for (final int price : new int[] {0, 660}) {
             properties.addProperty("price", price);
-            BedrockEmotes.validateCatalog(item, product, pack);
+            EmotePack.validateCatalog(item, product, pack);
         }
         assertThrows(
                 IOException.class,
-                () -> BedrockEmotes.validateCatalog(item, UUID.randomUUID().toString(), pack));
+                () -> EmotePack.validateCatalog(item, UUID.randomUUID().toString(), pack));
         assertThrows(
                 IOException.class,
-                () -> BedrockEmotes.validateCatalog(item, product, UUID.randomUUID().toString()));
+                () -> EmotePack.validateCatalog(item, product, UUID.randomUUID().toString()));
         properties.addProperty("pieceType", "persona_skin");
-        assertThrows(IOException.class, () -> BedrockEmotes.validateCatalog(item, product, pack));
+        assertThrows(IOException.class, () -> EmotePack.validateCatalog(item, product, pack));
         properties.addProperty("pieceType", "persona_emote");
         identity.addProperty("type", "skin_pack");
-        assertThrows(IOException.class, () -> BedrockEmotes.validateCatalog(item, product, pack));
+        assertThrows(IOException.class, () -> EmotePack.validateCatalog(item, product, pack));
         identity.addProperty("type", "persona_piece");
         item.addProperty("ContentType", "MarketplaceDurableCatalog_V1.2");
-        assertThrows(IOException.class, () -> BedrockEmotes.validateCatalog(item, product, pack));
+        assertThrows(IOException.class, () -> EmotePack.validateCatalog(item, product, pack));
         item.remove("DisplayProperties");
-        assertThrows(IOException.class, () -> BedrockEmotes.validateCatalog(item, product, pack));
+        assertThrows(IOException.class, () -> EmotePack.validateCatalog(item, product, pack));
     }
 
     @Test

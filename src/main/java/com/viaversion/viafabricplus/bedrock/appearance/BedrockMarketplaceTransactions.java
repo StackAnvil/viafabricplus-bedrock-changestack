@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.marketplace.MarketplaceCatalog;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -56,37 +57,16 @@ public final class BedrockMarketplaceTransactions {
     public static CompletableFuture<Long> minecoins(final BedrockAuthManager account) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                final byte[] response = BedrockMarketplaceAssets.request(HttpRequest.newBuilder(BALANCES)
+                final byte[] response = MarketplaceCatalog.request(HttpRequest.newBuilder(BALANCES)
                         .header("Authorization", account.getMinecraftSession().getUpToDate().getAuthorizationHeader())
                         .header("Accept", "application/json")
                         .header("Content-Type", "application/json")
                         .POST(HttpRequest.BodyPublishers.noBody()), 2 * 1024 * 1024);
-                return parseMinecoins(JsonParser.parseString(new String(response, StandardCharsets.UTF_8)).getAsJsonObject());
+                return MarketplaceCatalog.parseMinecoins(JsonParser.parseString(new String(response, StandardCharsets.UTF_8)).getAsJsonObject());
             } catch (Exception e) {
                 throw new CompletionException(e);
             }
         });
-    }
-
-    static long parseMinecoins(final JsonObject response) throws IOException {
-        try {
-            final JsonArray balances = response.getAsJsonObject("result").getAsJsonArray("virtualCurrencyBalances");
-            Long minecoins = null;
-            for (final var value : balances) {
-                final JsonObject currency = value.getAsJsonObject();
-                if (!"Minecoin".equals(currency.get("type").getAsString())) continue;
-                final var amount = currency.get("amount");
-                if (minecoins != null || amount == null || !amount.isJsonPrimitive()
-                        || !amount.getAsJsonPrimitive().isNumber())
-                    throw new IOException("The Marketplace returned an invalid Minecoin balance");
-                minecoins = amount.getAsBigDecimal().longValueExact();
-                if (minecoins < 0) throw new IOException("The Marketplace returned a negative Minecoin balance");
-            }
-            if (minecoins == null) throw new IOException("The Marketplace returned no Minecoin balance");
-            return minecoins;
-        } catch (RuntimeException e) {
-            throw new IOException("The Marketplace returned an invalid Minecoin balance", e);
-        }
     }
 
     public static CompletableFuture<RedemptionResult> redeemXbox(final BedrockAuthManager account) {
@@ -106,7 +86,7 @@ public final class BedrockMarketplaceTransactions {
 
     private static JsonObject transaction(final BedrockAuthManager account, final URI endpoint, final JsonObject body)
             throws Exception {
-        return JsonParser.parseString(new String(BedrockMarketplaceAssets.request(HttpRequest.newBuilder(endpoint)
+        return JsonParser.parseString(new String(MarketplaceCatalog.request(HttpRequest.newBuilder(endpoint)
                 .header("Authorization", account.getMinecraftSession().getUpToDate().getAuthorizationHeader())
                 .header("Accept", "application/json")
                 .header("Content-Type", "application/json")

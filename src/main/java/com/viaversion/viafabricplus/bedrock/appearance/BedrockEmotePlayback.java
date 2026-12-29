@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.emotes.BedrockEmoteMessages;
+import net.pistonmaster.stackanvil.emotes.EmotePlayback;
 import com.viaversion.viafabricplus.bedrock.settings.base.OptionalPayload;
 import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import com.google.gson.JsonParser;
@@ -69,7 +71,8 @@ public final class BedrockEmotePlayback {
                     "key.viafabricplus-bedrock.emote",
                     InputConstants.KEY_B,
                     KeyMapping.Category.MULTIPLAYER);
-    private static final Map<UUID, Playing> PLAYING = new HashMap<>();
+    private static final EmotePlayback<BedrockBoneAnimation.Playback, Vec3> PLAYING =
+            new EmotePlayback<>(BedrockBoneAnimation.Playback::stopped, Vec3::distanceToSqr);
     private static final Map<UUID, BedrockCharacterProfiles.WardrobeItem> ITEMS = new HashMap<>();
     private static final Map<UUID, CompletableFuture<BedrockEmotes.Emote>> ASSETS = new LinkedHashMap<>();
     private static final Map<UUID, String> NATIVE_NAMES = new HashMap<>();
@@ -205,7 +208,7 @@ public final class BedrockEmotePlayback {
             if (enabled() && minecraft.gui.screen() == null)
                 minecraft.gui.setScreen(new BedrockEmoteWheelScreen());
         }
-        PLAYING.entrySet().removeIf(entry -> entry.getValue().expired(System.nanoTime()));
+        PLAYING.tick(System.nanoTime());
         if (minecraft.player != null) {
             final var input = minecraft.player.input.keyPresses;
             if (!enabled()
@@ -218,7 +221,7 @@ public final class BedrockEmotePlayback {
                     || minecraft.options.keyAttack.isDown()
                     || minecraft.options.keyUse.isDown())
                 PLAYING.remove(minecraft.player.getUUID());
-            localEmoting = PLAYING.containsKey(minecraft.player.getUUID());
+            localEmoting = playing(minecraft.player.getUUID());
         } else localEmoting = false;
         if (sentLocalEmote && !localEmoting) {
             if (enabled()) ClientPlayNetworking.send(new NativeEmoteActionPayload(new EmoteAction.Stop()));
@@ -544,15 +547,11 @@ public final class BedrockEmotePlayback {
             final long received,
             final long ticks) {
         REQUESTS.remove(player);
-        final float duration = ticks > 0 ? ticks / 20F : Float.POSITIVE_INFINITY;
-        final Playing playing =
-                new Playing(emote.id(), emote.animation().playback(), received, duration, null);
-        if (!playing.expired(System.nanoTime())) PLAYING.put(player, playing);
+        PLAYING.start(player, emote.id(), emote.animation().playback(), received, ticks, System.nanoTime());
     }
 
     public static boolean playing(final UUID player) {
-        final Playing playing = PLAYING.get(player);
-        return playing != null && !playing.expired(System.nanoTime());
+        return PLAYING.current(player, System.nanoTime()) != null;
     }
 
     public static Map<String, BedrockBoneAnimation.Transform> sample(
@@ -560,46 +559,31 @@ public final class BedrockEmotePlayback {
             final Map<String, ?> queries, final boolean eventsEnabled,
             final Consumer<BedrockAnimationSound> sounds,
             final Consumer<BedrockAnimationParticle.Cue> particles) {
-        Playing playing = PLAYING.get(player);
         final long now = System.nanoTime();
+        final var playing = PLAYING.sample(player, position, now);
         if (playing == null) return Map.of();
-        if (playing.expired(now)
-                || playing.origin() != null && playing.origin().distanceToSqr(position) > 0.0004) {
-            PLAYING.remove(player);
-            return Map.of();
-        }
-        if (playing.origin() == null) {
-            playing =
-                    new Playing(
-                            playing.id(),
-                            playing.animation(),
-                            playing.started(),
-                            playing.duration(),
-                            position);
-            PLAYING.put(player, playing);
-        }
         final var pose =
-                playing.animation().sample((now - playing.started()) / 1_000_000_000F, queries, eventsEnabled, sounds, particles);
+                playing.animation().sample(playing.seconds(now), queries, eventsEnabled, sounds, particles);
         if (playing.animation().stopped()) PLAYING.remove(player);
         return pose;
     }
 
     /** GUI sampling observes the current announcement without changing world playback or origin. */
     public static final class GuiPlayback {
-        private Playing source;
+        private EmotePlayback.Track<BedrockBoneAnimation.Playback, Vec3> source;
         private BedrockBoneAnimation.Playback animation;
 
         public Map<String, BedrockBoneAnimation.Transform> sample(final UUID player, final Map<String, ?> queries,
                 final Consumer<BedrockAnimationSound> sounds,
                 final Consumer<BedrockAnimationParticle.Cue> particles) {
-            final Playing current = PLAYING.get(player);
             final long now = System.nanoTime();
-            if (current == null || current.expired(now)) { this.source = null; this.animation = null; return Map.of(); }
+            final var current = PLAYING.current(player, now);
+            if (current == null) { this.source = null; this.animation = null; return Map.of(); }
             if (this.source != current) {
                 this.source = current;
                 this.animation = current.animation().fork();
             }
-            return this.animation.sample((now - current.started()) / 1_000_000_000F, queries, true, sounds, particles);
+            return this.animation.sample(current.seconds(now), queries, true, sounds, particles);
         }
     }
 
@@ -608,16 +592,4 @@ public final class BedrockEmotePlayback {
 
     private record Pending(
             Connection owner, UserConnection user, UUID player, UUID emote, long received, long ticks, int flags) {}
-
-    private record Playing(
-            UUID id,
-            BedrockBoneAnimation.Playback animation,
-            long started,
-            float duration,
-            Vec3 origin) {
-        boolean expired(final long now) {
-            return this.animation.stopped()
-                    || (now - this.started) / 1_000_000_000D >= this.duration;
-        }
-    }
 }

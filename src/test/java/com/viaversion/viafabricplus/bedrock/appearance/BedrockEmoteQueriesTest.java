@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.emotes.BedrockEmoteMessages;
 import com.google.gson.JsonParser;
 import java.util.List;
 import java.util.Map;

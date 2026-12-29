@@ -21,8 +21,9 @@
 
 package com.viaversion.viafabricplus.bedrock.screen;
 
+import com.viaversion.viafabricplus.bedrock.features.friends.ClientSocialAccount;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
-import com.viaversion.viafabricplus.bedrock.features.friends.BedrockSocialService;
+import net.pistonmaster.stackanvil.social.BedrockSocialService;
 import com.viaversion.viafabricplus.bedrock.features.friends.BedrockXboxError;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.screen.impl.friends.BedrockFriendProfileScreen;
@@ -102,7 +103,7 @@ public final class BedrockProfileRequestScreen extends Screen {
         if (account == null || this.loading || this.minecraft.getConnection() != this.owner) return;
         this.loading = true;
         this.lookup.active = false;
-        account.getXboxUserProfile().getUpToDateAsync().thenCombineAsync(BedrockSocialService.profile(account, this.xuid),
+        account.getXboxUserProfile().getUpToDateAsync().thenCombineAsync(BedrockSocialService.profile(new ClientSocialAccount(account), this.xuid),
             (local, profile) -> {
                 final boolean self = this.xuid.equals(local.getId());
                 final Component relationship = Component.translatable(self

@@ -21,14 +21,14 @@
 
 package com.viaversion.viafabricplus.bedrock.screen;
 
-import static com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmData.*;
+import com.viaversion.viafabricplus.bedrock.features.realms.ClientRealmAccount;
+import static net.pistonmaster.stackanvil.realms.BedrockRealmData.*;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmHubService;
-import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmPack;
-import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmTransfer;
+import net.pistonmaster.stackanvil.realms.BedrockRealmHubService;
+import net.pistonmaster.stackanvil.realms.BedrockRealmPack;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -170,8 +170,7 @@ final class BedrockRealmPacksScreen extends BedrockRealmPanelScreen {
                                                                 .uploadPacks(this.slot)
                                                                 .thenCompose(
                                                                         response ->
-                                                                                BedrockRealmTransfer
-                                                                                        .uploadPack(
+                                                                                ClientRealmAccount.TRANSFER.uploadPack(
                                                                                                 response,
                                                                                                 Path
                                                                                                         .of(

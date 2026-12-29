@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.marketplace.OwnedSkinPacks;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.JsonArray;
@@ -70,40 +71,40 @@ final class BedrockOwnedSkinPacksTest {
                         "world_template"));
         final var page = JsonParser.parseString("{\"result\":{\"layout\":[]}}").getAsJsonObject();
         page.getAsJsonObject("result").getAsJsonArray("layout").add(rows);
-        final var selected = BedrockOwnedSkinPacks.parse(page);
+        final var selected = OwnedSkinPacks.parse(page);
         assertEquals(
-                List.of(new BedrockOwnedSkinPacks.Item(product, pack, "1.0.0", "Pack", "Creator")),
+                List.of(new OwnedSkinPacks.Item(product, pack, "1.0.0", "Pack", "Creator")),
                 selected);
         owned.addProperty("id", "not-a-uuid");
-        assertThrows(IOException.class, () -> BedrockOwnedSkinPacks.parse(page));
-        assertThrows(IOException.class, () -> BedrockOwnedSkinPacks.parse(new JsonObject()));
+        assertThrows(IOException.class, () -> OwnedSkinPacks.parse(page));
+        assertThrows(IOException.class, () -> OwnedSkinPacks.parse(new JsonObject()));
     }
 
     @Test
     void rejectsChangedProductsPackIdentitiesAndVersionsBeforeDownloading() throws Exception {
         final String product = UUID.randomUUID().toString(), pack = UUID.randomUUID().toString();
         final var selected =
-                new BedrockOwnedSkinPacks.Item(product, pack, "1.0.0", "Pack", "Creator");
+                new OwnedSkinPacks.Item(product, pack, "1.0.0", "Pack", "Creator");
         final var published = new JsonObject();
         published.addProperty("Id", product);
         final var properties = new JsonObject();
         properties.add(
                 "packIdentity", item(product, pack, "Owned", "skinpack").get("packIdentity"));
         published.add("DisplayProperties", properties);
-        assertDoesNotThrow(() -> BedrockOwnedSkinPacks.validatePublished(selected, published));
+        assertDoesNotThrow(() -> OwnedSkinPacks.validatePublished(selected, published));
         final var identity = properties.getAsJsonArray("packIdentity").get(0).getAsJsonObject();
         for (final String field : List.of("uuid", "version", "type")) {
             final var original = identity.get(field);
             identity.addProperty(field, "changed");
             assertThrows(
                     IOException.class,
-                    () -> BedrockOwnedSkinPacks.validatePublished(selected, published));
+                    () -> OwnedSkinPacks.validatePublished(selected, published));
             identity.add(field, original);
         }
         published.addProperty("Id", UUID.randomUUID().toString());
         assertThrows(
                 IOException.class,
-                () -> BedrockOwnedSkinPacks.validatePublished(selected, published));
+                () -> OwnedSkinPacks.validatePublished(selected, published));
     }
 
     @Test
@@ -125,7 +126,7 @@ final class BedrockOwnedSkinPacksTest {
                         .getAsJsonObject();
         final var keys = BedrockMarketplaceAssets.receiptKeys(receipt);
         final var items =
-                BedrockOwnedSkinPacks.parse(json(fixture.resolve("live-classic-page.json")));
+                OwnedSkinPacks.parse(json(fixture.resolve("live-classic-page.json")));
         assertFalse(items.isEmpty());
         final var store =
                 new BedrockAppearanceStore(
@@ -139,7 +140,7 @@ final class BedrockOwnedSkinPacksTest {
                     json(fixture.resolve("product-" + item.productId() + ".json"))
                             .getAsJsonObject("data")
                             .getAsJsonObject("Item");
-            BedrockOwnedSkinPacks.validatePublished(item, published);
+            OwnedSkinPacks.validatePublished(item, published);
             final var decoded =
                     BedrockMarketplaceAssets.decode(
                             Files.readAllBytes(archive),

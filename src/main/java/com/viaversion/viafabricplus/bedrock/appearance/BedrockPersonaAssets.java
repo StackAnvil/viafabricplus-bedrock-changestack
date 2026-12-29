@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.marketplace.MarketplaceCatalog;
 import com.google.gson.JsonObject;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockMarketplaceAssets.Pack;
 
@@ -95,7 +96,7 @@ final class BedrockPersonaAssets {
             if (key == null && (!piece.zeroPrice() || keys.isEmpty())) continue;
             final JsonObject item = BedrockMarketplaceAssets.published(account, piece.productId());
             if (key == null && !freePersonaItem(item, piece)) continue;
-            final byte[] bytes = BedrockMarketplaceAssets.download(item, "personabinary");
+            final byte[] bytes = MarketplaceCatalog.download(item, "personabinary");
             packs.put(
                     piece.packId(),
                     BedrockMarketplaceAssets.decode(

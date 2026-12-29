@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.screen;
 
+import com.viaversion.viafabricplus.bedrock.features.friends.ClientSocialAccount;
+import com.viaversion.viafabricplus.bedrock.features.realms.ClientRealmAccount;
 import com.viaversion.viafabricplus.bedrock.screen.RealmMembers.MemberFilter;
 import com.viaversion.viafabricplus.bedrock.screen.RealmMembers.MemberSort;
 import com.viaversion.viafabricplus.bedrock.screen.impl.realms.BedrockRealmsScreen;
@@ -30,13 +32,13 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
-import com.viaversion.viafabricplus.bedrock.features.friends.BedrockSocialService;
-import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmData;
-import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmHubService;
-import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmPermissions;
-import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmStories;
+import net.pistonmaster.stackanvil.social.BedrockSocialService;
+import net.pistonmaster.stackanvil.realms.BedrockRealmData;
+import net.pistonmaster.stackanvil.realms.BedrockRealmHubService;
+import net.pistonmaster.stackanvil.realms.BedrockRealmPermissions;
+import net.pistonmaster.stackanvil.realms.BedrockRealmStories;
 import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmsError;
-import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRelativeTime;
+import net.pistonmaster.stackanvil.realms.BedrockRelativeTime;
 import com.viaversion.viafabricplus.bedrock.visual.BedrockEventImages;
 import com.viaversion.viafabricplus.bedrock.visual.BedrockImageCache;
 import com.viaversion.viafabricplus.bedrock.visual.BedrockPlayerImages;
@@ -165,7 +167,7 @@ public final class BedrockRealmHubScreen extends VFPScreen {
         super(Component.literal(realm.getNameOr("Realm") + " Hub"), true);
         this.realm = realm;
         this.account = account;
-        this.service = new BedrockRealmHubService(account, realm.getId());
+        this.service = new BedrockRealmHubService(new ClientRealmAccount(account), realm.getId());
         this.defaultPermission = string(realm.getRawResponse(), "defaultPermission");
     }
 
@@ -556,7 +558,7 @@ public final class BedrockRealmHubScreen extends VFPScreen {
                                                                             .isBlank()) {
                                                                 this.stories =
                                                                         new BedrockRealmStories(
-                                                                                this.account,
+                                                                                new ClientRealmAccount(this.account),
                                                                                 string(
                                                                                         result,
                                                                                         "clubId"));
@@ -883,7 +885,7 @@ public final class BedrockRealmHubScreen extends VFPScreen {
             request =
                     request.thenCompose(
                             _ ->
-                                    BedrockSocialService.profiles(this.account, batch)
+                                    BedrockSocialService.profiles(new ClientSocialAccount(this.account), batch)
                                             .handle(
                                                     (found, error) -> {
                                                         Minecraft.getInstance()

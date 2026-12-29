@@ -21,33 +21,28 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.marketplace.MarketplaceCatalog;
 import net.pistonmaster.stackanvil.assets.BedrockAssets;
 
 import net.pistonmaster.stackanvil.persona.PersonaPack;
 import java.awt.image.BufferedImage;
 
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 
 import net.raphimc.minecraftauth.bedrock.BedrockAuthManager;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.URI;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.zip.ZipInputStream;
@@ -61,19 +56,12 @@ final class BedrockMarketplaceAssets {
     private static final URI INVENTORY =
             URI.create(
                     "https://entitlements.mktpl.minecraft-services.net/api/v1.0/player/inventory?includeReceipt=true");
-    private static final URI CATALOG =
-            URI.create("https://20ca2.playfabapi.com/Catalog/GetPublishedItem");
-    private static final int MAX_JSON_BYTES = 2 * 1024 * 1024;
-    private static final int MAX_PACK_BYTES = 32 * 1024 * 1024;
-    private static final HttpClient HTTP =
-            HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
-
     private BedrockMarketplaceAssets() {}
 
     static Map<String, byte[]> accountKeys(final BedrockAuthManager account) throws Exception {
         final JsonObject inventory =
-                json(
-                        request(
+                MarketplaceCatalog.json(
+                        MarketplaceCatalog.request(
                                 HttpRequest.newBuilder(INVENTORY)
                                         .header(
                                                 "Authorization",
@@ -82,9 +70,9 @@ final class BedrockMarketplaceAssets {
                                                         .getAuthorizationHeader())
                                         .header("Accept", "application/json")
                                         .GET(),
-                                MAX_JSON_BYTES));
+                                MarketplaceCatalog.MAX_JSON_BYTES));
         return receiptKeys(
-                json(
+                MarketplaceCatalog.json(
                         Base64.getDecoder()
                                 .decode(
                                         inventory
@@ -93,77 +81,12 @@ final class BedrockMarketplaceAssets {
                                                 .getAsString())));
     }
 
-    static JsonObject published(final BedrockAuthManager account, final String product)
-            throws Exception {
-        final JsonObject body = new JsonObject();
-        body.addProperty("ItemId", UUID.fromString(product).toString());
-        final JsonObject response =
-                json(
-                        request(
-                                HttpRequest.newBuilder(CATALOG)
-                                        .header(
-                                                "X-EntityToken",
-                                                account.getPlayFabToken()
-                                                        .getUpToDate()
-                                                        .getEntityToken()
-                                                        .getToken())
-                                        .header("Content-Type", "application/json")
-                                        .POST(HttpRequest.BodyPublishers.ofString(body.toString())),
-                                MAX_JSON_BYTES));
-        return response.getAsJsonObject("data").getAsJsonObject("Item");
+    static JsonObject published(final BedrockAuthManager account, final String product) throws Exception {
+        return MarketplaceCatalog.published(account.getPlayFabToken().getUpToDate().getEntityToken().getToken(), product);
     }
 
-    static JsonObject searchPack(final BedrockAuthManager account, final UUID pack)
-            throws Exception {
-        final JsonObject body = new JsonObject();
-        body.addProperty("Top", 2);
-        body.addProperty(
-                "Filter", "tags/any(t:t eq '" + pack + "') and contentType eq 'PersonaDurable'");
-        // The target catalog search is visible through the master player token. The title-player
-        // token used by GetPublishedItem returns an empty search, even for an existing product.
-        return json(
-                request(
-                        HttpRequest.newBuilder(CATALOG.resolve("Search"))
-                                .header(
-                                        "X-EntityToken",
-                                        account.getPlayFabMasterToken().getUpToDate().getToken())
-                                .header("Content-Type", "application/json")
-                                .POST(HttpRequest.BodyPublishers.ofString(body.toString())),
-                        MAX_JSON_BYTES));
-    }
-
-    static byte[] download(final JsonObject item, final String type) throws Exception {
-        URI download = null;
-        for (final var element : item.getAsJsonArray("Contents")) {
-            final var content = element.getAsJsonObject();
-            if (type.equals(content.get("Type").getAsString())) {
-                download = URI.create(content.get("Url").getAsString());
-                break;
-            }
-        }
-        validateDownload(download);
-        return request(
-                HttpRequest.newBuilder(download)
-                        .header("User-Agent", "libhttpclient/1.0.0.0")
-                        .header("Accept", "*/*")
-                        .GET(),
-                MAX_PACK_BYTES);
-    }
-
-    static void validateDownload(final URI download) throws IOException {
-        if (download == null
-                || !"https".equalsIgnoreCase(download.getScheme())
-                || download.getUserInfo() != null
-                || download.getFragment() != null
-                || (download.getPort() != -1 && download.getPort() != 443)
-                || download.getHost() == null) {
-            throw new IOException("The Marketplace catalog returned an invalid asset location");
-        }
-        final String host = download.getHost().toLowerCase(Locale.ROOT);
-        if (!host.matches("xforgeassets[0-9]+\\.xboxlive\\.com")
-                && !host.matches("content[0-9]+\\.prod\\.catalog\\.playfab\\.com")) {
-            throw new IOException("The Marketplace catalog returned an invalid asset location");
-        }
+    static JsonObject searchPack(final BedrockAuthManager account, final UUID pack) throws Exception {
+        return MarketplaceCatalog.searchPack(account.getPlayFabMasterToken().getUpToDate().getToken(), pack);
     }
 
     static Map<String, byte[]> receiptKeys(final JsonObject receipt) throws IOException {
@@ -207,7 +130,7 @@ final class BedrockMarketplaceAssets {
                 final var wrapper = files.entrySet().iterator().next();
                 if (wrapper.getKey().endsWith(".zip")) files = unzip(wrapper.getValue());
             }
-            final JsonObject manifest = json(required(files, "manifest.json"));
+            final JsonObject manifest = MarketplaceCatalog.json(required(files, "manifest.json"));
             if (!expectedPack.equals(
                     manifest.getAsJsonObject("header").get("uuid").getAsString())) {
                 throw new IOException("The downloaded Marketplace pack has a different identity");
@@ -232,7 +155,7 @@ final class BedrockMarketplaceAssets {
                 if (attempted.stream().anyMatch(previous -> Arrays.equals(previous, key))) continue;
                 attempted.add(key);
                 try {
-                    final JsonObject candidate = json(decrypt(encryptedIndex, key));
+                    final JsonObject candidate = MarketplaceCatalog.json(decrypt(encryptedIndex, key));
                     if (candidate.has("content") && candidate.get("content").isJsonArray()) {
                         index = candidate;
                         break;
@@ -281,7 +204,7 @@ final class BedrockMarketplaceAssets {
     }
 
     private static Map<String, byte[]> unzip(final byte[] source) throws IOException {
-        if (source.length > MAX_PACK_BYTES)
+        if (source.length > MarketplaceCatalog.MAX_PACK_BYTES)
             throw new IOException("The Marketplace archive is too large");
         final Map<String, byte[]> files = new LinkedHashMap<>();
         int total = 0;
@@ -294,7 +217,7 @@ final class BedrockMarketplaceAssets {
                         || path.contains("\\")
                         || Arrays.asList(path.split("/")).contains(".."))
                     throw new IOException("The Marketplace archive has an invalid path");
-                final byte[] data = limited(input, MAX_PACK_BYTES - total);
+                final byte[] data = MarketplaceCatalog.limited(input, MarketplaceCatalog.MAX_PACK_BYTES - total);
                 total += data.length;
                 // Native archives contain an obsolete contents.json before their final encrypted
                 // index.
@@ -313,38 +236,6 @@ final class BedrockMarketplaceAssets {
         if (value == null)
             throw new IOException("The Marketplace archive is missing an indexed file");
         return value;
-    }
-
-    static byte[] request(final HttpRequest.Builder builder, final int limit)
-            throws IOException, InterruptedException {
-        final var response =
-                HTTP.send(
-                        builder.timeout(Duration.ofSeconds(30)).build(),
-                        HttpResponse.BodyHandlers.ofInputStream());
-        try (final InputStream input = response.body()) {
-            if (response.statusCode() / 100 != 2)
-                throw new IOException(
-                        "The Marketplace asset request failed: HTTP " + response.statusCode());
-            return limited(input, limit);
-        }
-    }
-
-    private static byte[] limited(final InputStream input, final int limit) throws IOException {
-        final byte[] data = input.readNBytes(limit + 1);
-        if (data.length > limit)
-            throw new IOException("The Marketplace asset exceeds the size limit");
-        return data;
-    }
-
-    private static JsonObject json(final byte[] bytes) throws IOException {
-        if (bytes.length > MAX_JSON_BYTES)
-            throw new IOException("The Marketplace metadata is too large");
-        try {
-            return JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8))
-                    .getAsJsonObject();
-        } catch (RuntimeException e) {
-            throw new IOException("The Marketplace metadata is invalid", e);
-        }
     }
 
     record Pack(String id, Map<String, byte[]> files) implements PersonaPack {

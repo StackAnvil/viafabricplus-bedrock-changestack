@@ -21,9 +21,10 @@
 
 package com.viaversion.viafabricplus.bedrock.screen;
 
+import com.viaversion.viafabricplus.bedrock.features.friends.ClientSocialAccount;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
-import com.viaversion.viafabricplus.bedrock.features.friends.BedrockSocialService;
-import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmHubService;
+import net.pistonmaster.stackanvil.social.BedrockSocialService;
+import net.pistonmaster.stackanvil.realms.BedrockRealmHubService;
 import com.viaversion.viafabricplus.screen.base.VFPScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -85,7 +86,7 @@ public final class BedrockRealmInviteScreen extends VFPScreen {
         if (this.busy || this.gamertag.getValue().isBlank()) return;
         final String query = this.gamertag.getValue().strip();
         this.busy = true;
-        BedrockSocialService.search(this.account, query).whenComplete((results, error) ->
+        BedrockSocialService.search(new ClientSocialAccount(this.account), query).whenComplete((results, error) ->
             Minecraft.getInstance().execute(() -> {
                 this.busy = false;
                 if (error != null) {

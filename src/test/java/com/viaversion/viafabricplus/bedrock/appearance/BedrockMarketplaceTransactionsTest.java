@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.marketplace.MarketplaceCatalog;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -49,28 +50,28 @@ final class BedrockMarketplaceTransactionsTest {
             other.addProperty("type", "PlayStationToken");
             other.addProperty("amount", 900);
             response.getAsJsonObject("result").getAsJsonArray("virtualCurrencyBalances").add(other);
-            assertEquals(amount, BedrockMarketplaceTransactions.parseMinecoins(response));
+            assertEquals(amount, MarketplaceCatalog.parseMinecoins(response));
         }
     }
 
     @Test
     void rejectsMissingDuplicateAndInvalidMinecoinAmounts() {
-        assertThrows(IOException.class, () -> BedrockMarketplaceTransactions.parseMinecoins(new JsonObject()));
+        assertThrows(IOException.class, () -> MarketplaceCatalog.parseMinecoins(new JsonObject()));
         final var missing = balances(10);
         missing.getAsJsonObject("result").getAsJsonArray("virtualCurrencyBalances").get(0)
                 .getAsJsonObject().addProperty("type", "PlayStationToken");
-        assertThrows(IOException.class, () -> BedrockMarketplaceTransactions.parseMinecoins(missing));
+        assertThrows(IOException.class, () -> MarketplaceCatalog.parseMinecoins(missing));
         final var duplicate = balances(10);
         final var values = duplicate.getAsJsonObject("result").getAsJsonArray("virtualCurrencyBalances");
         values.add(values.get(0).deepCopy());
-        assertThrows(IOException.class, () -> BedrockMarketplaceTransactions.parseMinecoins(duplicate));
+        assertThrows(IOException.class, () -> MarketplaceCatalog.parseMinecoins(duplicate));
         for (final Number amount : List.of(-1, 0.5, new BigInteger("9223372036854775808"))) {
-            assertThrows(IOException.class, () -> BedrockMarketplaceTransactions.parseMinecoins(balances(amount)));
+            assertThrows(IOException.class, () -> MarketplaceCatalog.parseMinecoins(balances(amount)));
         }
         final var text = balances(10);
         text.getAsJsonObject("result").getAsJsonArray("virtualCurrencyBalances").get(0)
                 .getAsJsonObject().addProperty("amount", "10");
-        assertThrows(IOException.class, () -> BedrockMarketplaceTransactions.parseMinecoins(text));
+        assertThrows(IOException.class, () -> MarketplaceCatalog.parseMinecoins(text));
     }
 
     private static JsonObject balances(final Number amount) {

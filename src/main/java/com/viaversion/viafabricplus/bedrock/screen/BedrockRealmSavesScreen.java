@@ -21,10 +21,10 @@
 
 package com.viaversion.viafabricplus.bedrock.screen;
 
-import static com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmData.*;
+import static net.pistonmaster.stackanvil.realms.BedrockRealmData.*;
 
-import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmData;
-import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmHubService;
+import net.pistonmaster.stackanvil.realms.BedrockRealmData;
+import net.pistonmaster.stackanvil.realms.BedrockRealmHubService;
 import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmsError;
 
 import net.minecraft.client.Minecraft;

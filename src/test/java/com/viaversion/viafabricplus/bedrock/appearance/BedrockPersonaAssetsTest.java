@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.marketplace.MarketplaceCatalog;
 import net.pistonmaster.stackanvil.persona.PersonaAssembler;
 import net.pistonmaster.stackanvil.persona.PersonaModel;
 
@@ -68,7 +69,7 @@ final class BedrockPersonaAssetsTest {
                     "content2.prod.catalog.playfab.com"
                 }) {
             final URI asset = URI.create("https://" + host + "/pack.zip");
-            assertDoesNotThrow(() -> BedrockMarketplaceAssets.validateDownload(asset));
+            assertDoesNotThrow(() -> MarketplaceCatalog.validateDownload(asset));
             for (final URI invalid :
                     new URI[] {
                         URI.create("http://" + host + "/pack.zip"),
@@ -79,10 +80,10 @@ final class BedrockPersonaAssetsTest {
                     }) {
                 assertThrows(
                         IOException.class,
-                        () -> BedrockMarketplaceAssets.validateDownload(invalid));
+                        () -> MarketplaceCatalog.validateDownload(invalid));
             }
         }
-        assertThrows(IOException.class, () -> BedrockMarketplaceAssets.validateDownload(null));
+        assertThrows(IOException.class, () -> MarketplaceCatalog.validateDownload(null));
     }
 
     @Test

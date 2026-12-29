@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.party;
 
+import net.pistonmaster.stackanvil.social.BedrockPartyDestination;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.JsonObject;

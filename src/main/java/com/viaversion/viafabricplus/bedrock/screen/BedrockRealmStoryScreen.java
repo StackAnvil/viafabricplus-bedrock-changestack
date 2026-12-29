@@ -21,15 +21,16 @@
 
 package com.viaversion.viafabricplus.bedrock.screen;
 
+import com.viaversion.viafabricplus.bedrock.features.friends.ClientSocialAccount;
 import com.viaversion.viafabricplus.bedrock.screen.impl.realms.BedrockRealmsScreen;
 
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.viaversion.viafabricplus.bedrock.features.friends.BedrockSocialService;
-import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmData;
-import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmHubService;
-import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmStories;
+import net.pistonmaster.stackanvil.social.BedrockSocialService;
+import net.pistonmaster.stackanvil.realms.BedrockRealmData;
+import net.pistonmaster.stackanvil.realms.BedrockRealmHubService;
+import net.pistonmaster.stackanvil.realms.BedrockRealmStories;
 import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmsError;
 import com.viaversion.viafabricplus.bedrock.visual.BedrockImageCache;
 import com.viaversion.viafabricplus.screen.base.VFPScreen;
@@ -204,7 +205,7 @@ public final class BedrockRealmStoryScreen extends VFPScreen {
         for (int offset = 0; offset < ids.size(); offset += 100) {
             final List<String> batch =
                     List.copyOf(ids.subList(offset, Math.min(ids.size(), offset + 100)));
-            BedrockSocialService.profiles(this.account, batch)
+            BedrockSocialService.profiles(new ClientSocialAccount(this.account), batch)
                     .whenComplete(
                             (profiles, error) ->
                                     Minecraft.getInstance()

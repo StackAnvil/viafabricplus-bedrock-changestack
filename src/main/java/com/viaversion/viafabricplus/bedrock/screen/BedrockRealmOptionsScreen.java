@@ -21,12 +21,12 @@
 
 package com.viaversion.viafabricplus.bedrock.screen;
 
-import static com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmData.*;
+import static net.pistonmaster.stackanvil.realms.BedrockRealmData.*;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmHubService;
+import net.pistonmaster.stackanvil.realms.BedrockRealmHubService;
 
 import java.util.ArrayList;
 import java.util.List;

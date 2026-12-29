@@ -21,9 +21,10 @@
 
 package com.viaversion.viafabricplus.bedrock.screen;
 
+import com.viaversion.viafabricplus.bedrock.features.friends.ClientSocialAccount;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
-import com.viaversion.viafabricplus.bedrock.features.friends.BedrockSocialService;
-import com.viaversion.viafabricplus.bedrock.features.friends.BedrockSocialService.SocialUser;
+import net.pistonmaster.stackanvil.social.BedrockSocialService;
+import net.pistonmaster.stackanvil.social.BedrockSocialService.SocialUser;
 import com.viaversion.viafabricplus.bedrock.features.friends.BedrockXboxError;
 import com.viaversion.viafabricplus.bedrock.party.BedrockPartyChat;
 import com.viaversion.viafabricplus.bedrock.party.BedrockPartyInvites;
@@ -342,7 +343,7 @@ public final class BedrockPartyScreen extends VFPScreen {
             return;
         }
         this.loadingFriends = true;
-        BedrockSocialService.friends(account).thenAcceptAsync(users -> {
+        BedrockSocialService.friends(new ClientSocialAccount(account)).thenAcceptAsync(users -> {
             this.loadingFriends = false;
             if (this.account() == account) {
                 this.friends = users;
@@ -416,7 +417,7 @@ public final class BedrockPartyScreen extends VFPScreen {
             return;
         }
         this.requestedNames.addAll(missing);
-        BedrockSocialService.profileNames(account, missing).thenAcceptAsync(names -> {
+        BedrockSocialService.profileNames(new ClientSocialAccount(account), missing).thenAcceptAsync(names -> {
             if (this.account() == account) {
                 this.memberNames.putAll(names);
                 if (this.view == View.PARTY) {

@@ -43,7 +43,7 @@ import net.raphimc.viabedrock.api.resourcepack.ui.BundleTooltipUi;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import net.raphimc.viabedrock.api.model.NativeItemStackData;
 import net.raphimc.viabedrock.api.model.NativeItemStorageData;
-import net.raphimc.viabedrock.api.resourcepack.ui.InventoryStackCount;
+import net.pistonmaster.stackanvil.inventory.InventoryStackCount;
 import net.raphimc.viabedrock.protocol.rewriter.ItemDataRewriter;
 
 import java.io.ByteArrayInputStream;

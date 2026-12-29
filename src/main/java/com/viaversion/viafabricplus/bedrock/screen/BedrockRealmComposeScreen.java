@@ -21,7 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.screen;
 
-import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmStories;
+import net.pistonmaster.stackanvil.realms.BedrockRealmStories;
 import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmsError;
 import com.viaversion.viafabricplus.bedrock.visual.BedrockImageCache;
 import com.viaversion.viafabricplus.screen.base.VFPScreen;

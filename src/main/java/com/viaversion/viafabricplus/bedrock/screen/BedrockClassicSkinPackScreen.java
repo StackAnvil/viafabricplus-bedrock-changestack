@@ -21,10 +21,10 @@
 
 package com.viaversion.viafabricplus.bedrock.screen;
 
+import net.pistonmaster.stackanvil.marketplace.OwnedSkinPacks;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockCharacterProfiles;
-import com.viaversion.viafabricplus.bedrock.appearance.BedrockOwnedSkinPacks;
 import net.raphimc.minecraftauth.bedrock.BedrockAuthManager;
 import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerSkins;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockClassicSkinPack;
@@ -44,7 +44,7 @@ public final class BedrockClassicSkinPackScreen extends VFPScreen {
 
     private final BedrockDressingRoomScreen dressingRoom;
     private final BedrockClassicSkinPack pack;
-    private final BedrockOwnedSkinPacks.Item owned;
+    private final OwnedSkinPacks.Item owned;
     private final BedrockAuthManager account = ViaFabricPlusBedrock.impl().account().get();
     private final String accountId = BedrockAppearanceStore.accountId(this.account);
     private BedrockSkinList skins;
@@ -59,7 +59,7 @@ public final class BedrockClassicSkinPackScreen extends VFPScreen {
     private PlayerSkinWidget previewWidget;
 
     public BedrockClassicSkinPackScreen(final BedrockDressingRoomScreen dressingRoom, final BedrockClassicSkinPack pack,
-                                       final BedrockOwnedSkinPacks.Item owned) {
+                                       final OwnedSkinPacks.Item owned) {
         super(Component.literal(pack.name()), true);
         this.dressingRoom = dressingRoom;
         this.pack = pack;

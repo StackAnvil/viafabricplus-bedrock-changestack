@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.screen.impl.friends;
 
+import com.viaversion.viafabricplus.bedrock.features.friends.ClientSocialAccount;
 import com.viaversion.viafabricplus.bedrock.screen.ActionList;
 import com.viaversion.viafabricplus.bedrock.screen.BedrockPartyScreen;
 import com.viaversion.viafabricplus.bedrock.screen.SubmitEditBox;
@@ -29,11 +30,11 @@ import com.viaversion.viafabricplus.bedrock.screen.SubmitEditBox;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.features.friends.BedrockFriendsService;
 import com.viaversion.viafabricplus.bedrock.features.friends.BedrockFriendsService.FriendWorld;
-import com.viaversion.viafabricplus.bedrock.features.friends.BedrockSocialService;
-import com.viaversion.viafabricplus.bedrock.features.friends.BedrockSocialService.FriendRequests;
-import com.viaversion.viafabricplus.bedrock.features.friends.BedrockSocialService.SocialUser;
+import net.pistonmaster.stackanvil.social.BedrockSocialService;
+import net.pistonmaster.stackanvil.social.BedrockSocialService.FriendRequests;
+import net.pistonmaster.stackanvil.social.BedrockSocialService.SocialUser;
 import com.viaversion.viafabricplus.bedrock.features.friends.BedrockXboxError;
-import com.viaversion.viafabricplus.bedrock.party.BedrockPartyDestination;
+import net.pistonmaster.stackanvil.social.BedrockPartyDestination;
 import com.viaversion.viafabricplus.bedrock.party.BedrockPartyTravel;
 import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.BedrockConnectionUtil;
 import com.viaversion.viafabricplus.bedrock.visual.BedrockPlayerImages;
@@ -283,9 +284,9 @@ public final class BedrockFriendsScreen extends VFPScreen {
         this.discoveryErrors.remove(this.discovery);
         final Discovery category = this.discovery;
         final var request = switch (category) {
-            case SUGGESTED -> BedrockSocialService.recommendations(account);
-            case RECENT -> BedrockSocialService.recentPlayers(account);
-            case FOLLOWERS -> BedrockSocialService.followers(account);
+            case SUGGESTED -> BedrockSocialService.recommendations(new ClientSocialAccount(account));
+            case RECENT -> BedrockSocialService.recentPlayers(new ClientSocialAccount(account));
+            case FOLLOWERS -> BedrockSocialService.followers(new ClientSocialAccount(account));
             case RESULTS -> throw new IllegalStateException("Search results are loaded separately");
         };
         request.thenAcceptAsync(results -> {
@@ -309,7 +310,7 @@ public final class BedrockFriendsScreen extends VFPScreen {
         }
         this.friendsLoading = true;
         this.friendsError = false;
-        BedrockSocialService.friends(account)
+        BedrockSocialService.friends(new ClientSocialAccount(account))
             .thenAcceptAsync(loaded -> {
                 this.friendsLoading = false;
                 if (ViaFabricPlusBedrock.impl().account().get() == account) {
@@ -332,7 +333,7 @@ public final class BedrockFriendsScreen extends VFPScreen {
         }
         this.requestsLoading = true;
         this.requestsError = false;
-        BedrockSocialService.requests(account)
+        BedrockSocialService.requests(new ClientSocialAccount(account))
             .thenAcceptAsync(loaded -> {
                 this.requestsLoading = false;
                 if (ViaFabricPlusBedrock.impl().account().get() == account) {
@@ -385,7 +386,7 @@ public final class BedrockFriendsScreen extends VFPScreen {
         this.searchError = false;
         this.searchResults = null;
         final String query = this.query;
-        BedrockSocialService.search(account, query)
+        BedrockSocialService.search(new ClientSocialAccount(account), query)
             .thenAcceptAsync(results -> {
                 this.searching = false;
                 if (ViaFabricPlusBedrock.impl().account().get() == account && this.query.equals(query)) {
@@ -526,7 +527,7 @@ public final class BedrockFriendsScreen extends VFPScreen {
         this.mutating = true;
         final String result = add ? this.isIncoming(user) ? "accepted" : "requested"
             : this.isIncoming(user) ? "declined" : this.isOutgoing(user) ? "canceled" : "removed";
-        BedrockSocialService.updateFriend(account, user.xuid(), add)
+        BedrockSocialService.updateFriend(new ClientSocialAccount(account), user.xuid(), add)
             .thenRunAsync(() -> {
                 this.mutating = false;
                 showToast(Component.translatable("bedrock_friends.viafabricplus." + result, user.name()));

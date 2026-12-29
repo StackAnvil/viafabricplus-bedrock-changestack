@@ -21,19 +21,21 @@
 
 package com.viaversion.viafabricplus.bedrock.screen.impl.realms;
 
+import com.viaversion.viafabricplus.bedrock.features.friends.ClientSocialAccount;
+import com.viaversion.viafabricplus.bedrock.features.realms.ClientRealmAccount;
 import com.viaversion.viafabricplus.bedrock.screen.ActionList;
 import com.viaversion.viafabricplus.bedrock.screen.BedrockRealmHubScreen;
 
 
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
-import com.viaversion.viafabricplus.bedrock.features.friends.BedrockSocialService;
-import com.viaversion.viafabricplus.bedrock.party.BedrockPartyDestination;
+import net.pistonmaster.stackanvil.social.BedrockSocialService;
+import net.pistonmaster.stackanvil.social.BedrockPartyDestination;
 import com.viaversion.viafabricplus.bedrock.party.BedrockPartyTravel;
 import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.BedrockConnectionUtil;
 import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.NetherNetJsonRpcAddress;
-import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmData;
-import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmHubService;
-import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmStories;
+import net.pistonmaster.stackanvil.realms.BedrockRealmData;
+import net.pistonmaster.stackanvil.realms.BedrockRealmHubService;
+import net.pistonmaster.stackanvil.realms.BedrockRealmStories;
 import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmsError;
 import com.viaversion.viafabricplus.bedrock.visual.BedrockPlayerImages;
 import com.viaversion.viafabricplus.bedrock.visual.BedrockRealmImages;
@@ -176,7 +178,7 @@ public final class BedrockRealmsScreen extends VFPScreen {
         this.unreadLoading = true;
         unreadDirty = false;
         for (final RealmsServer world : realmsServers) {
-            new BedrockRealmHubService(account, world.getId())
+            new BedrockRealmHubService(new ClientRealmAccount(account), world.getId())
                     .storySettings()
                     .whenComplete(
                             (settings, error) ->
@@ -197,7 +199,7 @@ public final class BedrockRealmsScreen extends VFPScreen {
                                                         }
                                                     }));
         }
-        BedrockRealmStories.unread(account, clubs)
+        BedrockRealmStories.unread(new ClientRealmAccount(account), clubs)
                 .whenComplete(
                         (counts, error) ->
                                 Minecraft.getInstance()
@@ -272,7 +274,7 @@ public final class BedrockRealmsScreen extends VFPScreen {
                                                                 .distinct()
                                                                 .limit(100)
                                                                 .toList();
-                                                BedrockSocialService.profileNames(account, owners)
+                                                BedrockSocialService.profileNames(new ClientSocialAccount(account), owners)
                                                         .exceptionally(
                                                                 error -> {
                                                                     ViaFabricPlusBedrock.impl()

@@ -21,14 +21,15 @@
 
 package com.viaversion.viafabricplus.bedrock.screen;
 
+import com.viaversion.viafabricplus.bedrock.features.friends.ClientSocialAccount;
 import com.viaversion.viafabricplus.bedrock.screen.impl.friends.BedrockFriendProfileScreen;
 
 
-import static com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmData.*;
+import static net.pistonmaster.stackanvil.realms.BedrockRealmData.*;
 
 import com.google.gson.JsonObject;
-import com.viaversion.viafabricplus.bedrock.features.friends.BedrockSocialService;
-import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmHubService;
+import net.pistonmaster.stackanvil.social.BedrockSocialService;
+import net.pistonmaster.stackanvil.realms.BedrockRealmHubService;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
@@ -83,7 +84,7 @@ final class BedrockRealmMemberScreen extends BedrockRealmPanelScreen {
                                                 this.mutate(
                                                         () ->
                                                                 BedrockSocialService.profile(
-                                                                                this.account, id)
+                                                                                new ClientSocialAccount(this.account), id)
                                                                         .thenAccept(
                                                                                 profile ->
                                                                                         Minecraft

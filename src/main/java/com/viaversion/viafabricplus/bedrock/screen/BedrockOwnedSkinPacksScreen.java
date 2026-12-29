@@ -25,7 +25,7 @@ import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAppearanceStore;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockOwnedSkinPacks;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockMarketplaceTransactions;
-import com.viaversion.viafabricplus.bedrock.appearance.BedrockOwnedSkinPacks.Item;
+import net.pistonmaster.stackanvil.marketplace.OwnedSkinPacks.Item;
 import com.viaversion.viafabricplus.screen.base.VFPScreen;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;

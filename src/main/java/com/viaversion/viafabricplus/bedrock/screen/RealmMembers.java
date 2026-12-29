@@ -23,7 +23,7 @@ package com.viaversion.viafabricplus.bedrock.screen;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.viaversion.viafabricplus.bedrock.features.realms.BedrockRealmData;
+import net.pistonmaster.stackanvil.realms.BedrockRealmData;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;

@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.marketplace.OwnedSkinPacks;
 import net.pistonmaster.stackanvil.persona.PersonaAssembler;
 import net.pistonmaster.stackanvil.persona.PersonaModel;
 import net.pistonmaster.stackanvil.persona.PersonaTint;
@@ -522,7 +523,7 @@ public final class BedrockCharacterProfiles {
     }
 
     public static CompletableFuture<AccountWardrobe> selectClassic(final BedrockAuthManager account,
-                                                                  final BedrockOwnedSkinPacks.Item owned,
+                                                                  final OwnedSkinPacks.Item owned,
                                                                   final BedrockClassicSkinPack pack,
                                                                   final BedrockClassicSkinPack.Skin skin) {
         if (!pack.skins().contains(skin) || !owned.packId().equals(skin.packId()) || skin.skinId().isBlank()) {
@@ -1541,7 +1542,6 @@ public final class BedrockCharacterProfiles {
                 default -> List.of();
             };
         }
-
 
         public String label() {
             return this.label;

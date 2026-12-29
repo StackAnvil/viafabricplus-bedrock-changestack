@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.party;
 
+import net.pistonmaster.stackanvil.social.BedrockPartyDestination;
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viaversion.api.connection.UserConnection;
 
