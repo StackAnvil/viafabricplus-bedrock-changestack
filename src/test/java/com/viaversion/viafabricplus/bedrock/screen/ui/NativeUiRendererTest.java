@@ -23,10 +23,12 @@ package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import net.pistonmaster.stackanvil.jsonui.NativeUiFont;
 import net.pistonmaster.stackanvil.jsonui.NativeUiLayout;
+import net.pistonmaster.stackanvil.jsonui.NativeUiPresentation;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.util.List;
+import java.util.Set;
 import java.util.ArrayList;
 import net.minecraft.client.StringSplitter;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -50,6 +52,20 @@ final class NativeUiRendererTest {
     static void bootstrap() {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
+    }
+
+    @Test
+    void flyingItemsDrawBetweenSlotsOutsideTheirZeroSizeControlUnlessClippedOrTransparent() {
+        final var node = NativeUiScene.parse("""
+            {"format":2,"root":{"type":"custom","renderer":"flying_item_renderer"}}
+            """, Set.of("flying_item_renderer")).root();
+        final var bounds = new NativeUiLayout.Rect(213.5F, 120, 0, 0);
+        final var clip = new NativeUiLayout.Rect(0, 0, 427, 240);
+        final var box = new NativeUiLayout.Box(node, bounds, clip, null, null, 0, List.of());
+        assertTrue(NativeUiRenderer.visible(new NativeUiPresentation.Draw(box, 1, 1, true)));
+        assertFalse(NativeUiRenderer.visible(new NativeUiPresentation.Draw(box, 0, 1, true)));
+        final var clipped = new NativeUiLayout.Box(node, bounds, bounds, null, null, 0, List.of());
+        assertFalse(NativeUiRenderer.visible(new NativeUiPresentation.Draw(clipped, 1, 1, true)));
     }
 
     @Test

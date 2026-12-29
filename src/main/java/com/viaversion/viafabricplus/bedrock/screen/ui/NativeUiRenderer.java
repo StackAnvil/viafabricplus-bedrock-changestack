@@ -143,9 +143,12 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
         if (draw.alpha() <= 0) return false;
         final var box = draw.box();
         final var node = box.node();
-        // Fixed-size artwork can extend outside the layout box. Preserve the authored bounds for input.
-        final var visible = node.type().equals("custom") && HOTBAR_SLOTS_RENDERER.equals(node.string("renderer", ""))
-            ? NativeUiHotbar.strip(box.bounds()).intersect(box.clip()) : box.visibleBounds();
+        // A flying item travels between slot anchors, independent of the renderer's layout bounds.
+        final var visible = switch (node.type().equals("custom") ? node.string("renderer", "") : "") {
+            case "flying_item_renderer" -> box.clip();
+            case HOTBAR_SLOTS_RENDERER -> NativeUiHotbar.strip(box.bounds()).intersect(box.clip());
+            default -> box.visibleBounds();
+        };
         return visible.width() > 0 && visible.height() > 0;
     }
 
