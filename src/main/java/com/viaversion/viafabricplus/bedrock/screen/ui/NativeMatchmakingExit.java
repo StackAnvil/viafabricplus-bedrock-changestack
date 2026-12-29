@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
+import net.pistonmaster.stackanvil.hud.ToastQueue.Phase;
+
 import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeHudPayload.Kind;
@@ -36,7 +38,6 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 import net.raphimc.viabedrock.api.model.NativeHudInputs;
-import net.raphimc.viabedrock.api.resourcepack.ui.HudToastUi;
 import net.raphimc.viabedrock.protocol.packet.MatchmakingPackets;
 
 /**
@@ -64,7 +65,7 @@ public final class NativeMatchmakingExit {
             return;
         }
         final var data = JsonParser.parseString(message.inputs()).getAsJsonObject();
-        if (!HudToastUi.Phase.IN.name().equals(data.get("phase").getAsString())) {
+        if (!Phase.IN.name().equals(data.get("phase").getAsString())) {
             hide(client);
             return;
         }

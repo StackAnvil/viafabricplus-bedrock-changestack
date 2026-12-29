@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.persona.CharacterProfiles;
+
 import net.pistonmaster.stackanvil.marketplace.OwnedSkinPacks;
 import net.pistonmaster.stackanvil.persona.PersonaAssembler;
 import net.pistonmaster.stackanvil.persona.PersonaModel;
@@ -506,20 +508,7 @@ public final class BedrockCharacterProfiles {
     }
 
     static JsonObject selectionRequest(final AccountWardrobe wardrobe, final int slotNumber) throws IOException {
-        if (slotNumber < 1 || slotNumber > wardrobe.slots().size()) {
-            throw new IOException("Character slot is out of range");
-        }
-        final Slot slot = wardrobe.slots().get(slotNumber - 1);
-        if (!slot.occupied()) {
-            throw new IOException("Character slot has no saved recipe");
-        }
-        final JsonObject settings = settingsForSlot(wardrobe, slotNumber);
-        final JsonArray objects = new JsonArray();
-        objects.add(appearanceObject("personaProfile", settings));
-        objects.add(appearanceObject("personaProfile" + slotNumber, slot.profile()));
-        final JsonObject request = new JsonObject();
-        request.add("appearanceObjects", objects);
-        return request;
+        return CharacterProfiles.selectionRequest(profiles(wardrobe), slotNumber);
     }
 
     public static CompletableFuture<AccountWardrobe> selectClassic(final BedrockAuthManager account,
@@ -574,13 +563,7 @@ public final class BedrockCharacterProfiles {
     }
 
     static JsonObject copyActiveRequest(final AccountWardrobe wardrobe, final int slotNumber) throws IOException {
-        requireEmptySlot(wardrobe, slotNumber);
-        if (wardrobe.activeSlot() < 1 || wardrobe.activeSlot() > wardrobe.slots().size()
-            || !wardrobe.slots().get(wardrobe.activeSlot() - 1).occupied()) {
-            throw new IOException("Select a saved character to copy first");
-        }
-        return editRequest(slotNumber, settingsForSlot(wardrobe, slotNumber),
-            wardrobe.slots().get(wardrobe.activeSlot() - 1).profile());
+        return CharacterProfiles.copyActiveRequest(profiles(wardrobe), slotNumber);
     }
 
     static JsonObject createStarterRequest(final AccountWardrobe wardrobe, final int slotNumber,
@@ -590,48 +573,15 @@ public final class BedrockCharacterProfiles {
     }
 
     private static void requireEmptySlot(final AccountWardrobe wardrobe, final int slotNumber) throws IOException {
-        if (slotNumber < 1 || slotNumber > wardrobe.slots().size()
-            || wardrobe.slots().get(slotNumber - 1).occupied()) {
-            throw new IOException("Choose an empty character slot");
-        }
+        CharacterProfiles.requireEmptySlot(profiles(wardrobe), slotNumber);
     }
 
     static JsonObject deleteRequest(final AccountWardrobe wardrobe, final int slotNumber) throws IOException {
-        if (slotNumber < 1 || slotNumber > wardrobe.slots().size()
-            || !wardrobe.slots().get(slotNumber - 1).occupied()) {
-            throw new IOException("Choose a saved character to delete");
-        }
-        final JsonObject edited = wardrobe.slots().get(slotNumber - 1).profile().deepCopy();
-        final JsonArray entries = array(object(edited, "personaCollection"), "universalApp");
-        if (entries.isEmpty() || !entries.get(0).isJsonObject() || !entries.get(0).getAsJsonObject().has("skin")) {
-            throw new IOException("This character has no base appearance");
-        }
-        final JsonObject base = entries.get(0).getAsJsonObject().deepCopy();
-        while (!entries.isEmpty()) {
-            entries.remove(0);
-        }
-        entries.add(base);
-        int activeSlot = wardrobe.activeSlot();
-        if (activeSlot == slotNumber) {
-            activeSlot = wardrobe.slots().stream().filter(slot -> slot.number() != slotNumber && slot.occupied())
-                .mapToInt(Slot::number).findFirst().orElseThrow(() -> new IOException("Keep one saved character before deleting this one"));
-        }
-        final JsonObject settings = activeSlot == wardrobe.activeSlot()
-            ? wardrobe.settingsProfile() : settingsForSlot(wardrobe, activeSlot);
-        final JsonObject request = editRequest(slotNumber, settings, edited);
-        request.getAsJsonArray("appearanceObjects").get(0).getAsJsonObject()
-            .getAsJsonObject("personaAppearance").addProperty("offlineUpdate", true);
-        return request;
+        return CharacterProfiles.deleteRequest(profiles(wardrobe), slotNumber);
     }
 
     private static JsonObject settingsForSlot(final AccountWardrobe wardrobe, final int slotNumber) throws IOException {
-        final JsonObject settings = wardrobe.settingsProfile().deepCopy();
-        final JsonArray settingsEntries = array(object(settings, "personaCollection"), "universalApp");
-        if (settingsEntries.isEmpty() || !settingsEntries.get(0).isJsonObject()) {
-            throw new IOException("Bedrock account settings have no active slot");
-        }
-        settingsEntries.get(0).getAsJsonObject().addProperty("lastUsedPersonaSlot", "persona_profile_persona" + slotNumber);
-        return settings;
+        return CharacterProfiles.settingsForSlot(profiles(wardrobe), slotNumber);
     }
 
     static JsonObject pieceChangeRequest(final AccountWardrobe wardrobe, final int slotNumber,
@@ -1131,12 +1081,7 @@ public final class BedrockCharacterProfiles {
 
     private static JsonObject editRequest(final int slotNumber, final JsonObject settings,
                                           final JsonObject edited) throws IOException {
-        final JsonArray objects = new JsonArray();
-        objects.add(appearanceObject("personaProfile", settings));
-        objects.add(appearanceObject("personaProfile" + slotNumber, edited));
-        final JsonObject request = new JsonObject();
-        request.add("appearanceObjects", objects);
-        return request;
+        return CharacterProfiles.editRequest(slotNumber, settings, edited);
     }
 
     private static int matchingPieceIndex(final JsonArray entries, final List<WardrobeItem> categoryItems) {
@@ -1153,16 +1098,7 @@ public final class BedrockCharacterProfiles {
     }
 
     private static JsonObject appearanceObject(final String name, final JsonObject profile) throws IOException {
-        if (!profile.has("version") || !profile.has("personaCollection")) {
-            throw new IOException("Bedrock character profile is incomplete");
-        }
-        final JsonObject appearance = new JsonObject();
-        appearance.add("version", profile.get("version").deepCopy());
-        appearance.add("personaCollection", profile.get("personaCollection").deepCopy());
-        final JsonObject object = new JsonObject();
-        object.addProperty("profileName", name);
-        object.add("personaAppearance", appearance);
-        return object;
+        return CharacterProfiles.appearanceObject(name, profile);
     }
 
     public static CompletableFuture<List<WardrobeItem>> loadItems(final BedrockAuthManager account, final Category category) {
@@ -1295,76 +1231,17 @@ public final class BedrockCharacterProfiles {
         }
     }
 
-    private static ParsedProfiles parseProfiles(final JsonObject profiles) throws IOException {
-        if (!profiles.has("result") || !profiles.get("result").isJsonArray()) {
-            throw new IOException("Bedrock character profiles response has no slots");
-        }
-        final JsonArray result = array(profiles, "result");
-        JsonObject settings = null;
-        for (final JsonElement element : result) {
-            if (element.isJsonObject() && "personaProfile".equals(string(element.getAsJsonObject(), "slotname"))) {
-                settings = element.getAsJsonObject().deepCopy();
-                break;
-            }
-        }
-        if (settings == null) {
-            throw new IOException("Bedrock account settings profile is missing");
-        }
-        final JsonArray settingsEntries = array(object(settings, "personaCollection"), "universalApp");
-        final String activeName = settingsEntries.isEmpty() || !settingsEntries.get(0).isJsonObject() ? ""
-            : string(settingsEntries.get(0).getAsJsonObject(), "lastUsedPersonaSlot");
-        int activeSlot = 0;
-        for (int index = 1; index <= 5; index++) {
-            if (("persona_profile_persona" + index).equals(activeName)) {
-                activeSlot = index;
-                break;
-            }
-        }
-        final List<Slot> slots = new ArrayList<>(5);
-        for (int index = 0; index < 5; index++) {
-            final String expectedName = "personaProfile" + (index + 1);
-            JsonObject slot = null;
-            for (final JsonElement element : result) {
-                if (element.isJsonObject() && expectedName.equals(string(element.getAsJsonObject(), "slotname"))) {
-                    slot = element.getAsJsonObject();
-                    break;
-                }
-            }
-            if (slot == null) {
-                // A new account has never saved a character, so the service returns only its settings profile.
-                slot = emptySlot(expectedName);
-            }
-            final JsonObject collection = object(slot, "personaCollection");
-            final JsonArray pieces = array(collection, "universalApp");
-            String arm = "";
-            String skinColor = "";
-            final List<String> pieceIds = new ArrayList<>();
-            for (final JsonElement element : pieces) {
-                if (!element.isJsonObject()) {
-                    continue;
-                }
-                final JsonObject piece = element.getAsJsonObject();
-                if (piece.has("skin")) {
-                    arm = string(piece, "arm");
-                    skinColor = string(piece, "skcol");
-                } else if (piece.has("id")) {
-                    pieceIds.add(string(piece, "id"));
-                }
-            }
-            slots.add(new Slot(index + 1, arm, skinColor, List.copyOf(pieceIds), string(slot, "profileHash"), slot.deepCopy()));
-        }
-        return new ParsedProfiles(List.copyOf(slots), activeSlot,
-            profiles.has("profileVersion") ? profiles.get("profileVersion").getAsInt() : 0, settings);
+    private static CharacterProfiles.AccountWardrobe profiles(final AccountWardrobe wardrobe) {
+        final var slots = wardrobe.slots().stream().map(slot -> new CharacterProfiles.Slot(slot.number(),
+                slot.arm(), slot.skinColor(), slot.pieceIds(), slot.profileHash(), slot.profile())).toList();
+        return new CharacterProfiles.AccountWardrobe(slots, wardrobe.activeSlot(), wardrobe.profileVersion(), wardrobe.settingsProfile());
     }
 
-    private static JsonObject emptySlot(final String name) {
-        final JsonObject collection = new JsonObject();
-        collection.add("universalApp", new JsonArray());
-        final JsonObject slot = new JsonObject();
-        slot.addProperty("slotname", name);
-        slot.addProperty("version", "0.0.0");
-        slot.add("personaCollection", collection);
-        return slot;
+    private static ParsedProfiles parseProfiles(final JsonObject profiles) throws IOException {
+        final var parsed = CharacterProfiles.parse(profiles);
+        final var slots = parsed.slots().stream().map(slot -> new Slot(slot.number(), slot.arm(),
+                slot.skinColor(), slot.pieceIds(), slot.profileHash(), slot.profile())).toList();
+        return new ParsedProfiles(slots, parsed.activeSlot(), parsed.profileVersion(), parsed.settingsProfile());
     }
 
     static List<WardrobeItem> catalogItems(final JsonObject response) {

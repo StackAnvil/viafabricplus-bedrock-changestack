@@ -21,7 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.input;
 
-import java.util.Objects;
+import net.pistonmaster.stackanvil.movement.VehicleSession;
+
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
@@ -38,42 +39,27 @@ import org.jetbrains.annotations.Nullable;
 
 /** The server epoch and actor lifetime belong to one joined client connection. */
 final class VehiclePredictionSession {
-    private ClientPacketListener owner;
-    private VehiclePredictionContext context;
-    private long lastFrame = -1;
+    private final VehicleSession<ClientPacketListener, VehiclePredictionContext> session =
+            new VehicleSession<>(VehiclePredictionContext::epoch, VehiclePredictionContext::vehicle);
 
     void begin(final ClientPacketListener listener) {
-        if (this.owner != listener) {
-            this.owner = listener;
-            this.context = null;
-            this.lastFrame = -1;
-        }
+        this.session.begin(listener);
     }
 
     void end(final ClientPacketListener listener) {
-        if (this.owner == listener) {
-            this.owner = null;
-            this.context = null;
-            this.lastFrame = -1;
-        }
+        this.session.end(listener);
     }
 
     boolean accept(final ClientPacketListener listener, final VehiclePredictionContext value) {
-        if (this.owner == listener && (this.context == null || value.epoch() > this.context.epoch()
-                || value.equals(this.context))) {
-            final boolean changed = !Objects.equals(this.context == null ? null : this.context.vehicle(), value.vehicle());
-            this.context = value;
-            return changed;
-        }
-        return false;
+        return this.session.accept(listener, value);
     }
 
     @Nullable VehiclePredictionContext context(final ClientPacketListener listener) {
-        return this.owner == listener ? this.context : null;
+        return this.session.context(listener);
     }
 
     @Nullable VehiclePrediction sample(final ClientPacketListener listener, final LocalPlayer player, final NativeActorMessage.Snapshot actor, final long frame) {
-        if (frame < 0 || frame <= this.lastFrame) {
+        if (!this.session.canSample(frame)) {
             return null;
         }
         final Entity mount = this.controlled(listener, player, actor);
@@ -86,8 +72,8 @@ final class VehiclePredictionSession {
         if (position == null || velocity == null || !player.level().hasChunkAt(BlockPos.containing(position.x(), position.y(), position.z()))) {
             return null;
         }
-        this.lastFrame = frame;
-        return new VehiclePrediction(frame, this.context, position, velocity, mount.verticalCollision);
+        this.session.sampled(frame);
+        return new VehiclePrediction(frame, this.context(listener), position, velocity, mount.verticalCollision);
     }
 
     /** Whether the local player's client-predicted Bedrock vehicle is this entity. */
@@ -96,7 +82,7 @@ final class VehiclePredictionSession {
     }
 
     private @Nullable Entity controlled(final ClientPacketListener listener, final LocalPlayer player, final NativeActorMessage.Snapshot actor) {
-        if (this.owner == null || this.owner != listener || this.context == null || this.context.vehicle() == null
+        if (listener == null || this.context(listener) == null || this.context(listener).vehicle() == null
                 || !player.isAlive() || player.isSpectator()) {
             return null;
         }
@@ -107,7 +93,7 @@ final class VehiclePredictionSession {
                 || !player.level().hasChunkAt(player.blockPosition()) || !player.level().hasChunkAt(mount.blockPosition())) {
             return null;
         }
-        final VehiclePredictionContext.Identity identity = this.context.vehicle();
+        final VehiclePredictionContext.Identity identity = this.context(listener).vehicle();
         if (mount.getId() != identity.javaId() || !mount.getUUID().equals(identity.javaUuid()) || actor == null
                 || !actor.uuid().equals(identity.javaUuid()) || !actor.lifetime().equals(identity.lifetime())
                 || actor.runtimeId() != identity.runtimeId() || actor.uniqueId() == null || actor.uniqueId() != identity.uniqueId()

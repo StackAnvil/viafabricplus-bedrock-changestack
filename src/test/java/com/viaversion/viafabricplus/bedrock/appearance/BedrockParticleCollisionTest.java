@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.particles.ParticleCollision;
+
 import com.google.gson.JsonObject;
 import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 import net.pistonmaster.cubeconverter.particle.ParticleComponents;
@@ -67,12 +69,12 @@ final class BedrockParticleCollisionTest {
             final boolean hit = component.collide(previous, position, velocity,
                     config.has("nanos") ? config.get("nanos").getAsLong() : 50_000_000, new BedrockMolang(), new Vec3(origin.x, origin.y, origin.z), (x, y, z) -> {
                         queried.add(List.of(x, y, z));
-                        final List<BedrockParticleCollision.Box> result = new ArrayList<>();
+                        final List<ParticleCollision.Box> result = new ArrayList<>();
                         for (final var element : config.getAsJsonArray("boxes")) {
                             final var box = element.getAsJsonArray();
                             if ((int) Math.floor(box.get(0).getAsFloat()) == x && (int) Math.floor(box.get(1).getAsFloat()) == y
                                     && (int) Math.floor(box.get(2).getAsFloat()) == z)
-                                result.add(new BedrockParticleCollision.Box(box.get(0).getAsFloat(), box.get(1).getAsFloat(),
+                                result.add(new ParticleCollision.Box(box.get(0).getAsFloat(), box.get(1).getAsFloat(),
                                         box.get(2).getAsFloat(), box.get(3).getAsFloat(), box.get(4).getAsFloat(), box.get(5).getAsFloat()));
                         }
                         return result;
@@ -108,7 +110,7 @@ final class BedrockParticleCollisionTest {
             final var emitter = BedrockParticleEffect.read(document).emitter(environment, new Random(1), origin);
             final BedrockParticleCollision.Terrain terrain = (x, y, z) -> {
                 assertTrue(enabled);
-                return x == 11 && y == 0 && z == 0 ? List.of(new BedrockParticleCollision.Box(11, 0, 0, 12, 1, 1)) : List.of();
+                return x == 11 && y == 0 && z == 0 ? List.of(new ParticleCollision.Box(11, 0, 0, 12, 1, 1)) : List.of();
             };
             emitter.advance(0, 2, null, terrain);
             emitter.advance(50_000_000, 0, null, terrain);

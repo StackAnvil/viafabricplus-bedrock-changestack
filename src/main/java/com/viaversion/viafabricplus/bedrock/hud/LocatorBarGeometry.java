@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.hud;
 
+import net.pistonmaster.stackanvil.hud.LocatorBarProjection;
+
 import net.pistonmaster.stackanvil.jsonui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
 import com.viaversion.viaversion.libs.gson.JsonArray;

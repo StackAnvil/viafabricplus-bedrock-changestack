@@ -18,6 +18,11 @@ dependencyResolutionManagement {
             content {
                 includeModule("net.pistonmaster.stackanvil", "nethernet")
                 includeModule("net.pistonmaster.stackanvil", "bedrock-assets")
+                includeModule("net.pistonmaster.stackanvil", "bedrock-lighting")
+                includeModule("net.pistonmaster.stackanvil", "bedrock-fonts")
+                includeModule("net.pistonmaster.stackanvil", "bedrock-hud")
+                includeModule("net.pistonmaster.stackanvil", "bedrock-crafting")
+                includeModule("net.pistonmaster.stackanvil", "bedrock-party")
                 includeModule("net.pistonmaster.stackanvil", "bedrock-particles")
                 includeModule("net.pistonmaster.stackanvil", "json-ui")
             }

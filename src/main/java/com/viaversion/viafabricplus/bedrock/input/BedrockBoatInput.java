@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.input;
 
+import net.pistonmaster.stackanvil.movement.BoatPhysics;
+
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -45,18 +47,18 @@ public final class BedrockBoatInput {
      * friction system keeps the velocity and turn speed (its default friction at 0x14eec7060 is 1.0) and the paddle system
      * adds no force, so the boat flies on at a constant horizontal speed. Its vertical speed follows (v - 0.04) * 0.98.
      */
-    static final float PADDLE_FORCE = 0.01375F;
-    static final float PADDLE_SPEED = 2.9F;
-    static final float PADDLE_STROKE_SPEED = 3.0F;
-    static final int PADDLE_STROKE_TICKS = 10;
-    static final float PADDLE_TORQUE = 3F;
-    static final float TURN_SCALE = 10F;
-    static final float SLOW_TURN_BOOST = 1.6F;
-    static final double SLOW_SPEED = 0.1;
+    static final float PADDLE_FORCE = BoatPhysics.PADDLE_FORCE;
+    static final float PADDLE_SPEED = BoatPhysics.PADDLE_SPEED;
+    static final float PADDLE_STROKE_SPEED = BoatPhysics.PADDLE_STROKE_SPEED;
+    static final int PADDLE_STROKE_TICKS = BoatPhysics.PADDLE_STROKE_TICKS;
+    static final float PADDLE_TORQUE = BoatPhysics.PADDLE_TORQUE;
+    static final float TURN_SCALE = BoatPhysics.TURN_SCALE;
+    static final float SLOW_TURN_BOOST = BoatPhysics.SLOW_TURN_BOOST;
+    static final double SLOW_SPEED = BoatPhysics.SLOW_SPEED;
     /** Native reversing on land, measured: 0.36 v + 0.00576 on stone and 0.9604 v + 0.0095 on packed ice. */
-    static final float NATIVE_LAND_REVERSE_FORCE = 0.0096F;
+    static final float NATIVE_LAND_REVERSE_FORCE = BoatPhysics.NATIVE_LAND_REVERSE_FORCE;
     static final float NATIVE_AIR_SLIP = 0.9F;
-    static final float NATIVE_FALL_DRAG = 0.98F;
+    static final float NATIVE_FALL_DRAG = BoatPhysics.NATIVE_FALL_DRAG;
     static final float NATIVE_WIDTH = 1.4F;
     static final float NATIVE_HEIGHT = 0.455F;
     /**
@@ -80,12 +82,12 @@ public final class BedrockBoatInput {
      * boat without ground contact passes a slip of 1.
      */
     public static float nativeFriction(final float javaFriction, final float slip) {
-        return slip * slip / javaFriction;
+        return BoatPhysics.nativeFriction(javaFriction, slip);
     }
 
     /** The vertical speed after Java applied gravity. */
     public static double nativeFall(final double javaVerticalSpeed) {
-        return javaVerticalSpeed * NATIVE_FALL_DRAG;
+        return BoatPhysics.nativeFall(javaVerticalSpeed);
     }
 
     /** The native slip of the block under the boat's center. */
@@ -109,7 +111,7 @@ public final class BedrockBoatInput {
 
     /** One paddle's force on its stroke tick, counting from 0 at the first tick with paddle input. */
     public static float paddleForce(final int strokeTick) {
-        return PADDLE_FORCE * (strokeTick % PADDLE_STROKE_TICKS == 0 ? PADDLE_STROKE_SPEED : PADDLE_SPEED);
+        return BoatPhysics.paddleForce(strokeTick);
     }
 
     /**
@@ -117,26 +119,26 @@ public final class BedrockBoatInput {
      * at the force step has passed both friction steps, so it is divided by slip once.
      */
     public static boolean slow(final double javaSpeed, final float slip) {
-        return javaSpeed < SLOW_SPEED * slip;
+        return BoatPhysics.slow(javaSpeed, slip);
     }
 
     /** The forward force with both paddles, as Java velocity: native adds it before its second friction step. */
     public static float landForwardForce(final float slip, final int strokeTick, final boolean slowTurn) {
-        return slip * 2F * paddleForce(strokeTick) * (slowTurn ? slip : 1F);
+        return BoatPhysics.landForwardForce(slip, strokeTick, slowTurn);
     }
 
     /** The forward creep of a single turning paddle. */
     public static float landTurnForce(final float slip, final int strokeTick, final boolean slow) {
-        return slip * paddleForce(strokeTick) * (slow ? slip : 1F);
+        return BoatPhysics.landTurnForce(slip, strokeTick, slow);
     }
 
     public static float landReverseForce(final float slip) {
-        return NATIVE_LAND_REVERSE_FORCE * slip;
+        return BoatPhysics.landReverseForce(slip);
     }
 
     /** The change of turn speed in degrees per tick for one turning paddle. */
     public static float landTurnRate(final float slip, final int strokeTick, final boolean slow) {
-        return slip * TURN_SCALE * PADDLE_TORQUE * paddleForce(strokeTick) * (slow ? SLOW_TURN_BOOST : 1F);
+        return BoatPhysics.landTurnRate(slip, strokeTick, slow);
     }
 
     public static void beforeTick(final AbstractBoat boat) {

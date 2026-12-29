@@ -21,11 +21,12 @@
 
 package com.viaversion.viafabricplus.bedrock.input;
 
+import net.pistonmaster.stackanvil.movement.RidingPhysics;
+
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockRidingJump;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
@@ -115,17 +116,8 @@ public final class BedrockHorseMovement {
      * cooldown, so a release during the cooldown has a negative power, which native ignores.
      */
     public static RidingJump stepRidingJump(final int ticks, final float scale, final boolean wasJumping, final boolean jumping) {
-        int nextTicks = ticks;
-        float nextScale = scale;
-        if (nextTicks < 0 && ++nextTicks == 0) nextScale = 0F;
-        if (wasJumping && !jumping) {
-            return new RidingJump(-10, nextScale, true, Mth.floor(nextScale * 100F));
-        }
-        if (wasJumping) {
-            nextTicks++;
-            nextScale = nextTicks < 10 ? nextTicks * 0.1F : 0.8F + 2F / (nextTicks - 9) * 0.1F;
-        }
-        return new RidingJump(nextTicks, nextScale, false, -1);
+        final var result = RidingPhysics.stepRidingJump(ticks, scale, wasJumping, jumping);
+        return new RidingJump(result.ticks(), result.scale(), result.released(), result.power());
     }
 
     /** The riding jump charge after a tick, and the jump power when the tick released the jump. */
@@ -148,14 +140,7 @@ public final class BedrockHorseMovement {
 
     /** Move the horse yaw part of the way toward the rider yaw, as native ground rotation does each tick. */
     public static float easeYaw(final float horseYaw, final float riderYaw) {
-        final float difference = wrapDegrees(riderYaw - horseYaw);
-        final float rate = Math.max((45F - Math.min(Math.abs(difference), 45F)) / 90F, 0.18F) * 0.7F;
-        return wrapDegrees(difference * rate + horseYaw);
+        return RidingPhysics.easeYaw(horseYaw, riderYaw);
     }
 
-    private static float wrapDegrees(final float degrees) {
-        float wrapped = (degrees + 180F) % 360F;
-        if (wrapped < 0F) wrapped += 360F;
-        return wrapped - 180F;
-    }
 }

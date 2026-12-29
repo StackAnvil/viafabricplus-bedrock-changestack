@@ -21,6 +21,10 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.particles.ParticleTimeline;
+
+import net.pistonmaster.stackanvil.particles.ParticleTimeline.Timed;
+
 import net.pistonmaster.stackanvil.particles.EmitterClock;
 
 import com.google.gson.JsonObject;
@@ -65,9 +69,7 @@ record BedrockParticleLifetimeEvents(List<String> creation, List<String> expirat
     }
 
     void advance(final long previous, final long current, final Consumer<List<String>> sink) {
-        for (final Timed event : this.timeline)
-            if (previous <= event.nanos && event.nanos < current) sink.accept(event.names);
+        new ParticleTimeline(this.timeline).advance(previous, current, sink);
     }
 
-    record Timed(long nanos, List<String> names) {}
 }

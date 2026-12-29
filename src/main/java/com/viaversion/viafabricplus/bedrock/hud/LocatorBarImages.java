@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.hud;
 
+import net.pistonmaster.stackanvil.hud.LocatorBarProjection;
+
 import net.minecraft.client.gui.GuiPipeline;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;

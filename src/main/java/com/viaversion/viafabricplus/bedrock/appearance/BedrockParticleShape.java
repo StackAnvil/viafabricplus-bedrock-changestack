@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.particles.ParticleShapes;
+
 import net.pistonmaster.cubeconverter.particle.ParticleComponents;
 import net.minecraft.world.phys.AABB;
 import org.joml.Vector3f;
@@ -99,54 +101,20 @@ record BedrockParticleShape(Kind kind, List<BedrockMolang.Program> offset,
 
     private Sample box(final Vector3f min, final Vector3f max, final Vector3f dimensions,
                        final BedrockMolang environment, final RandomGenerator random) {
-        final Vector3f center = new Vector3f((max.x - min.x) * .5F + min.x,
-                (max.y - min.y) * .5F + min.y, (max.z - min.z) * .5F + min.z);
-        if (this.surface) {
-            final float areaX = dimensions.y * dimensions.z;
-            final float areaXY = areaX + dimensions.x * dimensions.z;
-            final float total = areaXY + dimensions.x * dimensions.y;
-            if (total > Math.ulp(1F)) {
-                final float face = total * random.nextFloat();
-                final int axis = face < areaX ? 0 : face < areaXY ? 1 : 2;
-                if (random.nextBoolean()) min.setComponent(axis, max.get(axis));
-                else max.setComponent(axis, min.get(axis));
-            }
-        }
-        final Vector3f position = new Vector3f((max.x - min.x) * random.nextFloat() + min.x,
-                (max.y - min.y) * random.nextFloat() + min.y, (max.z - min.z) * random.nextFloat() + min.z);
-        final Vector3f direction = switch (this.mode) {
-            case INWARDS -> center.sub(position);
-            case OUTWARDS -> new Vector3f(position).sub(center);
-            case CUSTOM -> evaluated(this.direction, environment);
-        };
-        return new Sample(position, normalize(direction));
+        final var sample = ParticleShapes.box(min, max, dimensions, this.surface,
+                ParticleShapes.Direction.valueOf(this.mode.name()), () -> evaluated(this.direction, environment), random);
+        return new Sample(sample.position(), sample.direction());
     }
 
     private Sample rounded(final BedrockMolang environment, final RandomGenerator random) {
-        final Vector3f position = evaluated(this.offset, environment);
-        final Vector3f direction = new Vector3f((random.nextFloat() + 0F) - random.nextFloat(),
-                (random.nextFloat() + 0F) - random.nextFloat(), (random.nextFloat() + 0F) - random.nextFloat());
-        if (this.kind == Kind.DISC) {
-            final Vector3f normal = normalize(evaluated(this.normal, environment));
-            final float projection = direction.x * normal.x + direction.y * normal.y + direction.z * normal.z;
-            direction.set(direction.x - projection * normal.x, direction.y - normal.y * projection,
-                    direction.z - normal.z * projection);
-        }
-        normalize(direction);
-        if (direction.x == 0 && direction.y == 0 && direction.z == 0) direction.set(1, 0, 0);
-        float radius = environment.evaluate(this.radius, 1);
-        if (!this.surface) radius *= (random.nextFloat() * .5F + .5F) - random.nextFloat() * .5F;
-        position.set(radius * direction.x + position.x, radius * direction.y + position.y, radius * direction.z + position.z);
-        return new Sample(position, switch (this.mode) {
-            case INWARDS -> direction.negate();
-            case OUTWARDS -> direction;
-            // The rounded samplers retain authored magnitudes; the box and point samplers normalize them.
-            case CUSTOM -> evaluated(this.direction, environment);
-        });
+        final var sample = ParticleShapes.rounded(evaluated(this.offset, environment),
+                this.kind == Kind.DISC ? () -> evaluated(this.normal, environment) : null,
+                () -> environment.evaluate(this.radius, 1), this.surface, ParticleShapes.Direction.valueOf(this.mode.name()),
+                () -> evaluated(this.direction, environment), random);
+        return new Sample(sample.position(), sample.direction());
     }
 
     static Vector3f normalize(final Vector3f value) {
-        final float length = (float) Math.sqrt(value.x * value.x + value.y * value.y + value.z * value.z);
-        return length < 1.0E-4F ? value.set(0, 0, 0) : value.set(value.x / length, value.y / length, value.z / length);
+        return ParticleShapes.normalize(value);
     }
 }

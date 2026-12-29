@@ -21,9 +21,12 @@
 
 package com.viaversion.viafabricplus.bedrock.hud;
 
+import net.pistonmaster.stackanvil.hud.LocatorBarExperience;
+
+import net.pistonmaster.stackanvil.hud.LocatorBarProjection;
+
 import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockUiContext;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
-import net.pistonmaster.stackanvil.jsonui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiRidingBar;
 import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import java.util.ArrayList;

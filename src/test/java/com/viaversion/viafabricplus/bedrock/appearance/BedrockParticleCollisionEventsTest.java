@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.particles.ParticleCollision;
+
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -120,7 +122,7 @@ final class BedrockParticleCollisionEventsTest {
         final List<BedrockParticleEvents.Action> emitterActions = new ArrayList<>();
         emitter.dispatcher(emitterActions::add);
         final BedrockParticleCollision.Terrain terrain = (x, y, z) -> x == 11 && y == 0 && z == 0
-                ? List.of(new BedrockParticleCollision.Box(11, 0, 0, 12, 1, 1)) : List.of();
+                ? List.of(new ParticleCollision.Box(11, 0, 0, 12, 1, 1)) : List.of();
         emitter.advance(0, 2, null, terrain);
         emitter.advance(50_000_000, 0, null, terrain);
         assertEquals(0, emitter.size());
@@ -143,7 +145,7 @@ final class BedrockParticleCollisionEventsTest {
         drip.dispatcher(dripActions::add);
         assertTrue(drip.emit(new Vector3f(.5F, .2F, .5F), new Vector3f(0, -3, 0), 100));
         final BedrockParticleCollision.Terrain terrain = (x, y, z) -> x == 0 && y == -1 && z == 0
-                ? List.of(new BedrockParticleCollision.Box(0, -1, 0, 1, 0, 1)) : List.of();
+                ? List.of(new ParticleCollision.Box(0, -1, 0, 1, 0, 1)) : List.of();
         for (int step = 0; step < 40 && drip.size() != 0; step++) drip.advance(100_000_000, 100, null, terrain);
         final var events = BedrockParticleEventsTest.drain(dripActions).stream().map(action -> assertInstanceOf(BedrockParticleEvents.Request.class, action)).toList();
         assertEquals(3, events.size());
@@ -175,12 +177,12 @@ final class BedrockParticleCollisionEventsTest {
         assertEquals(new Vector3f(6,6,3), BedrockParticleEffectTest.sample(emitter).getFirst().position());
     }
 
-    private static List<BedrockParticleCollision.Box> boxes(final JsonObject config, final int x, final int y, final int z) {
-        final List<BedrockParticleCollision.Box> boxes = new ArrayList<>();
+    private static List<ParticleCollision.Box> boxes(final JsonObject config, final int x, final int y, final int z) {
+        final List<ParticleCollision.Box> boxes = new ArrayList<>();
         for (final var entry : config.getAsJsonArray("boxes")) {
             final var box = entry.getAsJsonArray();
             if (Math.floor(box.get(0).getAsFloat()) == x && Math.floor(box.get(1).getAsFloat()) == y && Math.floor(box.get(2).getAsFloat()) == z)
-                boxes.add(new BedrockParticleCollision.Box(box.get(0).getAsFloat(), box.get(1).getAsFloat(), box.get(2).getAsFloat(),
+                boxes.add(new ParticleCollision.Box(box.get(0).getAsFloat(), box.get(1).getAsFloat(), box.get(2).getAsFloat(),
                         box.get(3).getAsFloat(), box.get(4).getAsFloat(), box.get(5).getAsFloat()));
         }
         return boxes;

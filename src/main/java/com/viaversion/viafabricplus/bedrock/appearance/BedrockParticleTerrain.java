@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.particles.ParticleCollision;
+
 import com.viaversion.viafabricplus.bedrock.block.BedrockCustomBlocks;
 import it.unimi.dsi.fastutil.longs.Long2BooleanOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
@@ -56,7 +58,7 @@ final class BedrockParticleTerrain implements BedrockParticleCollision.Terrain {
 
     private final Level level;
     private final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-    private final Long2ObjectOpenHashMap<List<BedrockParticleCollision.Box>> cells = new Long2ObjectOpenHashMap<>();
+    private final Long2ObjectOpenHashMap<List<ParticleCollision.Box>> cells = new Long2ObjectOpenHashMap<>();
     private final Long2BooleanOpenHashMap sections = new Long2BooleanOpenHashMap();
     // State flags outlive a frame while the custom block snapshot stays the same. Each frame builds a new terrain, and
     // resolving every palette state through the custom block hooks again took about 1% of render time.
@@ -83,11 +85,11 @@ final class BedrockParticleTerrain implements BedrockParticleCollision.Terrain {
     }
 
     @Override
-    public List<BedrockParticleCollision.Box> boxes(final int x, final int y, final int z) {
+    public List<ParticleCollision.Box> boxes(final int x, final int y, final int z) {
         final long key = BlockPos.asLong(x, y, z);
         final var cached = this.cells.get(key);
         if (cached != null) return cached;
-        final List<BedrockParticleCollision.Box> boxes = new ArrayList<>();
+        final List<ParticleCollision.Box> boxes = new ArrayList<>();
         if (!this.largeNearby(x, y, z)) {
             final BlockState state = this.state(x, y, z);
             if (state != null) this.add(boxes, state, x, y, z, x, y, z);
@@ -115,17 +117,17 @@ final class BedrockParticleTerrain implements BedrockParticleCollision.Terrain {
     }
 
     /** Adds a block's collision boxes when they overlap the cell, as BlockCollisions does. */
-    private void add(final List<BedrockParticleCollision.Box> boxes, final BlockState state,
+    private void add(final List<ParticleCollision.Box> boxes, final BlockState state,
                      final int blockX, final int blockY, final int blockZ, final int x, final int y, final int z) {
         final VoxelShape shape = CollisionContext.empty().getCollisionShape(state, this.level, this.cursor.set(blockX, blockY, blockZ));
         if (shape == Shapes.block()) {
-            if (blockX == x && blockY == y && blockZ == z) boxes.add(new BedrockParticleCollision.Box(x, y, z, x + 1, y + 1, z + 1));
+            if (blockX == x && blockY == y && blockZ == z) boxes.add(new ParticleCollision.Box(x, y, z, x + 1, y + 1, z + 1));
             return;
         }
         final VoxelShape moved = shape.move(blockX, blockY, blockZ);
         if (moved.isEmpty() || !Shapes.joinIsNotEmpty(moved, Shapes.create(new AABB(x, y, z, x + 1D, y + 1D, z + 1D)), BooleanOp.AND)) return;
         for (final AABB box : moved.toAabbs())
-            boxes.add(new BedrockParticleCollision.Box((float) box.minX, (float) box.minY, (float) box.minZ,
+            boxes.add(new ParticleCollision.Box((float) box.minX, (float) box.minY, (float) box.minZ,
                     (float) box.maxX, (float) box.maxY, (float) box.maxZ));
     }
 

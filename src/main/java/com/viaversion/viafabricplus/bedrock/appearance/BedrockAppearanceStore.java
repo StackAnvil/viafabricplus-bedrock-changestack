@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.persona.AppearanceFiles;
+
 import net.pistonmaster.stackanvil.persona.PersonaModel;
 
 import com.google.gson.JsonObject;
@@ -29,7 +31,6 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -570,23 +571,11 @@ public final class BedrockAppearanceStore {
     }
 
     private static void writePng(final BufferedImage image, final Path destination) throws IOException {
-        final Path temporary = Files.createTempFile(destination.getParent(), "appearance-", ".png");
-        try {
-            if (!ImageIO.write(image, "png", temporary.toFile())) {
-                throw new IOException("Could not save the PNG image");
-            }
-            moveIntoPlace(temporary, destination);
-        } finally {
-            Files.deleteIfExists(temporary);
-        }
+        AppearanceFiles.writePng(image, destination);
     }
 
     private static void moveIntoPlace(final Path source, final Path destination) throws IOException {
-        try {
-            Files.move(source, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-        } catch (AtomicMoveNotSupportedException e) {
-            Files.move(source, destination, StandardCopyOption.REPLACE_EXISTING);
-        }
+        AppearanceFiles.moveIntoPlace(source, destination);
     }
 
     public enum Selection {

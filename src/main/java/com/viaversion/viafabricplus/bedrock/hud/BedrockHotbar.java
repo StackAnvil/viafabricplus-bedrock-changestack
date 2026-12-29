@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.hud;
 
+import net.pistonmaster.stackanvil.hud.LocatorBarProjection;
+
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.resources.Identifier;
 

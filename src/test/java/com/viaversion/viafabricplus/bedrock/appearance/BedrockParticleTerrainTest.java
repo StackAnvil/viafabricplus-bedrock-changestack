@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.particles.ParticleCollision;
+
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.Bootstrap;
@@ -87,10 +89,10 @@ final class BedrockParticleTerrainTest {
         final var terrain = new BedrockParticleTerrain(level);
         int nonEmpty = 0;
         for (int x = -3; x <= 3; x++) for (final int y : new int[] {-22, -21, -20, -19, -2, -1, 0, 1, 2}) for (int z = -3; z <= 3; z++) {
-            final List<BedrockParticleCollision.Box> expected = new ArrayList<>();
+            final List<ParticleCollision.Box> expected = new ArrayList<>();
             for (final var shape : level.getBlockCollisions(null, new AABB(x, y, z, x + 1D, y + 1D, z + 1D)))
                 for (final AABB box : shape.toAabbs())
-                    expected.add(new BedrockParticleCollision.Box((float) box.minX, (float) box.minY, (float) box.minZ,
+                    expected.add(new ParticleCollision.Box((float) box.minX, (float) box.minY, (float) box.minZ,
                             (float) box.maxX, (float) box.maxY, (float) box.maxZ));
             assertEquals(expected, terrain.boxes(x, y, z), x + " " + y + " " + z);
             assertEquals(expected, terrain.boxes(x, y, z));

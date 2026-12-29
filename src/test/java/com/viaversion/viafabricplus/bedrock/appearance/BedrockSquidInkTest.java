@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.particles.ParticleCollision;
+
 import com.google.gson.JsonPrimitive;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -104,7 +106,7 @@ class BedrockSquidInkTest {
         assertEquals(-1.0025, airPos.y, 0.001);
 
         final BedrockParticleCollision.Terrain floor = (x, y, z) -> y == -1
-                ? List.of(new BedrockParticleCollision.Box(x, y, z, x + 1, 0, z + 1)) : List.of();
+                ? List.of(new ParticleCollision.Box(x, y, z, x + 1, 0, z + 1)) : List.of();
         final var start = new Vec3(0.5, 0.12, 0.5);
         final var landed = start.add(new Vec3(dry.advance(floor, start)));
         assertEquals(0.1, landed.y, 0.001);

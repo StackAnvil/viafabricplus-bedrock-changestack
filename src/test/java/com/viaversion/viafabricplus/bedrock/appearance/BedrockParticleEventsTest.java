@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.particles.ParticleTimeline;
+
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -52,9 +54,9 @@ final class BedrockParticleEventsTest {
     @EnabledIfEnvironmentVariable(named = "STACKANVIL_PARTICLE_REFERENCE", matches = ".+")
     void matchesNativeTimelineBoundariesAndGraphDrawOrder() throws Exception {
         final JsonObject fixture = fixture("native-particle-events-result.json");
-        final List<BedrockParticleLifetimeEvents.Timed> times = new ArrayList<>();
+        final List<ParticleTimeline.Timed> times = new ArrayList<>();
         for (int index = 0; index < fixture.getAsJsonArray("times").size(); index++)
-            times.add(new BedrockParticleLifetimeEvents.Timed(fixture.getAsJsonArray("times").get(index).getAsLong(), List.of(Integer.toString(index + 1))));
+            times.add(new ParticleTimeline.Timed(fixture.getAsJsonArray("times").get(index).getAsLong(), List.of(Integer.toString(index + 1))));
         final var lifetime = new BedrockParticleLifetimeEvents(List.of(), List.of(), List.copyOf(times));
         for (final var entry : fixture.getAsJsonArray("timeline")) {
             final var row = entry.getAsJsonObject();
