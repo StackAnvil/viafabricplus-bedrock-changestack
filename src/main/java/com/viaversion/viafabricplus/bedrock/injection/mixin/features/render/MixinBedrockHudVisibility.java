@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiImages;
+import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import net.minecraft.resources.Identifier;
 import net.minecraft.client.gui.GuiPipeline;
@@ -68,6 +70,33 @@ public abstract class MixinBedrockHudVisibility {
     private void drawStrafePointer(final GuiGraphicsExtractor graphics, final CallbackInfo ci) {
         if (BedrockCameraControls.usesPointer() && !((Hud) (Object) this).isHidden() && !BedrockHudVisibility.hidden(HudElement.Crosshair)) {
             BedrockCameraControls.drawPointer(graphics);
+        }
+    }
+
+    @Unique private static final String BEDROCK_CROSSHAIR = JsonUiProgram.textureId("textures/ui/cross_hair.png");
+    @Unique private static final String BEDROCK_CROSSHAIR_JPEG = JsonUiProgram.textureId("textures/ui/cross_hair.jpg");
+    @Unique private final NativeUiImages bedrockCrosshairImages = new NativeUiImages();
+
+    // Replace only the crosshair sprite. Keep Java's visibility checks, inversion pipeline and attack indicator.
+    @WrapOperation(method = "extractCrosshair", at = @At(value = "INVOKE", ordinal = 0, target =
+            "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lnet/minecraft/client/gui/GuiPipeline;Lnet/minecraft/resources/Identifier;IIII)V"))
+    private void bedrockCrosshair(final GuiGraphicsExtractor graphics, final GuiPipeline pipeline, final Identifier sprite,
+                                   final int x, final int y, final int width, final int height, final Operation<Void> original) {
+        NativeUiImages.Image image = null;
+        if (BedrockInputPermissions.isBedrockConnection()) {
+            image = this.bedrockCrosshairImages.optionalImage(BEDROCK_CROSSHAIR);
+            if (image == null) image = this.bedrockCrosshairImages.optionalImage(BEDROCK_CROSSHAIR_JPEG);
+        }
+        if (image == null) {
+            original.call(graphics, pipeline, sprite, x, y, width, height);
+            return;
+        }
+        graphics.pose().pushMatrix();
+        try {
+            graphics.pose().translate(graphics.guiWidth() / 2F, graphics.guiHeight() / 2F);
+            graphics.innerBlit(pipeline, image.id(), -8, 8, -8, 8, 0, 1, 0, 1, -1);
+        } finally {
+            graphics.pose().popMatrix();
         }
     }
 
