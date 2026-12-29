@@ -177,7 +177,14 @@ public abstract class MixinLivingEntity {
         if ((Object) this instanceof LocalPlayer player && BedrockInputPermissions.isBedrockConnection()) {
             if (((IBedrockTeleportTravel) player).viaFabricPlusBedrock$teleportTravel().skipsTravel()
                     || BedrockTeleportTravel.waitsForChunk(player)) ci.cancel();
-            else BedrockGeyserPhysics.apply(player);
+        }
+    }
+
+    @Inject(method = "travel", at = @At("TAIL"))
+    private void applyGeyserAfterTravel(final Vec3 input, final CallbackInfo ci) {
+        // Auth input and rewind history both need the boosted velocity for the next move.
+        if ((Object) this instanceof LocalPlayer player && BedrockInputPermissions.isBedrockConnection()) {
+            BedrockGeyserPhysics.apply(player);
         }
     }
 
