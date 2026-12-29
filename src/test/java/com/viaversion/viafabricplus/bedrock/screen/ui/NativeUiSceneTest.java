@@ -31,6 +31,23 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class NativeUiSceneTest {
     @Test
+    void inactiveEditorOverlaysKeepTheRestOfTheServerFormUsable() {
+        final String scene = """
+                {"format":1,"root":{"name":"server_form.main","children":[
+                  {"type":"custom","renderer":"editor_gizmo_renderer"},
+                  {"type":"custom","renderer":"editor_compass_renderer"},
+                  {"type":"custom","renderer":"editor_volume_highlight_renderer"},
+                  {"type":"label","text":"Close project"}
+                ]}}
+                """;
+        final var root = NativeUiScene.parse(scene, Set.of()).root();
+        NativeUiScene.validateVisibleControls(root, Set.of());
+        assertEquals("Close project", root.children().getLast().string("text", ""));
+        assertThrows(IllegalArgumentException.class, () -> NativeUiScene.parse(
+                scene.replace("editor_compass_renderer", "editor_unknown_renderer"), Set.of()));
+    }
+
+    @Test
     void nestedIconsUseResolvedNumbersWhileLiveItemSourcesRequireTheirHost() {
         final String scene = """
                 {"format":1,"root":{"name":"server_form.main","children":[{"children":[

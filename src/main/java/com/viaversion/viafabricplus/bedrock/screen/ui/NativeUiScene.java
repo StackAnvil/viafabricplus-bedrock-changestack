@@ -30,6 +30,10 @@ import java.util.Set;
 
 /** Adapts the client renderer registry and the protocol's JSON trees to the layout engine. */
 public final class NativeUiScene extends UiScene {
+    // Retail clients keep these controls in the layout without an active editor to draw them.
+    private static final Set<String> INACTIVE_EDITOR_OVERLAYS = Set.of(
+            "editor_gizmo_renderer", "editor_compass_renderer", "editor_volume_highlight_renderer");
+
     public NativeUiScene(final Node root) {
         super(root);
     }
@@ -52,7 +56,7 @@ public final class NativeUiScene extends UiScene {
     }
 
     private static boolean supported(final String renderer, final JsonObject properties, final Set<String> renderers) {
-        return NativeUiRenderer.shared(renderer) || renderers.contains(renderer)
+        return NativeUiRenderer.shared(renderer) || renderers.contains(renderer) || INACTIVE_EDITOR_OVERLAYS.contains(renderer)
                     || renderer.equals(NativeUiItem.RENDERER) && NativeUiItem.packed(properties.get("item_id_aux"), properties.get("property_bag")) != null;
     }
 }
