@@ -31,9 +31,11 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class NativeUiSceneTest {
     @Test
-    void inactiveEditorOverlaysKeepTheRestOfTheServerFormUsable() {
+    void inactiveOverlaysKeepTheRestOfTheServerFormUsable() {
         final String scene = """
                 {"format":1,"root":{"name":"server_form.main","children":[
+                  {"type":"custom","renderer":"web_view_renderer"},
+                  {"type":"custom","renderer":"debug_screen_renderer"},
                   {"type":"custom","renderer":"editor_gizmo_renderer"},
                   {"type":"custom","renderer":"editor_compass_renderer"},
                   {"type":"custom","renderer":"editor_volume_highlight_renderer"},
