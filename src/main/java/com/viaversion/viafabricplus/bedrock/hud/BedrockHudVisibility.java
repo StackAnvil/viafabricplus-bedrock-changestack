@@ -49,6 +49,7 @@ public final class BedrockHudVisibility {
     /** An ignored vanilla control does not hide a replacement using the same renderer elsewhere. */
     public static boolean hiddenDefault(final HudElement element) {
         if (hidden(element)) return true;
+        if (element == HudElement.PaperDoll) return ignored("hud.hud_player_renderer");
         if (element == HudElement.StatusEffects) {
             return FeelFeature.NATIVE_STATUS_EFFECTS.enabled() && ignored("hud.mob_effects_renderer");
         }

@@ -22,6 +22,7 @@
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiImages;
+import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockHudPlayer;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import net.minecraft.resources.Identifier;
@@ -67,7 +68,8 @@ public abstract class MixinBedrockHudVisibility {
     }
 
     @Inject(method = "extractRenderState", at = @At("TAIL"))
-    private void drawStrafePointer(final GuiGraphicsExtractor graphics, final CallbackInfo ci) {
+    private void drawBedrockHudOverlays(final GuiGraphicsExtractor graphics, final CallbackInfo ci) {
+        this.bedrockHudPlayer.draw(graphics, ((Hud) (Object) this).isHidden());
         if (BedrockCameraControls.usesPointer() && !((Hud) (Object) this).isHidden() && !BedrockHudVisibility.hidden(HudElement.Crosshair)) {
             BedrockCameraControls.drawPointer(graphics);
         }
@@ -162,6 +164,7 @@ public abstract class MixinBedrockHudVisibility {
     }
 
     @Unique private boolean bedrockRidingBar;
+    @Unique private final BedrockHudPlayer bedrockHudPlayer = new BedrockHudPlayer();
 
     // Let the locator or experience bar occupy this slot while the native charge control is inactive.
     @ModifyExpressionValue(method = "nextContextualInfoState", at = @At(value = "INVOKE",
