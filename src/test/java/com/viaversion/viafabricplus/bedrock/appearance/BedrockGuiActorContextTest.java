@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -122,6 +123,24 @@ final class BedrockGuiActorContextTest {
         assertThrows(IllegalArgumentException.class, gui::requireSupportedEffects);
         gui.camera(0, 0);
         gui.requireSupportedEffects();
+    }
+
+    @Test
+    void liveMobPortraitUsesTheControlCameraWithoutRotatingWorldFrames() {
+        final var frame = new LivingEntityRenderState();
+        frame.bodyRot = 85;
+        try (final var gui = new BedrockGuiActorContext(UUID.randomUUID(), UUID.randomUUID())) {
+            gui.camera(12, -24);
+            gui.scoped(() -> { BedrockGuiActorContext.extracted(frame); return null; });
+            assertSame(gui, BedrockGuiActorContext.frame(frame));
+            assertEquals(12F, frame.xRot);
+            assertEquals(-24F, frame.bodyRot);
+            assertEquals(0F, frame.yRot);
+        }
+        frame.bodyRot = 85;
+        BedrockGuiActorContext.extracted(frame);
+        assertNull(BedrockGuiActorContext.frame(frame));
+        assertEquals(85F, frame.bodyRot);
     }
 
     @Test

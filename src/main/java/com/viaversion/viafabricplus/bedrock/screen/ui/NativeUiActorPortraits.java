@@ -36,8 +36,11 @@ import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.entity.Avatar;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.raphimc.viabedrock.api.model.NativeActorBoundsMessage;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
@@ -153,7 +156,8 @@ public final class NativeUiActorPortraits {
         }
         final String key = this.paths.get(box.node());
         if (key == null) throw new IllegalStateException("Native portrait scene was not prepared");
-        final boolean localPlayer = box.node().string("renderer", "").equals(PLAYER_RENDERER);
+        final String renderer = box.node().string("renderer", "");
+        final boolean localPlayer = renderer.equals(PLAYER_RENDERER);
         if (!localPlayer && !BedrockActorState.supportsUniqueIds())
             throw new IllegalArgumentException("Native portrait identity capability is unavailable");
         final var uuid = localPlayer
@@ -164,7 +168,7 @@ public final class NativeUiActorPortraits {
             return;
         }
         final var entity = localPlayer ? client.player : client.level.getEntity(uuid);
-        if (entity == null || entity.isRemoved()) {
+        if (entity == null || entity.isRemoved() || renderer.equals(RENDERER) && !(entity instanceof LivingEntity)) {
             this.retire(key);
             return;
         }
@@ -177,26 +181,36 @@ public final class NativeUiActorPortraits {
             context = new BedrockGuiActorContext(uuid, snapshot.lifetime());
             this.contexts.put(key, context);
         }
-        context.opacity(box.node().string("renderer", "").equals(ACTOR_RENDERER) ? 1 : opacity);
-        if (box.node().string("renderer", "").equals(ACTOR_RENDERER)) {
+        context.opacity(renderer.equals(ACTOR_RENDERER) ? 1 : opacity);
+        if (renderer.equals(ACTOR_RENDERER)) {
             this.actor(graphics, box, entity, snapshot, context, opacity);
             return;
         }
-        if (!(entity instanceof Avatar player)) throw new IllegalArgumentException("Native portrait actor class is not verified");
         if (localPlayer) {
-            this.player(graphics, box, player, snapshot, context, mouseX, mouseY, partialTick);
+            if (entity instanceof Avatar player) this.player(graphics, box, player, snapshot, context, mouseX, mouseY, partialTick);
             return;
         }
         final var camera = camera(box.bounds(), 1, mouseX, mouseY);
         if (camera.scale() <= 0) return;
         context.camera(camera.pitch(), camera.yaw());
-        final var renderState = context.scoped(() -> client.getEntityRenderDispatcher().extractEntity(player, partialTick));
+        final var state = context.scoped(() -> {
+            final var extracted = client.getEntityRenderDispatcher().extractEntity(entity, partialTick);
+            if (!(extracted instanceof LivingEntityRenderState mob)) throw new IllegalArgumentException("Invalid native portrait mob state");
+            BedrockGuiActorContext.extracted(mob);
+            mob.nameTag = null;
+            mob.scoreText = null;
+            mob.leashStates = null;
+            mob.shadowPieces.clear();
+            mob.lightCoords = LightCoordsUtil.FULL_BRIGHT;
+            return mob;
+        });
         context.requireSupportedEffects();
-        if (!(renderState instanceof AvatarRenderState state)) throw new IllegalArgumentException("Invalid native portrait player state");
         final var rotation = new Quaternionf().rotateX((float) Math.toRadians(camera.pitch()));
         final var viewport = viewport(box.clip(), graphics.guiWidth(), graphics.guiHeight());
         if (viewport.width() <= 0 || viewport.height() <= 0) return;
-        graphics.entity(state, camera.scale(), viewportTranslation(box.bounds(), viewport, rotation, state.scale),
+        // Ordinary living models are anchored at the feet. Only converted player bones need the origin correction.
+        final float playerScale = state instanceof AvatarRenderState ? state.scale : 0;
+        graphics.entity(state, camera.scale(), viewportTranslation(box.bounds(), viewport, rotation, playerScale),
                 rotation, null, (int) viewport.x(), (int) viewport.y(),
                 (int) (viewport.x() + viewport.width()), (int) (viewport.y() + viewport.height()));
     }

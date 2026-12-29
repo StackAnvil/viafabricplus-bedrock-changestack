@@ -33,8 +33,8 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.WeakHashMap;
 import java.util.function.Supplier;
-import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 
@@ -151,7 +151,7 @@ public final class BedrockGuiActorContext implements AutoCloseable {
         if (this.modelTransform != null) pose.mulPose(this.modelTransform);
     }
 
-    public static void extracted(final AvatarRenderState state) {
+    public static void extracted(final LivingEntityRenderState state) {
         extracted((EntityRenderState) state);
         final var current = current();
         if (current != null) {
