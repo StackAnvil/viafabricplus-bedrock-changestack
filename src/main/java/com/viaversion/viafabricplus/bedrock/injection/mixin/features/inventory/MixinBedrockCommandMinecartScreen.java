@@ -81,7 +81,7 @@ public abstract class MixinBedrockCommandMinecartScreen extends AbstractCommandB
         final boolean first = this.viaFabricPlusBedrock$firstTick == null
                 ? this.viaFabricPlusBedrock$initialFirstTick : this.viaFabricPlusBedrock$firstTick.getValue();
         this.viaFabricPlusBedrock$tickDelay = this.addRenderableWidget(new EditBox(this.font,
-                this.width / 2 - 150, 195, 100, 20, Component.translatable("command_block.viafabricplus.tick_delay")));
+                this.width / 2 - 150, 196, 100, 18, Component.translatable("command_block.viafabricplus.tick_delay")));
         this.viaFabricPlusBedrock$tickDelay.setMaxLength(10);
         this.viaFabricPlusBedrock$validDelay = delay;
         this.viaFabricPlusBedrock$tickDelay.setResponder(value -> {
@@ -91,8 +91,8 @@ public abstract class MixinBedrockCommandMinecartScreen extends AbstractCommandB
         this.viaFabricPlusBedrock$tickDelay.setValue(delay);
         this.viaFabricPlusBedrock$firstTick = this.addRenderableWidget(CycleButton.booleanBuilder(
                 Component.translatable("options.on"), Component.translatable("options.off"), first).create(
-                this.width / 2 - 40, 195, 190, 20, Component.translatable("command_block.viafabricplus.first_tick"), (button, value) -> {}));
-        final int actionsY = Math.max(this.doneButton.getY(), this.viaFabricPlusBedrock$tickDelay.getBottom() + 12);
+                this.width / 2 - 40, 196, 190, 18, Component.translatable("command_block.viafabricplus.first_tick"), (button, value) -> {}));
+        final int actionsY = Math.min(this.height - this.doneButton.getHeight() - 2, this.viaFabricPlusBedrock$tickDelay.getBottom() + 12);
         this.doneButton.setY(actionsY);
         this.cancelButton.setY(actionsY);
     }
@@ -123,7 +123,7 @@ public abstract class MixinBedrockCommandMinecartScreen extends AbstractCommandB
         final float delta = graphics.partialTicks();
         super.extractRenderState(graphics);
         if (this.viaFabricPlusBedrock$tickDelay != null) {
-            graphics.text(this.font, Component.translatable("command_block.viafabricplus.tick_delay"), this.width / 2 - 150, 184, 0xFFA0A0A0, false);
+            graphics.text(this.font, Component.translatable("command_block.viafabricplus.tick_delay"), this.width / 2 - 150, 186, 0xFFA0A0A0, false);
         }
     }
 }
