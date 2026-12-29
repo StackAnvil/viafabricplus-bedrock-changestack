@@ -24,6 +24,7 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.misc;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockSkinChange;
 import com.viaversion.viafabricplus.bedrock.screen.BedrockDressingRoomScreen;
+import com.viaversion.viafabricplus.bedrock.screen.BedrockPausePreview;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.layouts.GridLayout;
 import net.minecraft.client.gui.screens.PauseScreen;
@@ -49,5 +50,11 @@ public abstract class MixinPauseScreenDressingRoom extends Screen {
     private void addDressingRoom(final CallbackInfo ci, @Local final GridLayout.RowHelper rows) {
         if (!BedrockSkinChange.available()) return;
         rows.addChild(Button.builder(BedrockDressingRoomScreen.TITLE, _ -> new BedrockDressingRoomScreen().open(this)).width(204).build(), 2);
+    }
+
+    @Inject(method = "createPauseMenu", at = @At("TAIL"))
+    private void addPlayerPreview(final CallbackInfo ci) {
+        final var preview = BedrockPausePreview.create(this.minecraft, this.width, this.height);
+        if (preview != null) this.addRenderableWidget(preview);
     }
 }
