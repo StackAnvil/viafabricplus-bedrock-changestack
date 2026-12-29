@@ -21,10 +21,12 @@
 
 package com.viaversion.viafabricplus.bedrock.render.fog;
 
+import net.pistonmaster.stackanvil.environment.FogSetting;
+import net.pistonmaster.stackanvil.environment.FogStack;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.world.level.material.FogType;
-import net.raphimc.viabedrock.api.model.FogState;
+import net.pistonmaster.stackanvil.environment.FogState;
 import net.raphimc.viabedrock.protocol.data.enums.Dimension;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;

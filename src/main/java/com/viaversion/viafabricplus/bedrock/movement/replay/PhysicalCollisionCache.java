@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.movement.replay;
 
+import net.pistonmaster.stackanvil.movement.MotionVector;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.happyghast.HappyGhast;
@@ -28,11 +29,10 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.raphimc.viabedrock.api.model.CollisionContact;
-import net.raphimc.viabedrock.api.model.MovementCollisionQuery;
+import net.pistonmaster.stackanvil.movement.CollisionContact;
+import net.pistonmaster.stackanvil.movement.MovementCollisionQuery;
 import net.raphimc.viabedrock.api.model.NativeMovementSources;
 import net.raphimc.viabedrock.api.model.NativeActorBoundsMessage;
-import net.raphimc.viabedrock.protocol.model.Position3f;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -42,11 +42,11 @@ import java.util.function.Function;
 
 /** Each execution owns its mutable query cache; retained inputs own immutable geometry. */
 public final class PhysicalCollisionCache {
-    private final Position3f position;
+    private final MotionVector position;
     private CollisionContact.Box bounds;
     private final List<Shape> shapes = new ArrayList<>();
 
-    public PhysicalCollisionCache(final Position3f position, final Snapshot captured) {
+    public PhysicalCollisionCache(final MotionVector position, final Snapshot captured) {
         this.position = position;
         if (captured != null && MovementCollisionQuery.reuses(captured.position, position)) {
             this.bounds = captured.bounds;
@@ -127,7 +127,7 @@ public final class PhysicalCollisionCache {
         }
     }
 
-    public record Snapshot(Position3f position, CollisionContact.Box bounds, List<Shape> shapes) {
+    public record Snapshot(MotionVector position, CollisionContact.Box bounds, List<Shape> shapes) {
         public Snapshot {
             shapes = List.copyOf(shapes);
         }

@@ -30,9 +30,10 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.api.model.ActorSpatialCommand;
-import net.raphimc.viabedrock.api.model.CollisionContact;
+import net.pistonmaster.stackanvil.movement.CollisionContact;
 import net.raphimc.viabedrock.api.model.NativeActorBoundsMessage;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
+import net.pistonmaster.stackanvil.movement.MotionVector;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -157,11 +158,11 @@ class PhysicalColliderSourcesTest {
         }
 
         private PhysicalCollisionCache.Snapshot capture() {
-            return new PhysicalCollisionCache.Snapshot(Position3f.ZERO, this.region, List.of(PhysicalCollisionCache.Shape.actor(this.actor)));
+            return new PhysicalCollisionCache.Snapshot(MotionVector.ZERO, this.region, List.of(PhysicalCollisionCache.Shape.actor(this.actor)));
         }
 
         private AABB refresh(final PhysicalCollisionCache.Snapshot captured) {
-            return new PhysicalCollisionCache(Position3f.ZERO, captured).snapshot().shapes().getFirst().bounds();
+            return new PhysicalCollisionCache(MotionVector.ZERO, captured).snapshot().shapes().getFirst().bounds();
         }
     }
 }

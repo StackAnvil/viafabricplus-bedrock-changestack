@@ -32,7 +32,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
-import net.raphimc.viabedrock.api.model.FlightMovementContext;
+import net.pistonmaster.stackanvil.movement.FlightMovementContext;
 import net.raphimc.viabedrock.api.model.PlayerModeMessage;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;

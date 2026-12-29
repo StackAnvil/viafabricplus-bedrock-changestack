@@ -21,7 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.injection.access;
 
-import com.viaversion.viafabricplus.bedrock.render.light.BedrockLightmapParameters;
+import net.pistonmaster.stackanvil.environment.BedrockLightmapParameters;
 import org.jetbrains.annotations.Nullable;
 
 public interface IBedrockLightmapState {

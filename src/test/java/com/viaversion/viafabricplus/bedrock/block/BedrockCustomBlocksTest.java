@@ -32,9 +32,9 @@ import net.minecraft.network.Connection;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.Shapes;
-import net.raphimc.viabedrock.api.model.CustomBlockOffset;
+import net.pistonmaster.stackanvil.blocks.CustomBlockOffset;
 import net.raphimc.viabedrock.api.model.CustomBlockProperties;
-import net.raphimc.viabedrock.api.model.CustomBlockVisual;
+import net.pistonmaster.stackanvil.blocks.CustomBlockVisual;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.Test;
 

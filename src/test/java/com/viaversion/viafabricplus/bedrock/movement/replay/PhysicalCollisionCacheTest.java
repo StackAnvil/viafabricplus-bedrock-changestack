@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.movement.replay;
 
+import net.pistonmaster.stackanvil.movement.MotionVector;
+import net.raphimc.viabedrock.protocol.model.Position3f;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientChunkCache;
@@ -35,12 +37,11 @@ import net.minecraft.world.entity.animal.happyghast.HappyGhast;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.border.WorldBorder;
-import net.raphimc.viabedrock.api.model.CollisionContact;
+import net.pistonmaster.stackanvil.movement.CollisionContact;
 import net.raphimc.viabedrock.api.model.ActorSpatialCommand;
 import net.raphimc.viabedrock.api.model.NativeMovementSources;
 import net.raphimc.viabedrock.api.model.NativeActorBoundsMessage;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
-import net.raphimc.viabedrock.protocol.model.Position3f;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -73,7 +74,7 @@ final class PhysicalCollisionCacheTest {
                 NativeMovementSources.Interpolation.EMPTY);
         final var risen = new PhysicalCollisionCache.Shape(new AABB(58, 104.05, 68, 62, 108.05, 72), owner);
         final var wall = PhysicalCollisionCache.Shape.fixed(new AABB(61, 107.9, 69, 62, 108.1, 70));
-        final var cache = new PhysicalCollisionCache(Position3f.ZERO, null);
+        final var cache = new PhysicalCollisionCache(MotionVector.ZERO, null);
         cache.gather(new CollisionContact.Box(50F, 100F, 60F, 70F, 115F, 80F), ignored -> List.of(risen, wall));
         final var standing = new AABB(60.2, 108, 70.2, 60.8, 109.8, 70.8);
         assertEquals(0.05, cache.platformLift(standing, 0.25), 1.0E-9);
@@ -89,16 +90,16 @@ final class PhysicalCollisionCacheTest {
         final var newWall = new AABB(3, 0, 0, 4, 2, 1);
         final var calls = new AtomicInteger();
         final var source = new ArrayList<>(List.of(PhysicalCollisionCache.Shape.fixed(oldWall)));
-        final var original = new PhysicalCollisionCache(Position3f.ZERO, null);
+        final var original = new PhysicalCollisionCache(MotionVector.ZERO, null);
         original.gather(query, ignored -> { calls.incrementAndGet(); return source; });
         final var captured = original.snapshot();
         source.clear();
         source.add(PhysicalCollisionCache.Shape.fixed(newWall));
-        final var replay = new PhysicalCollisionCache(new Position3f(0.25F, 0F, 0F), captured);
+        final var replay = new PhysicalCollisionCache(new MotionVector(0.25F, 0F, 0F), captured);
         final var reused = replay.gather(query, ignored -> { calls.incrementAndGet(); return source; });
         assertEquals(1, calls.get());
         assertEquals(List.of(oldWall), reused.stream().map(shape -> shape.bounds()).toList());
-        final var outside = new PhysicalCollisionCache(new Position3f(2F, 0F, 0F), captured);
+        final var outside = new PhysicalCollisionCache(new MotionVector(2F, 0F, 0F), captured);
         final var refreshed = outside.gather(query, ignored -> { calls.incrementAndGet(); return source; });
         assertEquals(2, calls.get());
         assertEquals(List.of(newWall), refreshed.stream().map(shape -> shape.bounds()).toList());
@@ -111,17 +112,17 @@ final class PhysicalCollisionCacheTest {
         final var second = new CollisionContact.Box(0F, 0F, 0F, 2F, 1F, 1F);
         final var oldWall = new AABB(0, 0, 0, 0.25, 1, 1);
         final var addedWall = new AABB(1.5, 0, 0, 1.75, 1, 1);
-        final var original = new PhysicalCollisionCache(Position3f.ZERO, null);
+        final var original = new PhysicalCollisionCache(MotionVector.ZERO, null);
         original.gather(first, ignored -> List.of(PhysicalCollisionCache.Shape.fixed(oldWall)));
         final var captured = original.snapshot();
-        final var replay = new PhysicalCollisionCache(new Position3f(0.5F, 0F, 0F), captured);
+        final var replay = new PhysicalCollisionCache(new MotionVector(0.5F, 0F, 0F), captured);
         final List<CollisionContact.Box> queries = new ArrayList<>();
         replay.gather(second, region -> { queries.add(region); return List.of(PhysicalCollisionCache.Shape.fixed(addedWall)); });
         assertEquals(List.of(new CollisionContact.Box(1.00001F, 0.00001F, 0.00001F, 2F, 1F, 1F)), queries);
         assertEquals(List.of(oldWall, addedWall), boxes(replay.snapshot()));
         assertEquals(List.of(oldWall), boxes(captured));
         replay.gather(second, region -> { fail(); return List.of(); });
-        final var again = new PhysicalCollisionCache(new Position3f(0.5F, 0F, 0F), captured);
+        final var again = new PhysicalCollisionCache(new MotionVector(0.5F, 0F, 0F), captured);
         again.gather(first, region -> { fail(); return List.of(); });
         assertEquals(List.of(oldWall), boxes(again.snapshot()));
     }
@@ -148,23 +149,23 @@ final class PhysicalCollisionCacheTest {
             when(collider.position()).thenReturn(new Vec3(1.5, 0, 0.5));
             when(collider.getBoundingBox()).thenReturn(before);
             final var region = new CollisionContact.Box(0F, -1F, -1F, 4F, 3F, 2F);
-            final var captured = new PhysicalCollisionCache.Snapshot(Position3f.ZERO, region,
+            final var captured = new PhysicalCollisionCache.Snapshot(MotionVector.ZERO, region,
                     List.of(PhysicalCollisionCache.Shape.actor(collider)));
             when(collider.position()).thenReturn(new Vec3(2, 0, 0.5));
             when(collider.getBoundingBox()).thenReturn(after);
             movement.apply(new ActorSpatialCommand(ActorSpatialCommand.Action.MOVE, 7, uuid, lifetime, false, 1,
                     new Position3f(2F, 0F, .5F), (short) 0, 0, true, false, false, 0F));
-            final var moving = new PhysicalCollisionCache(Position3f.ZERO, captured);
+            final var moving = new PhysicalCollisionCache(MotionVector.ZERO, captured);
             moving.gather(region, ignored -> { fail(); return List.of(); });
             assertEquals(List.of(after), boxes(moving.snapshot()));
             assertEquals(List.of(before), boxes(captured));
             when(level.getEntity(7)).thenReturn(mock(Entity.class));
-            final var replacement = new PhysicalCollisionCache(Position3f.ZERO, captured);
+            final var replacement = new PhysicalCollisionCache(MotionVector.ZERO, captured);
             replacement.gather(region, ignored -> { fail(); return List.of(); });
             assertEquals(List.of(before), boxes(replacement.snapshot()));
             when(level.getEntity(7)).thenReturn(collider);
             metadata.when(() -> BedrockActorState.liveLifetime(uuid)).thenReturn(UUID.randomUUID());
-            final var newLifetime = new PhysicalCollisionCache(Position3f.ZERO, captured);
+            final var newLifetime = new PhysicalCollisionCache(MotionVector.ZERO, captured);
             newLifetime.gather(region, ignored -> { fail(); return List.of(); });
             assertEquals(List.of(before), boxes(newLifetime.snapshot()));
         }

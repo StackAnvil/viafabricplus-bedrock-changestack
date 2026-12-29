@@ -21,14 +21,14 @@
 
 package com.viaversion.viafabricplus.bedrock.movement;
 
+import net.pistonmaster.stackanvil.movement.MotionVector;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.raphimc.viabedrock.api.model.CollisionContact;
-import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.pistonmaster.stackanvil.movement.CollisionContact;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -40,27 +40,27 @@ public final class BedrockCollisionContacts {
      * The local player's depenetration flags (0x10 from actor flag 109) select the zero default, so only its own
      * 0.01 allowance remains. A local-player trace observed flags 0x10 and 0.01 on all axes.
      */
-    public static final Position3f LOCAL_PLAYER_ALLOWANCE = new Position3f(0.01F, 0.01F, 0.01F);
+    public static final MotionVector LOCAL_PLAYER_ALLOWANCE = new MotionVector(0.01F, 0.01F, 0.01F);
     /**
      * Native ConfigureDepenetration 0x147b41950 starts from (1, 1, 1) (0x14effd428) for an actor whose depenetration
      * flags have none of 0x1, 0x4 and 0x10 and that excludes no actors, or that has flag 0x8. Other actors start from
      * zero (0x14effdc20). Each axis then takes the larger of that default, the component's own allowance and an
      * optional custom one.
      */
-    public static final Position3f DEFAULT_ALLOWANCE = new Position3f(1F, 1F, 1F);
+    public static final MotionVector DEFAULT_ALLOWANCE = new MotionVector(1F, 1F, 1F);
 
     private BedrockCollisionContacts() {
     }
 
     /** Returns native overlap resolution within the allowance, or null to keep ordinary precise Java contacts. */
-    public static Vec3 recover(final Vec3 requested, final AABB body, final List<VoxelShape> shapes, final Position3f allowance) {
+    public static Vec3 recover(final Vec3 requested, final AABB body, final List<VoxelShape> shapes, final MotionVector allowance) {
         final List<CollisionContact.Box> obstacles = new ArrayList<>();
         for (final VoxelShape shape : shapes) {
             shape.forAllBoxes((minX, minY, minZ, maxX, maxY, maxZ) -> obstacles.add(new CollisionContact.Box(
                     (float) minX, (float) minY, (float) minZ, (float) maxX, (float) maxY, (float) maxZ)));
         }
-        final Position3f resolved = CollisionContact.recover(nativeBox(body),
-                new Position3f((float) requested.x, (float) requested.y, (float) requested.z), obstacles, allowance);
+        final MotionVector resolved = CollisionContact.recover(nativeBox(body),
+                new MotionVector((float) requested.x, (float) requested.y, (float) requested.z), obstacles, allowance);
         return resolved == null ? null : new Vec3(resolved.x(), resolved.y(), resolved.z());
     }
 
@@ -99,7 +99,7 @@ public final class BedrockCollisionContacts {
         private final Direction.Axis axis;
         private final AABB box;
         private final CollisionContact.Box moving;
-        private final Position3f probe;
+        private final MotionVector probe;
         private double distance;
 
         private AxisCollision(final Direction.Axis axis, final AABB box, final double distance) {
@@ -110,9 +110,9 @@ public final class BedrockCollisionContacts {
             // Find the native contact face independently of rounding the Java request to float.
             final float direction = distance > 0 ? Float.MAX_VALUE : -Float.MAX_VALUE;
             this.probe = switch (axis) {
-                case X -> new Position3f(direction, 0F, 0F);
-                case Y -> new Position3f(0F, direction, 0F);
-                case Z -> new Position3f(0F, 0F, direction);
+                case X -> new MotionVector(direction, 0F, 0F);
+                case Y -> new MotionVector(0F, direction, 0F);
+                case Z -> new MotionVector(0F, 0F, direction);
             };
         }
 
@@ -122,7 +122,7 @@ public final class BedrockCollisionContacts {
             if (this.distance == 0) {
                 return;
             }
-            final Position3f clipped = CollisionContact.clip(new CollisionContact.Box((float) minX, (float) minY, (float) minZ,
+            final MotionVector clipped = CollisionContact.clip(new CollisionContact.Box((float) minX, (float) minY, (float) minZ,
                     (float) maxX, (float) maxY, (float) maxZ), this.moving, this.probe);
             if (clipped == this.probe) {
                 return;

@@ -33,7 +33,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.entity.player.Abilities;
 import net.minecraft.world.entity.player.Player;
-import net.raphimc.viabedrock.api.model.FlightMovementContext;
+import net.pistonmaster.stackanvil.movement.FlightMovementContext;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 

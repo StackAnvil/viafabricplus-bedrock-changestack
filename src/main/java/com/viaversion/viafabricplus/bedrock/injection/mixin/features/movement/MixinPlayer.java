@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.movement;
 
+import net.pistonmaster.stackanvil.movement.MotionVector;
+import net.raphimc.viabedrock.api.model.SwimControl;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 
@@ -38,8 +40,7 @@ import net.minecraft.world.food.FoodData;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalStateAccess;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockFlightPhysics;
-import net.raphimc.viabedrock.api.model.FlightMovement;
-import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.pistonmaster.stackanvil.movement.FlightMovement;
 import org.spongepowered.asm.mixin.Unique;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.input.BedrockPlayerModes;
@@ -219,7 +220,7 @@ public abstract class MixinPlayer extends Avatar implements IBedrockFlightMotion
         if (instance instanceof LocalPlayer player && BedrockFlightPhysics.applies(player)
                 && this.viaFabricPlusBedrock$flightMotion != null && this.viaFabricPlusBedrock$flightInputPrepared) {
             final Vec3 motion = this.viaFabricPlusBedrock$flightMotion;
-            final Position3f result = FlightMovement.finish(new Position3f((float) motion.x, (float) motion.y, (float) motion.z),
+            final MotionVector result = FlightMovement.finish(new MotionVector((float) motion.x, (float) motion.y, (float) motion.z),
                     this.viaFabricPlusBedrock$flightFriction, this.viaFabricPlusBedrock$flightInputX, this.viaFabricPlusBedrock$flightInputZ,
                     BedrockMovementEffects.flightContext(player.getId()));
             instance.setDeltaMovement(result.x(), result.y(), result.z());

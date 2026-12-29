@@ -63,6 +63,11 @@ tasks.test {
 dependencies {
     implementation(viaFabricPlusDependency)
 
+    jarInJar("net.pistonmaster.stackanvil:bedrock-camera:0.1.0") { isTransitive = false }
+    jarInJar("net.pistonmaster.stackanvil:bedrock-movement:0.1.0") { isTransitive = false }
+    jarInJar("net.pistonmaster.stackanvil:bedrock-forms:0.1.0") { isTransitive = false }
+    jarInJar("net.pistonmaster.stackanvil:bedrock-environment:0.1.0") { isTransitive = false }
+    jarInJar("net.pistonmaster.stackanvil:bedrock-blocks:0.1.0") { isTransitive = false }
     jarInJar(viaBedrockDependency) {
         exclude(group = "org.joml", module = "joml") // Minecraft provides JOML.
         exclude(group = "com.mojang", module = "brigadier")

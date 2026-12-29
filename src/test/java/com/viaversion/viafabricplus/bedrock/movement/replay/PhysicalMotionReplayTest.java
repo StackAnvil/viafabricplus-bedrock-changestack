@@ -25,7 +25,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonParser;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import net.raphimc.viabedrock.api.model.MovementCorrectionTiming;
+import net.pistonmaster.stackanvil.movement.MovementCorrectionTiming;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;

@@ -22,7 +22,7 @@
 package com.viaversion.viafabricplus.bedrock.camera;
 
 import net.minecraft.world.phys.Vec3;
-import net.raphimc.viabedrock.api.model.CameraPose;
+import net.pistonmaster.stackanvil.camera.CameraPose;
 import net.raphimc.viabedrock.api.model.CameraPositionState;
 import org.junit.jupiter.api.Test;
 

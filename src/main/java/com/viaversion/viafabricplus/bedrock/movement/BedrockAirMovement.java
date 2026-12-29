@@ -26,7 +26,7 @@ import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayContex
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.phys.Vec3;
-import net.raphimc.viabedrock.api.model.MotionFriction;
+import net.pistonmaster.stackanvil.movement.MotionFriction;
 
 /** Ordinary ground and air motion; liquid, glide, flight and mounted paths have separate stages. */
 public final class BedrockAirMovement {

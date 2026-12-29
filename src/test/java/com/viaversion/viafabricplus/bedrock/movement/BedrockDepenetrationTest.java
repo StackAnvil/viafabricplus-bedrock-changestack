@@ -25,9 +25,9 @@ import com.viaversion.viafabricplus.bedrock.movement.BedrockPlayerPosture.SneakS
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
-import net.raphimc.viabedrock.api.model.CollisionContact;
+import net.pistonmaster.stackanvil.movement.CollisionContact;
 import net.raphimc.viabedrock.api.model.PlayerPosture;
-import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.pistonmaster.stackanvil.movement.MotionVector;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -93,9 +93,9 @@ class BedrockDepenetrationTest {
         for (final float expected : new float[]{34.700001F, 34.700001F, 34.700001F}) {
             motionX = BedrockDepenetration.accumulate(motionX, BedrockDepenetration.push(box, world).x);
             final float request = (float) motionX;
-            final Position3f recovered = CollisionContact.recover(new CollisionContact.Box((float) box.minX, (float) box.minY,
-                    (float) box.minZ, (float) box.maxX, (float) box.maxY, (float) box.maxZ), new Position3f(request, -0.0784F, 0F),
-                    obstacles, new Position3f(0.01F, 0.01F, 0.01F));
+            final MotionVector recovered = CollisionContact.recover(new CollisionContact.Box((float) box.minX, (float) box.minY,
+                    (float) box.minZ, (float) box.maxX, (float) box.maxY, (float) box.maxZ), new MotionVector(request, -0.0784F, 0F),
+                    obstacles, new MotionVector(0.01F, 0.01F, 0.01F));
             // Without a recovery, the deep column overlap does not block and the floor stops the fall.
             final float resolved = recovered == null ? request : recovered.x();
             final var moved = BedrockMovementPosition.advance(box, new Vec3(resolved, 0, 0));

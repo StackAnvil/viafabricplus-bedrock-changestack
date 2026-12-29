@@ -23,7 +23,7 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
 import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraShake;
 import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraPosition;
-import net.raphimc.viabedrock.api.model.CameraPose;
+import net.pistonmaster.stackanvil.camera.CameraPose;
 import net.raphimc.viabedrock.api.model.CameraPositionState;
 
 import net.minecraft.client.Camera;

@@ -23,8 +23,8 @@ package com.viaversion.viafabricplus.bedrock.camera;
 
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
-import net.raphimc.viabedrock.api.model.CameraAvoidance;
-import net.raphimc.viabedrock.api.model.CameraPose.Vector;
+import net.pistonmaster.stackanvil.camera.CameraAvoidance;
+import net.pistonmaster.stackanvil.camera.CameraPose.Vector;
 
 /**
  * The distance of the ordinary third-person camera from its pivot. The vanilla {@code minecraft:third_person} and

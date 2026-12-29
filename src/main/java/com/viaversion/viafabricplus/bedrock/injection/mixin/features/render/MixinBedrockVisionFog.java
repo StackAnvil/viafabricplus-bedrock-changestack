@@ -27,7 +27,7 @@ import com.llamalad7.mixinextras.sugar.Local;
 import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import com.viaversion.viafabricplus.bedrock.render.light.BedrockLightmapExtractor;
-import com.viaversion.viafabricplus.bedrock.render.light.BedrockLightmapMath;
+import net.pistonmaster.stackanvil.environment.BedrockLightmapMath;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;

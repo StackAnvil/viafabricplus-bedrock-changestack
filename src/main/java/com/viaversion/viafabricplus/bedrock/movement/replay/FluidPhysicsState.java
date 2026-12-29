@@ -25,7 +25,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.phys.Vec3;
-import net.raphimc.viabedrock.api.model.FluidCurrent;
+import net.pistonmaster.stackanvil.movement.FluidCurrent;
 
 import java.util.List;
 

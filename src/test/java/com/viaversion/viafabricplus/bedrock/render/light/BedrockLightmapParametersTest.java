@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.render.light;
 
+import net.pistonmaster.stackanvil.environment.BedrockLightmapParameters;
 import org.junit.jupiter.api.Test;
 
 import java.nio.ByteBuffer;
@@ -43,9 +44,9 @@ class BedrockLightmapParametersTest {
             parameters.skyFactor(), parameters.gammaFactor(), parameters.darknessPulse() + 0.01F, parameters.nightVision(), parameters.neutralSky(),
             parameters.end(), parameters.endFlash(), parameters.underwater()));
         levels[12] = 0F;
-        final ByteBuffer buffer = ByteBuffer.allocateDirect(BedrockLightmapParameters.UNIFORM_SIZE).order(ByteOrder.nativeOrder());
-        parameters.write(buffer);
-        assertEquals(112, BedrockLightmapParameters.UNIFORM_SIZE);
+        final ByteBuffer buffer = ByteBuffer.allocateDirect(LightmapUniform.UNIFORM_SIZE).order(ByteOrder.nativeOrder());
+        LightmapUniform.write(parameters, buffer);
+        assertEquals(112, LightmapUniform.UNIFORM_SIZE);
         assertEquals(0.7F, buffer.getFloat(0));
         assertEquals(0.8F, buffer.getFloat(12));
         for (int index = 0; index < 16; index++) assertEquals(index / 15F, buffer.getFloat(16 + index * Float.BYTES));

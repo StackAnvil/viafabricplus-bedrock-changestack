@@ -21,17 +21,18 @@
 
 package com.viaversion.viafabricplus.bedrock.camera;
 
+import net.raphimc.viabedrock.api.model.CameraFovStateCodec;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
-import net.raphimc.viabedrock.api.model.CameraFovState;
+import net.pistonmaster.stackanvil.camera.CameraFovState;
 
 public record CameraFovPayload(CameraFovState state) implements CustomPacketPayload {
     public static final Type<CameraFovPayload> TYPE = new Type<>(Identifier.parse(CameraFovState.CHANNEL));
     public static final StreamCodec<RegistryFriendlyByteBuf, CameraFovPayload> CODEC = CustomPacketPayload.codec(
-            (payload, buffer) -> CameraFovState.TYPE.write(buffer, payload.state),
-            buffer -> new CameraFovPayload(CameraFovState.TYPE.read(buffer)));
+            (payload, buffer) -> CameraFovStateCodec.TYPE.write(buffer, payload.state),
+            buffer -> new CameraFovPayload(CameraFovStateCodec.TYPE.read(buffer)));
 
     @Override
     public Type<CameraFovPayload> type() { return TYPE; }

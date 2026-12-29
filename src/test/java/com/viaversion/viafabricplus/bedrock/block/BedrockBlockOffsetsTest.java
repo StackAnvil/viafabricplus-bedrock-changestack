@@ -23,7 +23,7 @@ package com.viaversion.viafabricplus.bedrock.block;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockBehaviour;
-import net.raphimc.viabedrock.api.model.CustomBlockOffset;
+import net.pistonmaster.stackanvil.blocks.CustomBlockOffset;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

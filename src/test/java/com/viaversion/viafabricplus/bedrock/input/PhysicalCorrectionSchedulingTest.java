@@ -31,7 +31,7 @@ import net.minecraft.SharedConstants;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.server.Bootstrap;
-import net.raphimc.viabedrock.api.model.MovementCorrectionTiming;
+import net.pistonmaster.stackanvil.movement.MovementCorrectionTiming;
 import net.raphimc.viabedrock.api.model.PlayerCorrection;
 import net.raphimc.viabedrock.protocol.model.Position2f;
 import net.raphimc.viabedrock.protocol.model.Position3f;

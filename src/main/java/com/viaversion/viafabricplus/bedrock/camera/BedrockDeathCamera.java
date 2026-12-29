@@ -21,10 +21,10 @@
 
 package com.viaversion.viafabricplus.bedrock.camera;
 
-import net.raphimc.viabedrock.api.model.CameraAvoidance;
+import net.pistonmaster.stackanvil.camera.CameraAvoidance;
 import net.raphimc.viabedrock.api.model.CameraFollowRuntime;
-import net.raphimc.viabedrock.api.model.CameraOrbit;
-import net.raphimc.viabedrock.api.model.CameraPose;
+import net.pistonmaster.stackanvil.camera.CameraOrbit;
+import net.pistonmaster.stackanvil.camera.CameraPose;
 import net.raphimc.viabedrock.api.model.CameraPositionState;
 import net.raphimc.viabedrock.api.model.PlayerPosture;
 import net.pistonmaster.cubeconverter.molang.BedrockTrigonometry;

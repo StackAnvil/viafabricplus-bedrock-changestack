@@ -24,10 +24,10 @@ package com.viaversion.viafabricplus.bedrock.camera;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import java.util.Collections;
 import java.util.List;
-import net.raphimc.viabedrock.api.model.CameraShakeState;
-import net.raphimc.viabedrock.api.model.CameraShakeState.Command;
-import net.raphimc.viabedrock.api.model.CameraShakeState.Event;
-import net.raphimc.viabedrock.api.model.CameraShakeState.Snapshot;
+import net.pistonmaster.stackanvil.camera.CameraShakeState;
+import net.pistonmaster.stackanvil.camera.CameraShakeState.Command;
+import net.pistonmaster.stackanvil.camera.CameraShakeState.Event;
+import net.pistonmaster.stackanvil.camera.CameraShakeState.Snapshot;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 

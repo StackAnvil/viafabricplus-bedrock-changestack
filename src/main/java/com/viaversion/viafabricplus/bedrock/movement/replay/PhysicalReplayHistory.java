@@ -21,7 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.movement.replay;
 
-import net.raphimc.viabedrock.api.model.MovementCorrectionTiming;
+import net.pistonmaster.stackanvil.movement.MovementCorrectionTiming;
 import net.raphimc.viabedrock.api.model.PlayerModeTiming;
 
 import java.util.ArrayList;

@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.render.light;
 
+import net.pistonmaster.stackanvil.environment.BedrockLightmapMath;
+import net.pistonmaster.stackanvil.environment.BedrockLightmapParameters;
 import com.viaversion.viafabricplus.bedrock.render.EglTestContext;
 import java.io.IOException;
 import java.io.InputStream;
@@ -61,8 +63,8 @@ final class BedrockTerrainLightGpuTest {
                 texture(lightmap, 16, 16, GL_LINEAR);
                 draw(framebuffer, lightmap, 16, 16);
                 glUseProgram(builder);
-                final ByteBuffer data = ByteBuffer.allocateDirect(BedrockLightmapParameters.UNIFORM_SIZE).order(ByteOrder.nativeOrder());
-                parameters.write(data);
+                final ByteBuffer data = ByteBuffer.allocateDirect(LightmapUniform.UNIFORM_SIZE).order(ByteOrder.nativeOrder());
+                LightmapUniform.write(parameters, data);
                 data.rewind();
                 glBindBuffer(GL_UNIFORM_BUFFER, uniforms);
                 glBufferData(GL_UNIFORM_BUFFER, data, GL_STATIC_DRAW);

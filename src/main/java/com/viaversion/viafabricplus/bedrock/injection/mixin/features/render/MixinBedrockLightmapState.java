@@ -22,7 +22,7 @@
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockLightmapState;
-import com.viaversion.viafabricplus.bedrock.render.light.BedrockLightmapParameters;
+import net.pistonmaster.stackanvil.environment.BedrockLightmapParameters;
 import net.minecraft.client.renderer.state.LightmapRenderState;
 import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;

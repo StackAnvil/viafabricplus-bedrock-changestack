@@ -27,7 +27,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
-import net.raphimc.viabedrock.api.model.CameraPose;
+import net.pistonmaster.stackanvil.camera.CameraPose;
 import net.raphimc.viabedrock.protocol.model.Position2f;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.provider.CameraRotationProvider;

@@ -26,7 +26,7 @@ import com.mojang.blaze3d.audio.ListenerTransform;
 import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraPosition;
 import net.minecraft.client.sounds.SoundEngine;
 import net.minecraft.world.phys.Vec3;
-import net.raphimc.viabedrock.api.model.CameraPose;
+import net.pistonmaster.stackanvil.camera.CameraPose;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 

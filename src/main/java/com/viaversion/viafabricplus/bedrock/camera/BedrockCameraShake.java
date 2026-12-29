@@ -23,8 +23,8 @@ package com.viaversion.viafabricplus.bedrock.camera;
 
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 
-import net.raphimc.viabedrock.api.model.CameraShakeState;
-import net.raphimc.viabedrock.api.model.CameraShakeTimeline;
+import net.pistonmaster.stackanvil.camera.CameraShakeState;
+import net.pistonmaster.stackanvil.camera.CameraShakeTimeline;
 
 /** Supplies the shared queue model with the rendering client's clock and preference. */
 public final class BedrockCameraShake {

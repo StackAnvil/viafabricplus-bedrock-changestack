@@ -22,7 +22,7 @@
 package com.viaversion.viafabricplus.bedrock.block;
 
 import com.google.gson.JsonParser;
-import net.raphimc.viabedrock.api.model.CustomBlockOffset;
+import net.pistonmaster.stackanvil.blocks.CustomBlockOffset;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -32,7 +32,7 @@ import net.minecraft.server.packs.repository.PackSource;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.raphimc.viabedrock.api.model.CustomBlockProperties;
-import net.raphimc.viabedrock.api.model.CustomBlockVisual;
+import net.pistonmaster.stackanvil.blocks.CustomBlockVisual;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 

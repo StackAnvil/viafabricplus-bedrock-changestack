@@ -21,9 +21,9 @@
 
 package com.viaversion.viafabricplus.bedrock.movement;
 
+import net.pistonmaster.stackanvil.movement.MotionVector;
 import net.minecraft.world.phys.Vec3;
-import net.raphimc.viabedrock.api.model.WaterMovement;
-import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.pistonmaster.stackanvil.movement.WaterMovement;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -78,7 +78,7 @@ final class BedrockMoveRelativeTest {
         final Vec3 motion = new Vec3(0F, 0F, Float.intBitsToFloat(0x3DC9C7B8));
         final Vec3 accelerated = BedrockMoveRelative.accelerate(motion, new Vec3(0F, 0F, 0.98F), 0.02F, 0F);
         assertMotion(0x00000000, 0x00000000, 0x3DF1EBC4, accelerated);
-        final Position3f damped = WaterMovement.damp(new Position3f((float) accelerated.x, (float) accelerated.y, (float) accelerated.z),
+        final MotionVector damped = WaterMovement.damp(new MotionVector((float) accelerated.x, (float) accelerated.y, (float) accelerated.z),
                 0, true, false, 0.8F, false);
         assertEquals(0x3DC1896A, Float.floatToRawIntBits(damped.z()));
     }

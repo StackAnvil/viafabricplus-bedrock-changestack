@@ -42,7 +42,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.BiPredicate;
-import net.raphimc.viabedrock.api.model.CameraEase;
+import net.pistonmaster.stackanvil.camera.CameraEase;
 
 /** Per-control animation managers with native next-track and play/reset event semantics. */
 public final class NativeUiAnimations implements NativeUiLayout.Dimensions {

@@ -21,9 +21,9 @@
 
 package com.viaversion.viafabricplus.bedrock.camera;
 
-import net.raphimc.viabedrock.api.model.CameraFovState;
-import net.raphimc.viabedrock.api.model.CameraFovState.Value;
-import net.raphimc.viabedrock.api.model.CameraFovTimeline;
+import net.pistonmaster.stackanvil.camera.CameraFovState;
+import net.pistonmaster.stackanvil.camera.CameraFovState.Value;
+import net.pistonmaster.stackanvil.camera.CameraFovTimeline;
 
 import java.util.ArrayDeque;
 import java.util.Deque;

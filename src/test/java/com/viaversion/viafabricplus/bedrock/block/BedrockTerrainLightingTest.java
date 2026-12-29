@@ -34,7 +34,7 @@ import net.minecraft.world.level.CardinalLighting;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.raphimc.viabedrock.api.model.CustomBlockLighting;
+import net.pistonmaster.stackanvil.blocks.CustomBlockLighting;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;

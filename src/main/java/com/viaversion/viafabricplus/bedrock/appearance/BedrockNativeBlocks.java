@@ -34,7 +34,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import net.raphimc.viabedrock.api.model.NativeBlockIdentifiers;
-import net.raphimc.viabedrock.api.model.NativeBlockGeometry;
+import net.pistonmaster.stackanvil.blocks.NativeBlockGeometry;
 import net.raphimc.viabedrock.api.model.NativeBlockView;
 
 /** Client lifecycle adapter for the core's authoritative block mirror. */

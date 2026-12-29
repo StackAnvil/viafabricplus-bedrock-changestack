@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.movement.replay;
 
+import net.pistonmaster.stackanvil.movement.MotionVector;
 import com.google.common.collect.ImmutableList;
 import com.viaversion.viafabricplus.bedrock.input.BedrockHorseMovement;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
@@ -40,10 +41,9 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.raphimc.viabedrock.api.model.CollisionContact;
-import net.raphimc.viabedrock.api.model.MovementCollisionQuery;
-import net.raphimc.viabedrock.api.model.MovementCollisionWorld;
-import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.pistonmaster.stackanvil.movement.CollisionContact;
+import net.pistonmaster.stackanvil.movement.MovementCollisionQuery;
+import net.pistonmaster.stackanvil.movement.MovementCollisionWorld;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -70,8 +70,8 @@ public final class PhysicalCollisions {
     public static Vec3 collide(final Entity actor, final Vec3 requested, final Function<Vec3, Vec3> original) {
         final PhysicalCollisionCache cache = PhysicalReplayContext.collisions(actor);
         if (cache == null) return original.apply(requested);
-        final Position3f motion = position(requested);
-        final Position3f capped = MovementCollisionQuery.cap(motion);
+        final MotionVector motion = position(requested);
+        final MotionVector capped = MovementCollisionQuery.cap(motion);
         // Preserve precise Java contact boundaries unless the native request actually hits its motion cap.
         final Vec3 effective = capped == motion ? requested : new Vec3(capped.x(), capped.y(), capped.z());
         final Move previous = CURRENT.get();
@@ -133,12 +133,12 @@ public final class PhysicalCollisions {
      * The overlap that native ActorMove resolves in this move, or null to keep Java's contacts. ConfigureDepenetration
      * 0x147b41950 writes it to the move request (+0x48) that ActorMove 0x147b42620 passes to the contact kernel.
      */
-    private static Position3f depenetrationAllowance(final Entity actor, final boolean nativeOrder) {
+    private static MotionVector depenetrationAllowance(final Entity actor, final boolean nativeOrder) {
         if (nativeOrder) return BedrockCollisionContacts.LOCAL_PLAYER_ALLOWANCE;
         return actor instanceof AbstractHorse horse && BedrockHorseMovement.applies(horse) ? BedrockCollisionContacts.DEFAULT_ALLOWANCE : null;
     }
 
-    private static Vec3 supported(final Entity actor, final Vec3 effective, final Position3f request, final List<VoxelShape> shapes) {
+    private static Vec3 supported(final Entity actor, final Vec3 effective, final MotionVector request, final List<VoxelShape> shapes) {
         final List<CollisionContact.Box> colliders = new ArrayList<>();
         if (shapes != null) {
             for (VoxelShape shape : shapes) {
@@ -195,8 +195,8 @@ public final class PhysicalCollisions {
         shape.forAllBoxes((minX, minY, minZ, maxX, maxY, maxZ) -> target.add(PhysicalCollisionCache.Shape.fixed(new AABB(minX, minY, minZ, maxX, maxY, maxZ))));
     }
 
-    static Position3f position(final Vec3 position) {
-        return new Position3f((float) position.x, (float) position.y, (float) position.z);
+    static MotionVector position(final Vec3 position) {
+        return new MotionVector((float) position.x, (float) position.y, (float) position.z);
     }
 
     private static AABB box(final CollisionContact.Box box) {
@@ -219,5 +219,5 @@ public final class PhysicalCollisions {
     }
 
     private record Move(Entity actor, PhysicalCollisionCache cache, CollisionContact.Box query, boolean nativeOrder, boolean nativeAxes,
-                        Position3f allowance) {}
+                        MotionVector allowance) {}
 }

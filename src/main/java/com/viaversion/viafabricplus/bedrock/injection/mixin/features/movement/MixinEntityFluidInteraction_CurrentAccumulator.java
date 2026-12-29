@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.movement;
 
+import net.pistonmaster.stackanvil.movement.MotionVector;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.movement.replay.FluidPhysicsState;
@@ -29,8 +30,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityFluidInteraction;
 import net.minecraft.world.phys.Vec3;
-import net.raphimc.viabedrock.api.model.FluidCurrent;
-import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.pistonmaster.stackanvil.movement.FluidCurrent;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -85,8 +85,8 @@ public abstract class MixinEntityFluidInteraction_CurrentAccumulator implements 
     private void getBedrockImpulse(final Entity entity, final double strength, final CallbackInfoReturnable<Vec3> ci) {
         if (!BedrockInputPermissions.isBedrockConnection()) return;
         final Vec3 motion = entity.getDeltaMovement();
-        final Position3f entering = new Position3f((float) motion.x, (float) motion.y, (float) motion.z);
-        final Position3f result = this.bedrockCurrent.apply(entering, this.nativeStrength);
+        final MotionVector entering = new MotionVector((float) motion.x, (float) motion.y, (float) motion.z);
+        final MotionVector result = this.bedrockCurrent.apply(entering, this.nativeStrength);
         ci.setReturnValue(result == entering ? Vec3.ZERO : new Vec3(result.x(), result.y(), result.z()).subtract(motion));
     }
 }

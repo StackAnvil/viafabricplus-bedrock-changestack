@@ -21,17 +21,18 @@
 
 package com.viaversion.viafabricplus.bedrock.input;
 
+import net.raphimc.viabedrock.api.model.FlightMovementContextCodec;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
-import net.raphimc.viabedrock.api.model.FlightMovementContext;
+import net.pistonmaster.stackanvil.movement.FlightMovementContext;
 
 public record FlightMovementPayload(FlightMovementContext context) implements CustomPacketPayload {
     public static final Type<FlightMovementPayload> TYPE = new Type<>(Identifier.parse(FlightMovementContext.CHANNEL));
     public static final StreamCodec<RegistryFriendlyByteBuf, FlightMovementPayload> CODEC = CustomPacketPayload.codec(
-            (payload, buffer) -> FlightMovementContext.TYPE.write(buffer, payload.context),
-            buffer -> new FlightMovementPayload(FlightMovementContext.TYPE.read(buffer)));
+            (payload, buffer) -> FlightMovementContextCodec.TYPE.write(buffer, payload.context),
+            buffer -> new FlightMovementPayload(FlightMovementContextCodec.TYPE.read(buffer)));
 
     @Override
     public Type<FlightMovementPayload> type() {

@@ -24,7 +24,7 @@ package com.viaversion.viafabricplus.bedrock.camera;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.raphimc.viabedrock.api.model.CameraFollowRuntime;
-import net.raphimc.viabedrock.api.model.CameraPose;
+import net.pistonmaster.stackanvil.camera.CameraPose;
 import net.raphimc.viabedrock.api.model.PlayerPosture;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;

@@ -22,7 +22,7 @@
 package com.viaversion.viafabricplus.bedrock.camera;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.raphimc.viabedrock.api.model.CameraFadeState;
+import net.pistonmaster.stackanvil.camera.CameraFadeState;
 
 public final class BedrockCameraFade {
     private static CameraFadeState state = CameraFadeState.EMPTY;

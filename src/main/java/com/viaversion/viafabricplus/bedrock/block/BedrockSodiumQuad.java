@@ -21,7 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.block;
 
-import net.raphimc.viabedrock.api.model.CustomBlockLighting;
+import net.pistonmaster.stackanvil.blocks.CustomBlockLighting;
 
 /** Native material retained by Sodium's reusable quad representation. */
 public interface BedrockSodiumQuad {

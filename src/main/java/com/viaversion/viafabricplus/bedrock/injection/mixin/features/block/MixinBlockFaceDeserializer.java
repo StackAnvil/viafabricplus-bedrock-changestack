@@ -21,13 +21,14 @@
 
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.block;
 
+import net.raphimc.viabedrock.api.model.BlockLightingJson;
 import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonDeserializationContext;
 import com.viaversion.viafabricplus.bedrock.block.BedrockBlockFace;
 import net.minecraft.client.resources.model.cuboid.CuboidFace;
 import net.raphimc.viabedrock.api.model.CustomBlockCulling;
-import net.raphimc.viabedrock.api.model.CustomBlockLighting;
+import net.pistonmaster.stackanvil.blocks.CustomBlockLighting;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -45,7 +46,7 @@ public abstract class MixinBlockFaceDeserializer {
         }
         final JsonElement lighting = json.getAsJsonObject().get(CustomBlockLighting.KEY);
         if (lighting != null) {
-            ((BedrockBlockFace) (Object) cir.getReturnValue()).viaFabricPlusBedrock$lighting(CustomBlockLighting.fromJson(GsonTrees.toViaVersion(lighting).getAsJsonObject()));
+            ((BedrockBlockFace) (Object) cir.getReturnValue()).viaFabricPlusBedrock$lighting(BlockLightingJson.fromJson(GsonTrees.toViaVersion(lighting).getAsJsonObject()));
         }
     }
 }

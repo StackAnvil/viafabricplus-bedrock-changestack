@@ -28,8 +28,8 @@ import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.level.CardinalLighting;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.state.BlockState;
-import net.raphimc.viabedrock.api.model.CustomBlockFaceLighting;
-import net.raphimc.viabedrock.api.model.CustomBlockLighting;
+import net.pistonmaster.stackanvil.blocks.CustomBlockFaceLighting;
+import net.pistonmaster.stackanvil.blocks.CustomBlockLighting;
 
 /** Adapts client world and physical quad coordinates to the shared native face lighting calculation. */
 public final class BedrockTerrainLighting {

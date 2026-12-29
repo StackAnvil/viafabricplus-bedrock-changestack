@@ -29,7 +29,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.api.model.CameraMovement;
-import net.raphimc.viabedrock.api.model.CameraPose;
+import net.pistonmaster.stackanvil.camera.CameraPose;
 import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.Control_Scheme;
 import net.raphimc.viabedrock.protocol.model.Position2f;

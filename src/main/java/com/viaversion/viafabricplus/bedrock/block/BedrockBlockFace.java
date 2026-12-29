@@ -22,7 +22,7 @@
 package com.viaversion.viafabricplus.bedrock.block;
 
 import net.raphimc.viabedrock.api.model.CustomBlockCulling;
-import net.raphimc.viabedrock.api.model.CustomBlockLighting;
+import net.pistonmaster.stackanvil.blocks.CustomBlockLighting;
 
 import java.util.List;
 

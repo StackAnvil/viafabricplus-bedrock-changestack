@@ -21,7 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.movement;
 
-import net.raphimc.viabedrock.api.model.CollisionContact;
+import net.pistonmaster.stackanvil.movement.CollisionContact;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

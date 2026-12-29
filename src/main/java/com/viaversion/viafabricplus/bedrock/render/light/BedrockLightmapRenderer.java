@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.render.light;
 
+import net.pistonmaster.stackanvil.environment.BedrockLightmapParameters;
 import net.minecraft.client.renderer.RenderPassLayouts;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
@@ -49,11 +50,11 @@ public final class BedrockLightmapRenderer implements AutoCloseable {
         .build();
 
     private final MappableRingBuffer uniforms = new MappableRingBuffer(() -> "Bedrock lightmap UBO",
-        GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, BedrockLightmapParameters.UNIFORM_SIZE);
+        GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, LightmapUniform.UNIFORM_SIZE);
 
     public void render(final GpuTextureView texture, final BedrockLightmapParameters parameters) {
         try (final var mapped = this.uniforms.currentBuffer().map(false, true)) {
-            parameters.write(mapped.data());
+            LightmapUniform.write(parameters, mapped.data());
         }
         final var encoder = RenderSystem.getDevice().createCommandEncoder();
         try (final RenderPass pass = encoder.createRenderPass(() -> "Update Bedrock light", RenderPassLayouts.COLOR_ONLY, texture, Optional.empty())) {

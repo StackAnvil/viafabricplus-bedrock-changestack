@@ -21,9 +21,14 @@
 
 package com.viaversion.viafabricplus.bedrock.render.fog;
 
+import net.pistonmaster.stackanvil.environment.FogFrame;
+import net.pistonmaster.stackanvil.environment.FogSetting;
+import net.pistonmaster.stackanvil.environment.FogStack;
+import net.pistonmaster.stackanvil.environment.FogTransition;
+import net.pistonmaster.stackanvil.environment.SubmergedDim;
 import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import com.viaversion.viafabricplus.bedrock.render.light.BedrockLightmapExtractor;
-import com.viaversion.viafabricplus.bedrock.render.light.BedrockLightmapMath;
+import net.pistonmaster.stackanvil.environment.BedrockLightmapMath;
 import com.viaversion.viafabricplus.bedrock.render.light.BedrockWaterSurface;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockEndSkyTexture;
 import java.util.ArrayList;
@@ -45,7 +50,7 @@ import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.material.FogType;
-import net.raphimc.viabedrock.api.model.FogState;
+import net.pistonmaster.stackanvil.environment.FogState;
 import net.raphimc.viabedrock.protocol.data.enums.Dimension;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;

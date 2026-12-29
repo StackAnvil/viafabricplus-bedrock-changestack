@@ -33,7 +33,7 @@ import com.viaversion.viafabricplus.bedrock.movement.BedrockTeleportTravel;
 import com.viaversion.viafabricplus.bedrock.movement.ChunkColumnPayload;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayContext;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalState;
-import net.raphimc.viabedrock.api.model.FlightMovementContext;
+import net.pistonmaster.stackanvil.movement.FlightMovementContext;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;

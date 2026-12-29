@@ -39,7 +39,7 @@ import net.minecraft.world.entity.EntityFluidInteraction;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.phys.AABB;
-import net.raphimc.viabedrock.api.model.FluidCurrent;
+import net.pistonmaster.stackanvil.movement.FluidCurrent;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;

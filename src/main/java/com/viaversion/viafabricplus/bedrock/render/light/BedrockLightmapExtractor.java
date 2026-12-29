@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.render.light;
 
+import net.pistonmaster.stackanvil.environment.BedrockLightmapMath;
+import net.pistonmaster.stackanvil.environment.BedrockLightmapParameters;
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockLightmapWeather;

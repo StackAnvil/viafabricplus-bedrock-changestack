@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.movement;
 
+import net.raphimc.viabedrock.api.model.SwimControl;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockFlightMotion;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.input.BedrockMovementEffects;
@@ -29,8 +30,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Player;
-import net.raphimc.viabedrock.api.model.FlightMovement;
-import net.raphimc.viabedrock.api.model.WaterMovement;
+import net.pistonmaster.stackanvil.movement.FlightMovement;
+import net.pistonmaster.stackanvil.movement.WaterMovement;
 
 public final class BedrockFlightPhysics {
     private BedrockFlightPhysics() {
@@ -58,7 +59,7 @@ public final class BedrockFlightPhysics {
         final var motion = player.getDeltaMovement();
         // Normal descent remains WantDown. Java has no independent WantDownSlow binding.
         final float vertical = WaterMovement.swimmingVertical((float) motion.y,
-                WaterMovement.swimmingLookY(player.getXRot(), player.xRotO),
+                SwimControl.swimmingLookY(player.getXRot(), player.xRotO),
                 true, true, material.isAir(), material.liquid(), false);
         player.setDeltaMovement(motion.x, vertical, motion.z);
     }

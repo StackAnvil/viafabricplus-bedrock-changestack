@@ -24,7 +24,7 @@ package com.viaversion.viafabricplus.bedrock.block;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.phys.Vec3;
-import net.raphimc.viabedrock.api.model.CustomBlockOffset;
+import net.pistonmaster.stackanvil.blocks.CustomBlockOffset;
 
 /** Shares the native random offset between the rendered model and its physical shape. */
 public final class BedrockBlockOffsets {

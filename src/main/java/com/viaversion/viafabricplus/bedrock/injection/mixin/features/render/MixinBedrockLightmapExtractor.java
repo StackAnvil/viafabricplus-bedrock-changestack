@@ -23,7 +23,7 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockLightmapState;
 import com.viaversion.viafabricplus.bedrock.render.light.BedrockLightmapExtractor;
-import com.viaversion.viafabricplus.bedrock.render.light.BedrockLightmapParameters;
+import net.pistonmaster.stackanvil.environment.BedrockLightmapParameters;
 import com.viaversion.viafabricplus.bedrock.render.light.BedrockTerrainLight;
 import java.util.Objects;
 import net.minecraft.client.Minecraft;

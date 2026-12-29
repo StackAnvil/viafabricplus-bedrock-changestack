@@ -22,7 +22,7 @@
 package com.viaversion.viafabricplus.bedrock.injection.mixin.compat.sodium;
 
 import com.viaversion.viafabricplus.bedrock.block.BedrockSodiumQuad;
-import net.raphimc.viabedrock.api.model.CustomBlockLighting;
+import net.pistonmaster.stackanvil.blocks.CustomBlockLighting;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Unique;

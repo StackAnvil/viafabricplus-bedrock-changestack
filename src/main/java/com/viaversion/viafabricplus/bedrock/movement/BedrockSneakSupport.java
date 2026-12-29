@@ -21,8 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.movement;
 
-import net.raphimc.viabedrock.api.model.CollisionContact;
-import net.raphimc.viabedrock.api.model.MotionFriction;
+import net.pistonmaster.stackanvil.movement.CollisionContact;
+import net.pistonmaster.stackanvil.movement.MotionFriction;
 
 import java.util.List;
 

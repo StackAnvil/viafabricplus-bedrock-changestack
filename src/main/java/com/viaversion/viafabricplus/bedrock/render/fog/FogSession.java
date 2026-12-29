@@ -22,7 +22,7 @@
 package com.viaversion.viafabricplus.bedrock.render.fog;
 
 import java.util.Map;
-import net.raphimc.viabedrock.api.model.FogState;
+import net.pistonmaster.stackanvil.environment.FogState;
 
 /** Queued network callbacks cannot restore a previous connection's resources or commands. */
 final class FogSession {

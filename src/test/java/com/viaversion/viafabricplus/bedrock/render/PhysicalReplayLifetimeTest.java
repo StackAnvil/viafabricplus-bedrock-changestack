@@ -32,11 +32,12 @@ import net.minecraft.server.Bootstrap;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.raphimc.viabedrock.api.model.CollisionContact;
+import net.pistonmaster.stackanvil.movement.CollisionContact;
 import net.raphimc.viabedrock.api.model.ActorSpatialCommand;
 import net.raphimc.viabedrock.api.model.NativeActorBoundsMessage;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
+import net.pistonmaster.stackanvil.movement.MotionVector;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -76,7 +77,7 @@ final class PhysicalReplayLifetimeTest {
                 PhysicalReplayContext.actor(fixture.uuid, fixture.original);
                 assertSame(fixture.original, BedrockActorState.state(fixture.uuid));
                 assertFalse(physical.valid(mock(LocalPlayer.class)));
-                final var replay = new PhysicalCollisionCache(Position3f.ZERO, captured);
+                final var replay = new PhysicalCollisionCache(MotionVector.ZERO, captured);
                 assertEquals(fixture.retained, replay.snapshot().shapes().getFirst().bounds());
                 assertSame(fixture.original, BedrockActorState.state(fixture.uuid));
             }
@@ -101,7 +102,7 @@ final class PhysicalReplayLifetimeTest {
             try (var ignored = PhysicalReplayContext.enter(fixture.level, null, Set.of(fixture.actor))) {
                 PhysicalReplayContext.actor(fixture.uuid, fixture.original);
                 assertTrue(physical.valid(mock(LocalPlayer.class)));
-                assertEquals(bounds, new PhysicalCollisionCache(Position3f.ZERO, captured).snapshot().shapes().getFirst().bounds());
+                assertEquals(bounds, new PhysicalCollisionCache(MotionVector.ZERO, captured).snapshot().shapes().getFirst().bounds());
                 assertSame(fixture.original, BedrockActorState.state(fixture.uuid));
             }
             assertSame(current, BedrockActorState.state(fixture.uuid));
@@ -156,7 +157,7 @@ final class PhysicalReplayLifetimeTest {
             BedrockActorState.apply(new NativeActorBoundsMessage(this.uuid, this.lifetime, false, 1F, 2F), null);
             BedrockActorState.apply(new ActorSpatialCommand(ActorSpatialCommand.Action.MOVE, 7, this.uuid, this.lifetime, false, 0,
                     new Position3f(1.5F, 0F, .5F), (short) 0, 0, true, false, false, 0F), null);
-            return new PhysicalCollisionCache.Snapshot(Position3f.ZERO, new CollisionContact.Box(0, -1, -1, 4, 3, 2),
+            return new PhysicalCollisionCache.Snapshot(MotionVector.ZERO, new CollisionContact.Box(0, -1, -1, 4, 3, 2),
                     List.of(PhysicalCollisionCache.Shape.actor(this.actor)));
         }
 

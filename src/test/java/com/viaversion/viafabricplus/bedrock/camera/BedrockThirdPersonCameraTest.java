@@ -21,8 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.camera;
 
-import net.raphimc.viabedrock.api.model.CameraAvoidance;
-import net.raphimc.viabedrock.api.model.CameraPose.Vector;
+import net.pistonmaster.stackanvil.camera.CameraAvoidance;
+import net.pistonmaster.stackanvil.camera.CameraPose.Vector;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

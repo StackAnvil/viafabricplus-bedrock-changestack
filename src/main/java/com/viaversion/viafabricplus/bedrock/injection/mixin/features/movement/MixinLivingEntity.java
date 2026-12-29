@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.movement;
 
+import net.pistonmaster.stackanvil.movement.MotionVector;
 import com.llamalad7.mixinextras.expression.Definition;
 import com.llamalad7.mixinextras.expression.Expression;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
@@ -65,7 +66,7 @@ import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.api.model.GlideMovement;
-import net.raphimc.viabedrock.api.model.WaterMovement;
+import net.pistonmaster.stackanvil.movement.WaterMovement;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import org.jetbrains.annotations.Nullable;
 import org.objectweb.asm.Opcodes;
@@ -300,7 +301,7 @@ public abstract class MixinLivingEntity {
         if ((Object) this instanceof LocalPlayer player && BedrockInputPermissions.isBedrockConnection()
                 && BedrockMovementEffects.underwaterSpeed(player.getId()) != null) {
             final boolean boosted = BedrockMovementEffects.swimSpeedMultiplier(player.getId(), player.isSwimming()) > 1F;
-            final Position3f result = WaterMovement.damp(new Position3f((float) motion.x, (float) motion.y, (float) motion.z),
+            final MotionVector result = WaterMovement.damp(new MotionVector((float) motion.x, (float) motion.y, (float) motion.z),
                     depthStriderLevel(player), player.onGround(), player.isSprinting(), this.getWaterSlowDown(), boosted);
             return new Vec3(result.x(), result.y(), result.z());
         }
