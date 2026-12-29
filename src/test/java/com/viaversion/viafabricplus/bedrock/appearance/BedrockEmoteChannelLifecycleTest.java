@@ -116,13 +116,21 @@ final class BedrockEmoteChannelLifecycleTest {
             final UserConnection user = ViaFabricPlus.api().userConnection();
             assets.when(() -> BedrockEmotes.isBuiltin(hinted.toString())).thenReturn(true);
             assets.when(() -> BedrockEmotes.isBuiltin(played.toString())).thenReturn(true);
-            assets.when(() -> BedrockEmotes.loadBuiltin(hinted)).thenReturn(CompletableFuture.completedFuture(emote));
+            final var delayed = new CompletableFuture<BedrockEmotes.Emote>();
+            assets.when(() -> BedrockEmotes.loadBuiltin(hinted)).thenReturn(delayed);
             assets.when(() -> BedrockEmotes.loadBuiltin(played)).thenReturn(CompletableFuture.completedFuture(emote));
             try {
                 BedrockEmotePlayback.available(user, new UUID[]{hinted, hinted, UUID.randomUUID()});
                 assertFalse(BedrockEmotePlayback.playing(remote));
                 BedrockEmotePlayback.receive(user, remote, played, 20, 2);
                 assertTrue(BedrockEmotePlayback.playing(remote));
+                BedrockEmotePlayback.removePlayer(remote);
+                assertFalse(BedrockEmotePlayback.playing(remote));
+
+                BedrockEmotePlayback.receive(user, remote, hinted, 20, 2);
+                BedrockEmotePlayback.removePlayer(remote);
+                delayed.complete(new BedrockEmotes.Emote(hinted, animation, emote.messages()));
+                assertFalse(BedrockEmotePlayback.playing(remote));
                 assets.verify(() -> BedrockEmotes.loadBuiltin(hinted), times(1));
             } finally {
                 when(client.getConnection()).thenReturn(null);

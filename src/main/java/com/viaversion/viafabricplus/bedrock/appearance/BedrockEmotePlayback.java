@@ -34,7 +34,9 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.client.player.RemotePlayer;
 import net.minecraft.network.Connection;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.networking.v1.ServerboundPlayChannelEvents;
@@ -117,6 +119,9 @@ public final class BedrockEmotePlayback {
                     }
                 }));
         });
+        ClientEntityEvents.ENTITY_UNLOAD.register((entity, level) -> {
+            if (entity instanceof RemotePlayer) removePlayer(entity.getUUID());
+        });
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> {
             if (networkConnection == listener.getConnection()) clearConnection(null, null);
         });
@@ -147,6 +152,14 @@ public final class BedrockEmotePlayback {
         final Connection network = listener == null ? null : listener.getConnection();
         final UserConnection current = ViaFabricPlus.api().userConnection();
         if (network != networkConnection || current != connection) clearConnection(network, current);
+    }
+
+    static void removePlayer(final UUID player) {
+        PLAYING.remove(player);
+        NATIVE_NAMES.remove(player);
+        REQUESTS.remove(player);
+        ANNOUNCEMENTS.remove(player);
+        PENDING.removeIf(pending -> pending.player().equals(player));
     }
 
     private static void clearConnection(final Connection network, final UserConnection current) {
