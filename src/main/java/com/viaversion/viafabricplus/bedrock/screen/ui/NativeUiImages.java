@@ -253,8 +253,8 @@ public final class NativeUiImages implements AutoCloseable {
         boolean scaled = false;
         try {
             for (final var region : NativeUiImageRegions.regions(node, box.bounds(), animations.source(node, image.width, image.height))) {
-                final int x0 = Math.round(Math.min(region.x0(), region.x1()) * pixels), x1 = Math.round(Math.max(region.x0(), region.x1()) * pixels);
-                final int y0 = Math.round(Math.min(region.y0(), region.y1()) * pixels), y1 = Math.round(Math.max(region.y0(), region.y1()) * pixels);
+                final int x0 = pixelEdge(Math.min(region.x0(), region.x1()) * pixels), x1 = pixelEdge(Math.max(region.x0(), region.x1()) * pixels);
+                final int y0 = pixelEdge(Math.min(region.y0(), region.y1()) * pixels), y1 = pixelEdge(Math.max(region.y0(), region.y1()) * pixels);
                 // Native solid nine-slices can stretch a single texture point across a nonempty region.
                 if (x0 == x1 || y0 == y1) continue;
                 if (!scaled) {
@@ -270,6 +270,11 @@ public final class NativeUiImages implements AutoCloseable {
         } finally {
             if (scaled) graphics.pose().popMatrix();
         }
+    }
+
+    // A pixel centered exactly on a shared edge belongs to the region starting there.
+    private static int pixelEdge(final float coordinate) {
+        return (int) Math.ceil(coordinate - 0.5D);
     }
 
     public record Image(Identifier id, int width, int height, Object source) {}

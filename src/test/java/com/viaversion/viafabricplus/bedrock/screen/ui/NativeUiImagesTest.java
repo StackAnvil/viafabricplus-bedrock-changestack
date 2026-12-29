@@ -108,6 +108,31 @@ final class NativeUiImagesTest {
         }
     }
 
+    @Test
+    void clippedBarExcludesThePixelCenteredOnItsRightEdge() {
+        // The middle slice of a 1.26.70.3 bundle bar with ten ingots ends at pixel 40.5.
+        final JsonObject properties = new JsonObject();
+        properties.addProperty("texture", texture(0));
+        properties.addProperty("clip_direction", "left");
+        properties.addProperty("clip_pixelperfect", false);
+        properties.addProperty("clip_ratio", 54F / 64);
+        final var node = new NativeUiScene.Node("weight_bar_fill", "image", properties, List.of(), Integer.MIN_VALUE);
+        final var id = Identifier.parse(texture(0));
+        final var graphics = mock(GuiGraphicsExtractor.class);
+        final var pose = new Matrix3x2fStack(4);
+        when(graphics.pose()).thenReturn(pose);
+        try (final var images = spy(new NativeUiImages());
+             final var viewport = mockStatic(NativeUiViewport.class)) {
+            viewport.when(NativeUiViewport::current).thenReturn(new NativeUiViewport(640, 360, 2, 2));
+            doReturn(new NativeUiImages.Image(id, 2, 2, null)).when(images).image(node);
+            final var bounds = new NativeUiLayout.Rect(9, 45, 72, 10);
+            images.draw(graphics, new NativeUiLayout.Box(node, bounds, bounds, new NativeUiLayout.Size(2, 2), bounds, 0, List.of()),
+                0xFFFFFFFF, new NativeUiAnimations());
+            verify(graphics).innerBlit(GuiPipeline.TEXTURED, id, 18, 40, 90, 110, 0, 10F / 64, 0, 1, 0xFFFFFFFF);
+            assertEquals(1F, pose.m00());
+        }
+    }
+
     @ParameterizedTest
     @CsvSource({"16,12", "963,5916"})
     void retainsFrameStripsAcrossMetadataEvictionAndSourceReload(final int width, final int height) throws Exception {
