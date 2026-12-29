@@ -61,6 +61,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 public final class NativeUiRenderer implements NativeUiLayout.Metrics {
     /** Bedrock's two-color fill, used by vanilla screen backgrounds and The Hive's form panels. */
     public static final String GRADIENT_RENDERER = "gradient_renderer";
+    private static final String SPLASH_RENDERER = "splash_text_renderer";
     private static final String TRIAL_TIME_RENDERER = "trial_time_renderer";
     private static final String CAMERA_RENDERER = "camera_renderer";
     private static final String HOTBAR_RENDERER = "hotbar_renderer";
@@ -81,7 +82,7 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
     private static final Identifier ARMOR_EMPTY = Identifier.withDefaultNamespace("hud/armor_empty");
 
     static boolean shared(final String renderer) {
-        return renderer.equals(TRIAL_TIME_RENDERER) || renderer.equals(NativeUiQrCodes.RENDERER) || renderer.equals(NativeUiProgress.RENDERER)
+        return renderer.equals(SPLASH_RENDERER) || renderer.equals(TRIAL_TIME_RENDERER) || renderer.equals(NativeUiQrCodes.RENDERER) || renderer.equals(NativeUiProgress.RENDERER)
             || renderer.equals(HOTBAR_RENDERER) || renderer.equals(HOTBAR_SLOTS_RENDERER) || renderer.equals(HOTBAR_COOLDOWN_RENDERER)
             || renderer.equals(JUMP_RENDERER) || renderer.equals(DASH_RENDERER)
             || renderer.equals(HEART_RENDERER) || renderer.equals(MOUNT_HEART_RENDERER)
@@ -91,6 +92,7 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
 
     private final BedrockCameraItem camera = new BedrockCameraItem();
     private final NativeUiActorPortraits portraits = new NativeUiActorPortraits();
+    private NativeUiSplash splash;
     private final Font font;
     private final NativeUiImages images;
     private final Map<NativeUiScene.Node, NativeUiHearts> hearts = new IdentityHashMap<>();
@@ -103,7 +105,7 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
         this.images = images;
     }
 
-    public void reset() { this.texts.clear(); this.wrapped.clear(); this.hunger.clear(); this.hearts.clear(); this.camera.reset(); }
+    public void reset() { this.splash = null; this.texts.clear(); this.wrapped.clear(); this.hunger.clear(); this.hearts.clear(); this.camera.reset(); }
     public void retain(final List<NativeUiScene.Node> roots) {
         final Set<NativeUiScene.Node> live = Collections.newSetFromMap(new IdentityHashMap<>());
         for (final var root : roots) collect(root, live);
@@ -222,6 +224,7 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
         else if (node.type().equals("custom")) {
             switch (node.string("renderer", "")) {
                 case NativeUiItem.RENDERER -> NativeUiItem.drawAuthored(graphics, draw.box(), draw.alpha());
+                case SPLASH_RENDERER -> this.drawSplash(graphics, draw.box(), draw.alpha());
                 case TRIAL_TIME_RENDERER -> this.drawTrialTime(graphics, draw.box(), draw.alpha());
                 case NativeUiQrCodes.RENDERER -> this.images.qrCodes.draw(graphics, draw.box(), draw.alpha());
                 case NativeUiProgress.RENDERER -> NativeUiProgress.draw(graphics, draw.box(), draw.alpha(), NativeUiViewport.current().scale(), false);
@@ -256,6 +259,18 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
                 case ARMOR_RENDERER -> armor(graphics, draw.box(), draw.alpha());
             }
         }
+    }
+
+    private void drawSplash(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box, final float alpha) {
+        if (this.splash == null) {
+            final var listener = Minecraft.getInstance().getConnection();
+            if (listener == null || !(listener.getConnection() instanceof IConnection connection)) return;
+            final var user = connection.viaFabricPlus$getUserConnection();
+            final var packs = user == null ? null : user.get(ResourcePackStorage.class);
+            if (packs == null) return;
+            this.splash = new NativeUiSplash(packs.getPackStackBottomToTop().stream().map(pack -> pack.content()).toList());
+        }
+        this.splash.draw(graphics, this.font, box.bounds().x(), box.bounds().y(), textChannel(alpha) << 24 | 0xFFFF00);
     }
 
     private void drawTrialTime(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box, final float alpha) {

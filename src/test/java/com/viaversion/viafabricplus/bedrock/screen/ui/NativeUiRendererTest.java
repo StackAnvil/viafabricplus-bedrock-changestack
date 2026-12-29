@@ -26,6 +26,7 @@ import net.pistonmaster.stackanvil.jsonui.NativeUiLayout;
 import net.pistonmaster.stackanvil.jsonui.NativeUiPresentation;
 
 import com.google.gson.JsonObject;
+import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import com.google.gson.JsonParser;
 import java.util.List;
 import java.util.Set;
@@ -54,6 +55,38 @@ final class NativeUiRendererTest {
     static void bootstrap() {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
+    }
+
+    @Test
+    void splashUsesTheHighestUsablePackWithoutTreatingNumbersAsText() {
+        final var base = new InMemoryContent();
+        base.putString("splashes.json", "{\"splashes\":[\"Lower layer\"]}");
+        final var override = new InMemoryContent();
+        override.putString("splashes.json", """
+            {"splashes":[false,42,"","Copper kite test!",null]}
+            """);
+        assertEquals(List.of("Copper kite test!"), NativeUiSplash.candidates(List.of(base, override)));
+        override.putString("splashes.json", """
+            {"canMerge":true,"splashes":["Upper layer"]}
+            """);
+        assertEquals(List.of("Lower layer", "Upper layer"), NativeUiSplash.candidates(List.of(base, override)));
+        override.putString("splashes.json", "{");
+        assertEquals(List.of("Lower layer"), NativeUiSplash.candidates(List.of(base, override)));
+    }
+
+    @Test
+    void longSplashesUseTheNearestWordBreakOrHyphenateWithoutDamagingUnicode() {
+        assertEquals(List.of("12345678901234567890"), NativeUiSplash.split("12345678901234567890"));
+        assertEquals(List.of("Copper kites above", "the north tower!"), NativeUiSplash.split("Copper kites above the north tower!"));
+        assertEquals(List.of("abcdefghij-", "雪klmnopqrst"), NativeUiSplash.split("abcdefghij雪klmnopqrst"));
+    }
+
+    @Test
+    void splashPulseFitsLongTextToTheViewportAndTheSpaceAboveItsAnchor() {
+        assertEquals(1F, NativeUiSplash.scale(0, 80, 120, 640, false));
+        assertEquals(1.04F, NativeUiSplash.scale(0.5 / 2.3, 80, 120, 640, false), 0.0001F);
+        assertEquals(0.475F, NativeUiSplash.scale(0, 400, 120, 200, false));
+        assertEquals(0.5F, NativeUiSplash.scale(0, 100, 20, 200, false));
     }
 
     @Test
