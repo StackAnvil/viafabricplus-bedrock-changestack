@@ -98,6 +98,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
         this.lifecycle = new NativeUiAnimationLifecycle(this.scene);
         this.animations = this.lifecycle.animations();
         this.animationStarted = clock.getAsLong();
+        this.animations.event(this.scene, "screen.entrance_push", 0);
     }
 
     private long animationTime() { return this.clock.getAsLong() - this.animationStarted; }

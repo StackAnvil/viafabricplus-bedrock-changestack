@@ -197,11 +197,7 @@ public final class NativeUiActorPortraits {
             final var extracted = client.getEntityRenderDispatcher().extractEntity(entity, partialTick);
             if (!(extracted instanceof LivingEntityRenderState mob)) throw new IllegalArgumentException("Invalid native portrait mob state");
             BedrockGuiActorContext.extracted(mob);
-            mob.nameTag = null;
-            mob.scoreText = null;
-            mob.leashStates = null;
-            mob.shadowPieces.clear();
-            mob.lightCoords = LightCoordsUtil.FULL_BRIGHT;
+            preparePortrait(mob);
             return mob;
         });
         context.requireSupportedEffects();
@@ -213,6 +209,14 @@ public final class NativeUiActorPortraits {
         graphics.entity(state, camera.scale(), viewportTranslation(box.bounds(), viewport, rotation, playerScale),
                 rotation, null, (int) viewport.x(), (int) viewport.y(),
                 (int) (viewport.x() + viewport.width()), (int) (viewport.y() + viewport.height()));
+    }
+
+    static void preparePortrait(final LivingEntityRenderState state) {
+        state.nameTag = null;
+        state.scoreText = null;
+        state.leashStates = null;
+        state.shadowPieces.clear();
+        state.lightCoords = LightCoordsUtil.FULL_BRIGHT;
     }
 
     private void player(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box, final Avatar player,
@@ -234,6 +238,7 @@ public final class NativeUiActorPortraits {
         context.requireSupportedEffects();
         if (!(renderState instanceof AvatarRenderState state))
             throw new IllegalArgumentException("Invalid native player preview state");
+        preparePortrait(state);
         graphics.entity(state, camera.scale(), camera.translation(state.scale), new Quaternionf(), null,
                 (int) viewport.x(), (int) viewport.y(), (int) (viewport.x() + viewport.width()),
                 (int) (viewport.y() + viewport.height()));

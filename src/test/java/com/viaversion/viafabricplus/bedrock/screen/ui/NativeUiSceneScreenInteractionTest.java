@@ -804,6 +804,25 @@ final class NativeUiSceneScreenInteractionTest {
     }
 
     @Test
+    void openingAnAuthoredScreenExpandsControlsWaitingForTheEntranceEvent() throws Exception {
+        final var scene = NativeUiScene.parse("""
+                {"format":1,"root":{"type":"panel","name":"root","size":[200,100],"children":[
+                  {"type":"button","name":"choice","action":177,"anchor_from":"top_left","anchor_to":"top_left",
+                   "size":[80,40],"animation_program":{"roots":[0],"tracks":[
+                     {"anim_type":"size","from":[0,0],"to":[80,40],"duration":0.2,"play_event":"screen.entrance_push"}
+                   ]}}
+                ]}}
+                """, Set.of());
+        final var controller = new Controller(NativeUiController.Activation.STAY, scene.root());
+        final var clock = new AtomicLong();
+        withScreen(controller, clock::get, (game, screen) -> {
+            clock.set(500_000_000L);
+            assertTrue(screen.mouseClicked(event(70, 30), false));
+            assertEquals(List.of(177), controller.responses);
+        });
+    }
+
+    @Test
     void retainedFormRefreshKeepsMovingAndCompletedAnimationsButNewScreensStartFresh() throws Exception {
         final var animated = control("button", 20, 20, 0);
         animated.addProperty("name", "moving_action");

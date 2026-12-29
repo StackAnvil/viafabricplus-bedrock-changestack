@@ -27,14 +27,27 @@ import com.viaversion.viafabricplus.bedrock.render.BedrockGuiActorContext;
 import java.util.List;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.state.gui.pip.GuiEntityRenderState;
+import net.minecraft.util.LightCoordsUtil;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
 
 final class NativeUiActorPortraitsTest {
+    @Test
+    void localPlayerPreviewDropsTheWorldShadowAndUsesGuiLight() {
+        final var player = new AvatarRenderState();
+        player.shadowPieces.add(mock(EntityRenderState.ShadowPiece.class));
+        player.lightCoords = 0;
+        NativeUiActorPortraits.preparePortrait(player);
+        assertTrue(player.shadowPieces.isEmpty());
+        assertEquals(LightCoordsUtil.FULL_BRIGHT, player.lightCoords);
+    }
+
     @Test
     void resolvesSignedUniqueIdPrefixesAndRejectsWrongTypedOrOverflowValues() {
         for (final long id : new long[] {Long.MIN_VALUE, -1, 0, 150150, Long.MAX_VALUE}) {
