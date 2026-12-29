@@ -366,10 +366,13 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
         }
     }
 
-    /**
-     * Fills the control from color1 at the top to color2 at the bottom. The vanilla death screen uses
-     * [0.313, 0, 0, 0.37] to [0.5, 0.188, 0.188, 0.627], Java's own death gradient 0x60500000 to 0xA0803030.
-     */
+    private static int gradientColor(final NativeUiColor color, final float alpha) {
+        // Both native gradient paths truncate each channel after applying the control opacity.
+        return textChannel(color.alpha() * alpha) << 24 | textChannel(color.red()) << 16
+            | textChannel(color.green()) << 8 | textChannel(color.blue());
+    }
+
+    /** Gradients run from top to bottom unless the pack asks for a horizontal fill. */
     static void gradient(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box, final float alpha) {
         final var bounds = box.bounds();
         if (bounds.width() <= 0 || bounds.height() <= 0) return;
@@ -377,8 +380,11 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
         try {
             graphics.pose().translate(bounds.x(), bounds.y());
             graphics.pose().scale(bounds.width(), bounds.height());
-            graphics.fillGradient(0, 0, 1, 1, NativeUiColor.parse(box.node().get("color1")).argb(alpha),
-                NativeUiColor.parse(box.node().get("color2")).argb(alpha));
+            // Rotate the unit square around its center before scaling to the control bounds.
+            if (box.node().string("gradient_direction", "vertical").equals("horizontal"))
+                graphics.pose().translate(0, 1).rotate((float) (-Math.PI / 2));
+            graphics.fillGradient(0, 0, 1, 1, gradientColor(NativeUiColor.parse(box.node().get("color1")), alpha),
+                gradientColor(NativeUiColor.parse(box.node().get("color2")), alpha));
         } finally {
             graphics.pose().popMatrix();
         }

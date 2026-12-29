@@ -119,6 +119,30 @@ final class NativeUiRendererTest {
     }
 
     @Test
+    void horizontalGradientPlacesTheFirstColorOnTheLeftAndKeepsTheControlBounds() {
+        final var node = NativeUiScene.parse("""
+            {"format":2,"root":{"type":"custom","renderer":"gradient_renderer","gradient_direction":"horizontal",
+            "color1":[1,0.5,0],"color2":[0,0,1,0.5]}}
+            """, Set.of()).root();
+        final var bounds = new NativeUiLayout.Rect(16, 8, 120, 32);
+        final var box = new NativeUiLayout.Box(node, bounds, bounds, null, null, 0, List.of());
+        final var graphics = mock(GuiGraphicsExtractor.class);
+        final var pose = new Matrix3x2fStack(4);
+        when(graphics.pose()).thenReturn(pose);
+        doAnswer(call -> {
+            assertEquals(16F, pose.m20(), 0.001F);
+            assertEquals(40F, pose.m21(), 0.001F);
+            assertEquals(136F, pose.m20() + pose.m10(), 0.001F);
+            assertEquals(8F, pose.m21() + pose.m01(), 0.001F);
+            return null;
+        }).when(graphics).fillGradient(0, 0, 1, 1, 0x7FFF7F00, 0x3F0000FF);
+
+        NativeUiRenderer.gradient(graphics, box, 0.5F);
+        verify(graphics).fillGradient(0, 0, 1, 1, 0x7FFF7F00, 0x3F0000FF);
+        assertEquals(0F, pose.m20());
+    }
+
+    @Test
     void flyingItemsDrawBetweenSlotsOutsideTheirZeroSizeControlUnlessClippedOrTransparent() {
         final var node = NativeUiScene.parse("""
             {"format":2,"root":{"type":"custom","renderer":"flying_item_renderer"}}
