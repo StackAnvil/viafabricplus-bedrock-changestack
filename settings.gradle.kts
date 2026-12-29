@@ -29,7 +29,10 @@ dependencyResolutionManagement {
         }
         exclusiveContent {
             forRepository { maven("https://stackanvil-maven.pistonmaster.net/") }
-            filter { includeModule("net.pistonmaster.stackanvil", "bedrock-audio") }
+            filter {
+                includeModule("net.pistonmaster.stackanvil", "bedrock-audio")
+                includeModule("net.pistonmaster.stackanvil", "persona")
+            }
         }
         maven("https://repo.viaversion.com")
         maven("https://maven.lenni0451.net/everything")

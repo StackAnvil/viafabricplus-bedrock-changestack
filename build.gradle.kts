@@ -88,6 +88,7 @@ dependencies {
     // Reads the bundled resource archives, which are stored ZIPs inside xz streams.
     jarInJar("org.tukaani:xz:1.12")
     jarInJar("net.pistonmaster.stackanvil:bedrock-audio:0.1.0") { isTransitive = false }
+    jarInJar("net.pistonmaster.stackanvil:persona:0.1.0") { isTransitive = false }
     // Embed the decoder runtime once for both composite and Maven builds.
     jarInJar("io.github.jaredmdobson:concentus:1.0.2")
 

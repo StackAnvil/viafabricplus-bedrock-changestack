@@ -21,6 +21,12 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.persona.PersonaAssembler;
+import net.pistonmaster.stackanvil.persona.PersonaModel;
+import net.pistonmaster.stackanvil.persona.PersonaTint;
+
+import net.pistonmaster.stackanvil.persona.PersonaStyle;
+
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -105,10 +111,10 @@ public final class BedrockCharacterProfiles {
 
         public int paletteIndex(final String value) {
             try {
-                final int color = BedrockPersonaTint.parseColor(value);
+                final int color = PersonaTint.parseColor(value);
                 final List<String> palette = this.palette();
                 for (int index = 0; index < palette.size(); index++) {
-                    if (BedrockPersonaTint.parseColor(palette.get(index)) == color) return index;
+                    if (PersonaTint.parseColor(palette.get(index)) == color) return index;
                 }
             } catch (final IOException ignored) {
                 // Invalid saved colors have no selected swatch.
@@ -1251,7 +1257,7 @@ public final class BedrockCharacterProfiles {
                 }
                 final BedrockPersonaProfile profile = BedrockPersonaProfile.from(active, catalog);
                 final var packs = BedrockPersonaAssets.load(account, profile, active, catalog);
-                final BedrockPersonaModel.Converted converted;
+                final PersonaModel.Converted converted;
                 if (BedrockPersonaBody.available(active, profile, packs)) {
                     final var cape = BedrockPersonaCape.read(active, packs);
                     converted = BedrockPersonaBody.assemble(active, packs,
@@ -1268,9 +1274,9 @@ public final class BedrockCharacterProfiles {
                     if (response.statusCode() / 100 != 2) {
                         throw new IOException("Bedrock character model request failed: HTTP " + response.statusCode());
                     }
-                    converted = BedrockPersonaModel.convert(response.body());
+                    converted = PersonaModel.convert(response.body());
                 }
-                final var assembled = BedrockPersonaAssembler.assemble(converted, active, packs);
+                final var assembled = PersonaAssembler.assemble(converted, active, packs);
                 validateActive(account, active);
                 return new PreparedPersonaCharacter(active, assembled, profile);
             } catch (Exception e) {
@@ -1464,7 +1470,19 @@ public final class BedrockCharacterProfiles {
     private record ParsedProfiles(List<Slot> slots, int activeSlot, int profileVersion, JsonObject settings) {
     }
 
-    public record Slot(int number, String arm, String skinColor, List<String> pieceIds, String profileHash, JsonObject profile) {
+    public record Slot(int number, String arm, String skinColor, List<String> pieceIds, String profileHash, JsonObject profile) implements PersonaStyle {
+        @Override
+        public String bodySize() {
+            return BedrockCharacterProfiles.height(this)
+                    .map(value -> value.name().toLowerCase(Locale.ROOT))
+                    .orElse("");
+        }
+
+        @Override
+        public JsonArray recipes() {
+            return profile.getAsJsonObject("personaCollection").getAsJsonArray("universalApp");
+        }
+
         public boolean occupied() {
             return !this.pieceIds.isEmpty();
         }
@@ -1552,7 +1570,7 @@ public final class BedrockCharacterProfiles {
         BedrockAppearanceStore.Appearance importInto(BedrockAppearanceStore store, String accountId) throws IOException;
     }
 
-    public record PreparedPersonaCharacter(Slot slot, BedrockPersonaModel.Converted model,
+    public record PreparedPersonaCharacter(Slot slot, PersonaModel.Converted model,
                                            BedrockPersonaProfile profile) implements PreparedCharacter {
         @Override
         public BedrockAppearanceStore.Appearance importInto(final BedrockAppearanceStore store, final String accountId) throws IOException {
@@ -1562,7 +1580,7 @@ public final class BedrockCharacterProfiles {
         @Override
         public SkinData skinData() {
             final var persona = new BedrockAppearanceStore.Persona(this.model.geometry(), this.model.resourcePatch(),
-                this.slot.profileHash(), this.slot.arm(), this.slot.skinColor(), this.profile, this.model.animations());
+                this.slot.profileHash(), this.slot.arm(), this.slot.skinColor(), this.profile, BedrockPersonaAnimations.toSkin(this.model.animations()));
             return new BedrockAppearanceStore.Appearance(BedrockAppearanceStore.Selection.PERSONA,
                 "slim".equals(this.slot.arm()), this.model.atlas(), null, "persona_" + this.slot.profileHash(), "", null, BedrockClassicOptions.EMPTY, persona).skinData("");
         }

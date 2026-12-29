@@ -21,6 +21,10 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.persona.PersonaAssembler;
+import net.pistonmaster.stackanvil.persona.PersonaGeometry;
+import net.pistonmaster.stackanvil.persona.PersonaModel;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.JsonObject;
@@ -72,10 +76,10 @@ final class BedrockPersonaBodyTest {
     @Test
     void keepsTheSkeletonParentWhenAPieceUsesAnOlderPoseChain() throws Exception {
         final Map<String, JsonObject> bones = new LinkedHashMap<>();
-        BedrockPersonaGeometry.merge(bones,
+        PersonaGeometry.merge(bones,
                 JsonParser.parseString("{\"name\":\"body\",\"parent\":\"waist\",\"pivot\":[0,24,0]}").getAsJsonObject());
         // Bushy Beard and other older pieces pose body under hip.
-        BedrockPersonaGeometry.merge(bones, JsonParser.parseString(
+        PersonaGeometry.merge(bones, JsonParser.parseString(
                 """
                 {"name":"body","parent":"hip","pivot":[0,22,0],"poly_mesh":{"normalized_uvs":true,
                  "positions":[[0,0,0],[1,0,0],[0,1,0]],"normals":[[0,0,1]],"uvs":[[0,1],[1,1],[0,0]],
@@ -99,8 +103,8 @@ final class BedrockPersonaBodyTest {
                                      "polys":[[[0,0,0],[1,0,1],[2,0,2]]]}}
                                     """)
                             .getAsJsonObject();
-            BedrockPersonaGeometry.mapUvs(bone, 128, 128, surface * 130 + 1, 1, 512);
-            BedrockPersonaGeometry.merge(bones, bone);
+            PersonaGeometry.mapUvs(bone, 128, 128, surface * 130 + 1, 1, 512);
+            PersonaGeometry.merge(bones, bone);
         }
         final var mesh = bones.get("body").getAsJsonObject("poly_mesh");
         assertEquals(6, mesh.getAsJsonArray("positions").size());
@@ -147,7 +151,7 @@ final class BedrockPersonaBodyTest {
                     final var packs = packs(assets, handles);
                     assertTrue(BedrockPersonaBody.available(selected, handles, packs));
                     final var result =
-                            BedrockPersonaAssembler.assemble(
+                            PersonaAssembler.assemble(
                                     BedrockPersonaBody.assemble(selected, packs, null), selected, packs);
                     assertDoesNotThrow(() -> parse(result));
                     assertEquals(1, result.animations().size());
@@ -239,7 +243,7 @@ final class BedrockPersonaBodyTest {
         }
         assertFalse(bones(local).get("leftarm").has("poly_mesh"));
         assertFalse(bones(local).get("rightarm").has("poly_mesh"));
-        final var result = BedrockPersonaAssembler.assemble(local, slot, packs);
+        final var result = PersonaAssembler.assemble(local, slot, packs);
         assertDoesNotThrow(() -> parse(result));
         assertEquals(2, result.animations().size());
         assertEquals(16, result.animations().get(1).frames());
@@ -260,7 +264,7 @@ final class BedrockPersonaBodyTest {
     void composesAnimatedClothingWithoutMovingStaticPieceTextures() throws Exception {
         final var fixture = bodyFixture(2);
         final var body = BedrockPersonaBody.assemble(fixture.slot(), fixture.packs(), null);
-        final var result = BedrockPersonaAssembler.assemble(body, fixture.slot(), fixture.packs());
+        final var result = PersonaAssembler.assemble(body, fixture.slot(), fixture.packs());
         final var animation = result.animations().getFirst();
         assertEquals(3, animation.type());
         assertEquals(2, animation.frames());
@@ -299,7 +303,7 @@ final class BedrockPersonaBodyTest {
                         .getAsInt());
         assertDoesNotThrow(() -> parse(result));
         final var restored =
-                BedrockPersonaAnimations.read(BedrockPersonaAnimations.write(result.animations()));
+                BedrockPersonaAnimations.read(BedrockPersonaAnimations.write(BedrockPersonaAnimations.toSkin(result.animations())));
         assertArrayEquals(
                 animation.image().getRGB(0, 0, 128, 256, null, 0, 128),
                 restored.getFirst().image().getRGB(0, 0, 128, 256, null, 0, 128));
@@ -332,7 +336,7 @@ final class BedrockPersonaBodyTest {
                                 animatedPixels(32, 8)));
         final Map<String, BedrockMarketplaceAssets.Pack> packs = new LinkedHashMap<>(fixture.packs());
         packs.put(id, pack);
-        final var result = BedrockPersonaAssembler.assemble(body, fixture.slot(), packs);
+        final var result = PersonaAssembler.assemble(body, fixture.slot(), packs);
         assertEquals(2, result.animations().size());
         final var large =
                 result.animations().stream()
@@ -375,7 +379,7 @@ final class BedrockPersonaBodyTest {
         assertEquals(0F, uvs.get(2).getAsJsonArray().get(1).getAsFloat());
         assertFalse(bones(result).get("leftarmarmor").has("cubes"));
         assertDoesNotThrow(() -> parse(result));
-        final var claims = BedrockPersonaAnimations.claims(result.animations());
+        final var claims = BedrockPersonaAnimations.claims(BedrockPersonaAnimations.toSkin(result.animations()));
         assertEquals(256, claims.getFirst().get("ImageWidth"));
         assertEquals(4.0F, claims.getFirst().get("Frames"));
     }
@@ -434,7 +438,7 @@ final class BedrockPersonaBodyTest {
                 entry.getAsJsonObject().remove("col");
         final var slot = slot(profile, fixture.slot().arm(), fixture.slot().skinColor());
         final var body = BedrockPersonaBody.assemble(slot, fixture.packs(), null);
-        final var result = BedrockPersonaAssembler.assemble(body, slot, fixture.packs());
+        final var result = PersonaAssembler.assemble(body, slot, fixture.packs());
         final var image = result.animations().getFirst().image();
         final byte[] raw =
                 Files.readAllBytes(Path.of(System.getenv("STACKANVIL_ANIMATED_BODY_RGBA")));
@@ -575,7 +579,7 @@ final class BedrockPersonaBodyTest {
         return new BedrockCharacterProfiles.Slot(1, arm, color, ids, "test-profile", profile);
     }
 
-    static Map<String, JsonObject> bones(final BedrockPersonaModel.Converted model) {
+    static Map<String, JsonObject> bones(final PersonaModel.Converted model) {
         final Map<String, JsonObject> result = new LinkedHashMap<>();
         for (final var bone :
                 JsonParser.parseString(model.geometry())
@@ -590,7 +594,7 @@ final class BedrockPersonaBodyTest {
         return result;
     }
 
-    private static void parse(final BedrockPersonaModel.Converted model) {
+    private static void parse(final PersonaModel.Converted model) {
         BedrockGeometryModel.fromJson(
                 com.viaversion.viaversion.libs.gson.JsonParser.parseString(model.geometry())
                         .getAsJsonObject());

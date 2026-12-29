@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.persona.PersonaModel;
+
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
@@ -41,6 +43,12 @@ import javax.imageio.ImageIO;
 /** Stores animation strips as PNGs while supplying the native RGBA client claims. */
 public final class BedrockPersonaAnimations {
     private BedrockPersonaAnimations() {}
+
+    static List<AnimationData> toSkin(final List<PersonaModel.Animation> animations) {
+        return animations.stream()
+                .map(strip -> new AnimationData(strip.image(), strip.type(), strip.frames(), strip.expression()))
+                .toList();
+    }
 
     static JsonArray write(final List<AnimationData> animations) throws IOException {
         final JsonArray result = new JsonArray();

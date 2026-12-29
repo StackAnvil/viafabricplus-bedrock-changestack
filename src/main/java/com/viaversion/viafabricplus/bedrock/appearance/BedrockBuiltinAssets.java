@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.persona.PersonaSources;
+
 import com.google.gson.JsonObject;
 import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 import net.pistonmaster.cubeconverter.particle.ParticleDocument;
@@ -340,7 +342,7 @@ final class BedrockBuiltinAssets {
                 throw new IOException("The package has no built-in persona pieces");
             long pixels = 0;
             for (final var piece : pieces.entrySet()) {
-                final var textures = BedrockPersonaSources.read(piece.getValue());
+                final var textures = PersonaSources.read(piece.getValue());
                 for (final var texture : textures) {
                     pixels +=
                             (long) texture.image().getWidth()

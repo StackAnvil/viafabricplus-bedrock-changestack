@@ -21,6 +21,9 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.persona.PersonaPack;
+import java.awt.image.BufferedImage;
+
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
@@ -342,5 +345,22 @@ final class BedrockMarketplaceAssets {
         }
     }
 
-    record Pack(String id, Map<String, byte[]> files) {}
+    record Pack(String id, Map<String, byte[]> files) implements PersonaPack {
+        @Override
+        public int order(final String type) throws IOException {
+            return BedrockPersonaSources.order(type);
+        }
+
+        @Override
+        public BufferedImage image(final String path) throws IOException {
+            BedrockBuiltinAssets.validPath(path);
+            return BedrockPersonaAnimations.image(files.get(path));
+        }
+
+        @Override
+        public BufferedImage mask(final String path) throws IOException {
+            BedrockBuiltinAssets.validPath(path);
+            return BedrockPersonaSources.tga(files.get(path));
+        }
+    }
 }

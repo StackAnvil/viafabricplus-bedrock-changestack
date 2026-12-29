@@ -21,6 +21,9 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.persona.PersonaSources;
+import net.pistonmaster.stackanvil.persona.PersonaTint;
+
 import com.google.gson.JsonObject;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockCharacterProfiles.ColorTarget;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockCharacterProfiles.Slot;
@@ -38,7 +41,7 @@ final class BedrockPersonaColors {
     private BedrockPersonaColors() {}
 
     static List<ColorTarget> targets(final JsonObject metadata, final boolean loaded) throws IOException {
-        if (!loaded || !BedrockPersonaTint.allowsOverride(metadata)) return List.of();
+        if (!loaded || !PersonaTint.allowsOverride(metadata)) return List.of();
         return switch (metadata.has("piece_type") ? metadata.get("piece_type").getAsString() : "") {
             case "persona_skin" -> List.of(ColorTarget.SKIN);
             case "persona_hair" -> List.of(ColorTarget.HAIR);
@@ -53,7 +56,7 @@ final class BedrockPersonaColors {
                                       final Map<String, BedrockMarketplaceAssets.Pack> packs) throws IOException {
         final Map<String, List<ColorTarget>> byType = new LinkedHashMap<>();
         for (final var pack : packs.values()) {
-            for (final var metadata : BedrockPersonaSources.metadata(pack)) {
+            for (final var metadata : PersonaSources.metadata(pack)) {
                 final String type = metadata.has("piece_type") ? metadata.get("piece_type").getAsString() : "";
                 if (requested.stream().noneMatch(target -> target.pieceType().equals(type))) continue;
                 final List<ColorTarget> targets = targets(metadata, true);

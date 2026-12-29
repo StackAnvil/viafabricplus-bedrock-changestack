@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.persona.PersonaModel;
+
 import com.google.gson.JsonObject;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
@@ -77,7 +79,7 @@ final class BedrockAccountAppearanceTest {
     private BedrockCharacterProfiles.PreparedPersonaCharacter character() {
         final var atlas = new BufferedImage(128, 128, BufferedImage.TYPE_INT_ARGB);
         atlas.setRGB(0, 0, 0xFF123456);
-        final var model = new BedrockPersonaModel.Converted(atlas, "{\"minecraft:geometry\":[]}",
+        final var model = new PersonaModel.Converted(atlas, "{\"minecraft:geometry\":[]}",
             "{\"geometry\":{\"default\":\"geometry.account\"}}", List.of());
         final var slot = new BedrockCharacterProfiles.Slot(2, "slim", "#ff123456", List.of(), "account-profile", new JsonObject());
         return new BedrockCharacterProfiles.PreparedPersonaCharacter(slot, model, new BedrockPersonaProfile(List.of(), List.of()));

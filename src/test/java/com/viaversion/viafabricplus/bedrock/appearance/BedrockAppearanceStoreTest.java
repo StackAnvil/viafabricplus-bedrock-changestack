@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.persona.PersonaModel;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -195,10 +197,10 @@ final class BedrockAppearanceStoreTest {
     void persistsAccountCharacterAndReturnsToClassicSkin(final int digits) throws IOException {
         final String skinColor = String.format("#%0" + digits + "x", digits == 8 ? 0xff2474a8L : 0x2474a8L);
         final BedrockAppearanceStore store = this.store();
-        final var model = new BedrockPersonaModel.Converted(
+        final var model = new PersonaModel.Converted(
             new BufferedImage(128, 128, BufferedImage.TYPE_INT_ARGB),
             "{\"minecraft:geometry\":[]}", "{\"geometry\":{\"default\":\"geometry.test\"}}", List.of(
-                new SkinData.AnimationData(
+                new PersonaModel.Animation(
                     new BufferedImage(32, 64, BufferedImage.TYPE_INT_ARGB), 1, 2, 1)));
 
         final var profile = new BedrockPersonaProfile(List.of(

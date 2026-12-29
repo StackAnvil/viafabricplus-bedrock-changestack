@@ -21,6 +21,12 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.persona.PersonaGeometry;
+import net.pistonmaster.stackanvil.persona.PersonaSources;
+import net.pistonmaster.stackanvil.persona.PersonaTint;
+
+import net.pistonmaster.stackanvil.persona.PersonaBody;
+
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -41,9 +47,9 @@ import java.util.Map;
 /** Binds an entitled cape texture to the licensed cape model and the equipped body pivot. */
 record BedrockPersonaCape(
         String packId,
-        BedrockPersonaSources.Texture texture,
+        PersonaSources.Texture texture,
         JsonObject recipe,
-        BedrockCharacterProfiles.Slot slot) {
+        BedrockCharacterProfiles.Slot slot) implements PersonaBody.Cape {
     static List<BedrockPersonaAssets.Reference> references(
             final BedrockCharacterProfiles.Slot slot,
             final List<BedrockCharacterProfiles.WardrobeItem> catalog)
@@ -72,15 +78,15 @@ record BedrockPersonaCape(
             throws IOException {
         BedrockPersonaCape cape = null;
         for (final var pack : packs.values()) {
-            if (BedrockPersonaSources.metadata(pack).stream()
+            if (PersonaSources.metadata(pack).stream()
                     .noneMatch(
                             metadata ->
                                     "persona_capes"
                                             .equals(metadata.get("piece_type").getAsString())))
                 continue;
             final var textures =
-                    BedrockPersonaSources.read(
-                                    pack, source -> BedrockPersonaProfile.matches(source, slot))
+                    PersonaSources.read(
+                                    pack, slot::matches)
                             .stream()
                             .filter(
                                     texture ->
@@ -91,7 +97,7 @@ record BedrockPersonaCape(
                                                                     .getAsString()))
                             .toList();
             if (textures.isEmpty()) continue;
-            final var recipes = BedrockPersonaProfile.recipes(pack, slot);
+            final var recipes = slot.recipes(pack);
             if (cape != null || recipes.size() != 1 || textures.size() != 1)
                 throw new IOException("The equipped cape assets are ambiguous");
             cape = new BedrockPersonaCape(pack.id(), textures.getFirst(), recipes.getFirst(), slot);
@@ -99,12 +105,14 @@ record BedrockPersonaCape(
         return cape;
     }
 
-    BufferedImage image() throws IOException {
-        return BedrockPersonaTint.apply(
-                texture, BedrockPersonaTint.palette(texture, slot, recipe, 0));
+    @Override
+    public BufferedImage image() throws IOException {
+        return PersonaTint.apply(
+                texture, PersonaTint.palette(texture, slot, recipe, 0));
     }
 
-    void bind(
+    @Override
+    public void bind(
             final Map<String, JsonObject> equipped,
             final JsonObject library,
             final int x,
@@ -123,7 +131,7 @@ record BedrockPersonaCape(
                         .getAsJsonObject();
         final Map<String, JsonObject> source = new LinkedHashMap<>();
         for (final var element : model.getAsJsonArray("bones")) {
-            final JsonObject bone = BedrockPersonaGeometry.canonical(element.getAsJsonObject());
+            final JsonObject bone = PersonaGeometry.canonical(element.getAsJsonObject());
             source.put(bone.get("name").getAsString(), bone);
         }
         final JsonObject authoredBody = source.get("body"), body = equipped.get("body");
@@ -170,7 +178,7 @@ record BedrockPersonaCape(
                     translate(cube.getAsJsonArray("pivot"), offset);
                     scaleCubeUvs(cube, bone, scaleU, scaleV);
                 }
-            BedrockPersonaGeometry.mapUvs(
+            PersonaGeometry.mapUvs(
                     bone, texture.image().getWidth(), texture.image().getHeight(), x, y, atlasSize);
             equipped.put(name, bone);
         }

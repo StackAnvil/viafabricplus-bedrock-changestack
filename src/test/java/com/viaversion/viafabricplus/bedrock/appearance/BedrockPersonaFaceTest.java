@@ -21,6 +21,10 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.persona.PersonaAssembler;
+import net.pistonmaster.stackanvil.persona.PersonaFace;
+import net.pistonmaster.stackanvil.persona.PersonaModel;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.JsonArray;
@@ -115,7 +119,7 @@ final class BedrockPersonaFaceTest {
                                                 .getBytes(
                                                         StandardCharsets.UTF_8))));
         final var preview =
-                new BedrockPersonaModel.Converted(
+                new PersonaModel.Converted(
                         skin,
                         """
                         {"minecraft:geometry":[{"description":{"identifier":"geometry.test","texture_width":32,"texture_height":32},
@@ -123,7 +127,7 @@ final class BedrockPersonaFaceTest {
                         """,
                         "{\"geometry\":{\"default\":\"geometry.test\"}}",
                         List.of());
-        final var assembled = BedrockPersonaFace.assemble(preview, starter, packs);
+        final var assembled = PersonaFace.assemble(preview, starter, packs);
         assertDoesNotThrow(
                 () ->
                         BedrockGeometryModel.fromJson(
@@ -235,12 +239,12 @@ final class BedrockPersonaFaceTest {
         models.add(body);
         document.add("minecraft:geometry", models);
         final var preview =
-                new BedrockPersonaModel.Converted(
+                new PersonaModel.Converted(
                         atlas,
                         document.toString(),
                         "{\"geometry\":{\"default\":\"geometry.test\"}}",
                         List.of());
-        final var assembled = BedrockPersonaAssembler.assemble(preview, slot, packs);
+        final var assembled = PersonaAssembler.assemble(preview, slot, packs);
         assertDoesNotThrow(
                 () ->
                         BedrockGeometryModel.fromJson(

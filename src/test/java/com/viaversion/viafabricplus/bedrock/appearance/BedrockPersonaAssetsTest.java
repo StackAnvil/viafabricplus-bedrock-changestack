@@ -21,6 +21,9 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.persona.PersonaAssembler;
+import net.pistonmaster.stackanvil.persona.PersonaModel;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.JsonArray;
@@ -276,7 +279,7 @@ final class BedrockPersonaAssetsTest {
         assertArrayEquals(
                 nativeBody.getRGB(0, 0, 128, 128, null, 0, 128),
                 body.atlas().getRGB(1, 1, 128, 128, null, 0, 128));
-        final var assembled = BedrockPersonaAssembler.assemble(body, slot, packs);
+        final var assembled = PersonaAssembler.assemble(body, slot, packs);
         // Evaluate the target game's compositor over the decoded layers independently.
         // The model service differs at twelve translucent hair pixels in its static face.
         final var nativeFace =
@@ -305,11 +308,11 @@ final class BedrockPersonaAssetsTest {
                         id,
                         List.of(BedrockMarketplaceAssets.receiptKeys(receipt).get(id)));
         final var preview =
-                BedrockPersonaModel.convert(
+                PersonaModel.convert(
                         Files.readAllBytes(directory.resolve("arms-model.glb")));
         final var slot =
                 BedrockPersonaProfileTest.starterSlot(BedrockCharacterProfiles.Starter.STEVE);
-        final var assembled = BedrockPersonaAssembler.assemble(preview, slot, Map.of(id, pack));
+        final var assembled = PersonaAssembler.assemble(preview, slot, Map.of(id, pack));
         assertEquals(1, assembled.animations().size());
         final var animation = assembled.animations().getFirst();
         assertEquals(16, animation.frames());
@@ -317,7 +320,7 @@ final class BedrockPersonaAssetsTest {
         assertEquals(512, animation.image().getHeight());
         final var restored =
                 BedrockPersonaAnimations.read(
-                                BedrockPersonaAnimations.write(assembled.animations()))
+                                BedrockPersonaAnimations.write(BedrockPersonaAnimations.toSkin(assembled.animations())))
                         .getFirst();
         assertArrayEquals(
                 animation.image().getRGB(0, 0, 32, 512, null, 0, 32),

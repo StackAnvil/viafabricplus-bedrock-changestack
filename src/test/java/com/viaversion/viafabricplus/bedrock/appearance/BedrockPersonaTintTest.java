@@ -21,6 +21,9 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.persona.PersonaSources;
+import net.pistonmaster.stackanvil.persona.PersonaTint;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.JsonArray;
@@ -52,13 +55,13 @@ final class BedrockPersonaTintTest {
         for (final int[] test : cases)
             assertEquals(
                     test[1],
-                    BedrockPersonaTint.blend(0x60402010, 0xA0B09070, test[0], authored, selected));
+                    PersonaTint.blend(0x60402010, 0xA0B09070, test[0], authored, selected));
         assertEquals(
                 0x60402010,
-                BedrockPersonaTint.blend(0x60402010, 0x00B09070, 0xFFFFFFFF, authored, selected));
+                PersonaTint.blend(0x60402010, 0x00B09070, 0xFFFFFFFF, authored, selected));
         assertEquals(
-                BedrockPersonaTint.blend(0x60402010, 0xA0B09070, 0, authored, selected),
-                BedrockPersonaTint.blend(0x60402010, 0xA0B09070, 0xFFFFFFFF, authored, new int[4]));
+                PersonaTint.blend(0x60402010, 0xA0B09070, 0, authored, selected),
+                PersonaTint.blend(0x60402010, 0xA0B09070, 0xFFFFFFFF, authored, new int[4]));
     }
 
     @Test
@@ -66,7 +69,7 @@ final class BedrockPersonaTintTest {
         // Reference output from Bedrock 1.26.51.1's pixel compositor.
         assertEquals(
                 0xFF98583D,
-                BedrockPersonaTint.blend(
+                PersonaTint.blend(
                         0xFFAF745B,
                         0x99A03C12,
                         0x00FF0000,
@@ -86,7 +89,7 @@ final class BedrockPersonaTintTest {
         metadata.add("tint_base_color", authored);
         metadata.add("tint_color", defaults);
         final var texture =
-                new BedrockPersonaSources.Texture(
+                new PersonaSources.Texture(
                         new JsonObject(),
                         metadata,
                         new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB),
@@ -100,7 +103,7 @@ final class BedrockPersonaTintTest {
             colors.add(color);
         recipe.add("col", colors);
         final var palette =
-                BedrockPersonaTint.palette(
+                PersonaTint.palette(
                         texture,
                         slot,
                         recipe,
@@ -118,7 +121,7 @@ final class BedrockPersonaTintTest {
         assertThrows(
                 IOException.class,
                 () ->
-                        BedrockPersonaTint.palette(
+                        PersonaTint.palette(
                                 texture,
                                 slot,
                                 recipe,
@@ -135,7 +138,7 @@ final class BedrockPersonaTintTest {
         final var texture = texture(metadata);
         assertArrayEquals(
                 new int[] {0xFF406080, 0xFF406080, 0xFF406080, 0xFF765432},
-                BedrockPersonaTint.palette(texture, slot, recipe, 0xFF765432).selected());
+                PersonaTint.palette(texture, slot, recipe, 0xFF765432).selected());
         metadata.addProperty("allow_tint_override", false);
         metadata.addProperty("tint_color", "#807060");
         recipe.add(
@@ -144,15 +147,15 @@ final class BedrockPersonaTintTest {
                         "[\"#FF102030\",\"#FF203040\",\"#FF304050\",\"#FF405060\"]"));
         assertArrayEquals(
                 new int[] {0xFF807060, 0xFF807060, 0xFF807060, 0xFF765432},
-                BedrockPersonaTint.palette(texture, slot, recipe, 0xFF765432).selected());
+                PersonaTint.palette(texture, slot, recipe, 0xFF765432).selected());
         metadata.addProperty("allow_tint_override", true);
         assertArrayEquals(
                 new int[] {0xFF102030, 0xFF203040, 0xFF304050, 0xFF765432},
-                BedrockPersonaTint.palette(texture, slot, recipe, 0xFF765432).selected());
+                PersonaTint.palette(texture, slot, recipe, 0xFF765432).selected());
         metadata.addProperty("allow_tint_override", 1);
         assertThrows(
                 IOException.class,
-                () -> BedrockPersonaTint.palette(texture, slot, recipe, 0xFF765432));
+                () -> PersonaTint.palette(texture, slot, recipe, 0xFF765432));
     }
 
     @Test
@@ -176,23 +179,23 @@ final class BedrockPersonaTintTest {
                 new BedrockMarketplaceAssets.Pack(
                         id,
                         Map.of("skin.meta.json", skin.toString().getBytes(StandardCharsets.UTF_8)));
-        assertEquals(0xFF765432, BedrockPersonaTint.skinColor(slot, Map.of(id, pack)));
+        assertEquals(0xFF765432, PersonaTint.skinColor(slot, Map.of(id, pack)));
         assertArrayEquals(
                 new int[4],
-                BedrockPersonaTint.palette(texture(skin), slot, new JsonObject(), 0xFF765432)
+                PersonaTint.palette(texture(skin), slot, new JsonObject(), 0xFF765432)
                         .selected());
         skin.addProperty("allow_tint_override", true);
         final int color = (int) Long.parseLong(slot.skinColor().substring(1), 16);
         assertArrayEquals(
                 new int[] {color, color, color, color},
-                BedrockPersonaTint.palette(texture(skin), slot, new JsonObject(), 0xFF765432)
+                PersonaTint.palette(texture(skin), slot, new JsonObject(), 0xFF765432)
                         .selected());
         skin.addProperty("piece_type", "persona_capes");
         assertArrayEquals(
                 new int[4],
-                BedrockPersonaTint.palette(texture(skin), slot, new JsonObject(), color)
+                PersonaTint.palette(texture(skin), slot, new JsonObject(), color)
                         .selected());
-        assertNull(BedrockPersonaTint.skinColor(slot, Map.of()));
+        assertNull(PersonaTint.skinColor(slot, Map.of()));
     }
 
     @Test
@@ -262,11 +265,11 @@ final class BedrockPersonaTintTest {
             if (row.get("hasRecipe").getAsBoolean())
                 recipe.add("col", fixture.getAsJsonArray("recipe").deepCopy());
             final var palette =
-                    BedrockPersonaTint.palette(
+                    PersonaTint.palette(
                             texture(metadata),
                             slot,
                             recipe,
-                            BedrockPersonaTint.skinColor(slot, packs));
+                            PersonaTint.skinColor(slot, packs));
             final int[] expected = new int[4];
             for (int i = 0; i < 4; i++)
                 expected[i] =
@@ -290,8 +293,8 @@ final class BedrockPersonaTintTest {
         return result;
     }
 
-    private static BedrockPersonaSources.Texture texture(final JsonObject metadata) {
-        return new BedrockPersonaSources.Texture(
+    private static PersonaSources.Texture texture(final JsonObject metadata) {
+        return new PersonaSources.Texture(
                 new JsonObject(),
                 metadata,
                 new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB),

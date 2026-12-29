@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.persona.PersonaStyle;
+
 import java.io.IOException;
 
 /** Native recipe side flags for owned, free, and built-in arms and legs. */
@@ -42,11 +44,7 @@ public enum BedrockLimbSide {
     }
 
     public static BedrockLimbSide fromRecipe(final String id) {
-        return switch (flags(id)) {
-            case "l", "fl", "dl" -> LEFT;
-            case "r", "fr", "dr" -> RIGHT;
-            default -> BOTH;
-        };
+        return fromMask(PersonaStyle.sideMask(id));
     }
 
     static boolean supportsSides(final String id) {

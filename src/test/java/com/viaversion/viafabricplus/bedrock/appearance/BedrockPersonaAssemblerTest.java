@@ -21,6 +21,9 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.persona.PersonaAssembler;
+import net.pistonmaster.stackanvil.persona.PersonaModel;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.JsonObject;
@@ -46,7 +49,7 @@ final class BedrockPersonaAssemblerTest {
     void retainsIndependentLimbTintsFromTheSameAnimatedPack(final String sourceFlags)
             throws Exception {
         final var preview =
-                new BedrockPersonaModel.Converted(
+                new PersonaModel.Converted(
                         new BufferedImage(128, 128, BufferedImage.TYPE_INT_ARGB),
                         """
                         {"minecraft:geometry":[{"description":{"identifier":"geometry.test","texture_width":128,"texture_height":128},
@@ -114,7 +117,7 @@ final class BedrockPersonaAssemblerTest {
                         starter.pieceIds(),
                         starter.profileHash(),
                         profile);
-        final var assembled = BedrockPersonaAssembler.assemble(preview, slot, Map.of(id, pack));
+        final var assembled = PersonaAssembler.assemble(preview, slot, Map.of(id, pack));
         final var animation = assembled.animations().getFirst();
         final var bones =
                 JsonParser.parseString(assembled.geometry())
@@ -151,7 +154,7 @@ final class BedrockPersonaAssemblerTest {
     @Test
     void combinesDifferentLoopsAndFiltersUnusedBodyVariants() throws Exception {
         final var preview =
-                new BedrockPersonaModel.Converted(
+                new PersonaModel.Converted(
                         new BufferedImage(128, 128, BufferedImage.TYPE_INT_ARGB),
                         """
                         {"minecraft:geometry":[{"description":{"identifier":"geometry.test","texture_width":128,"texture_height":128},
@@ -186,7 +189,7 @@ final class BedrockPersonaAssemblerTest {
                                 strip(4)));
         final var slot =
                 BedrockPersonaProfileTest.starterSlot(BedrockCharacterProfiles.Starter.STEVE);
-        final var result = BedrockPersonaAssembler.assemble(preview, slot, Map.of(pack.id(), pack));
+        final var result = PersonaAssembler.assemble(preview, slot, Map.of(pack.id(), pack));
         final var animation = result.animations().getFirst();
         assertEquals(4, animation.frames());
         for (int frame = 0; frame < 4; frame++) {
@@ -230,7 +233,7 @@ final class BedrockPersonaAssemblerTest {
                         slot.profileHash(),
                         rightRecipe);
         final var rightOnly =
-                BedrockPersonaAssembler.assemble(preview, rightSlot, Map.of(pack.id(), pack));
+                PersonaAssembler.assemble(preview, rightSlot, Map.of(pack.id(), pack));
         final var rightModels =
                 JsonParser.parseString(rightOnly.geometry())
                         .getAsJsonObject()

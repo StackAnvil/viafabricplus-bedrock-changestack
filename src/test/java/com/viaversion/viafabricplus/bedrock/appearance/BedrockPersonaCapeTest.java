@@ -21,6 +21,9 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.persona.PersonaAssembler;
+import net.pistonmaster.stackanvil.persona.PersonaSources;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.JsonArray;
@@ -82,7 +85,7 @@ final class BedrockPersonaCapeTest {
             List<Vertex> baseline = null;
             for (final int resolution : List.of(1, 2, 4)) {
                 final var texture =
-                        new BedrockPersonaSources.Texture(
+                        new PersonaSources.Texture(
                                 new JsonObject(),
                                 new JsonObject(),
                                 new BufferedImage(
@@ -276,7 +279,7 @@ final class BedrockPersonaCapeTest {
                 }
                 assertTrue(matched, () -> height + " cape vertex differs: " + vertex);
             }
-            final var assembled = BedrockPersonaAssembler.assemble(body, slot, packs);
+            final var assembled = PersonaAssembler.assemble(body, slot, packs);
             assertEquals(bones.get("cape"), BedrockPersonaBodyTest.bones(assembled).get("cape"));
             final var store =
                     new BedrockAppearanceStore(

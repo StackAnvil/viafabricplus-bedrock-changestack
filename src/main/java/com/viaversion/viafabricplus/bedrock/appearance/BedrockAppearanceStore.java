@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.persona.PersonaModel;
+
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.awt.image.BufferedImage;
@@ -311,7 +313,7 @@ public final class BedrockAppearanceStore {
         return updated;
     }
 
-    public synchronized Appearance importPersona(final String accountId, final BedrockPersonaModel.Converted converted,
+    public synchronized Appearance importPersona(final String accountId, final PersonaModel.Converted converted,
                                                  final String profileHash, final String armSize,
                                                  final String skinColor, final BedrockPersonaProfile profile) throws IOException {
         if (converted == null || profile == null || !List.of("wide", "slim").contains(armSize)
@@ -334,7 +336,8 @@ public final class BedrockAppearanceStore {
         model.addProperty("armSize", armSize);
         model.addProperty("skinColor", skinColor);
         model.add("profile", profile.toJson());
-        model.add("animations", BedrockPersonaAnimations.write(converted.animations()));
+        final var animations = BedrockPersonaAnimations.toSkin(converted.animations());
+        model.add("animations", BedrockPersonaAnimations.write(animations));
         if (model.toString().getBytes(StandardCharsets.UTF_8).length > MAX_FILE_BYTES) {
             throw new IOException("The assembled character exceeds the saved model size limit");
         }
@@ -346,7 +349,7 @@ public final class BedrockAppearanceStore {
         } finally {
             Files.deleteIfExists(temporary);
         }
-        final Persona persona = new Persona(converted.geometry(), converted.resourcePatch(), profileHash, armSize, skinColor, profile, converted.animations());
+        final Persona persona = new Persona(converted.geometry(), converted.resourcePatch(), profileHash, armSize, skinColor, profile, animations);
         final Appearance updated = new Appearance(Selection.PERSONA, "slim".equals(armSize), atlas, current.cape(),
             UUID.randomUUID().toString(), current.capeId(), null, BedrockClassicOptions.EMPTY, persona);
         this.saveMetadata(accountId, updated);
