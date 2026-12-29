@@ -48,9 +48,12 @@ import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalStateAccess;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalInput;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalItemUse;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.sugar.Share;
+import com.llamalad7.mixinextras.sugar.ref.LocalBooleanRef;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.entity.MoverType;
 import com.viaversion.viafabricplus.bedrock.input.BedrockPhysicalReplay;
+import com.viaversion.viafabricplus.bedrock.movement.BedrockAirMovement;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockFlightPhysics;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockGlideStop;
 import com.viaversion.viafabricplus.bedrock.movement.BedrockPlayerPosture;
@@ -254,10 +257,11 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
     }
 
     @Inject(method = "aiStep", at = @At("HEAD"))
-    private void rememberPreviousSwimming(final CallbackInfo ci) {
+    private void rememberPreviousSwimming(final CallbackInfo ci, @Share("startedInAir") final LocalBooleanRef startedInAir) {
         if (BedrockInputPermissions.isBedrockConnection()) {
             BedrockMovementEffects.replayCorrections();
         }
+        startedInAir.set(this.getAbilities().mayfly && BedrockAirMovement.applies((LocalPlayer) (Object) this));
         this.viaFabricPlusBedrock$wasSwimming = this.isSwimming();
         this.viaFabricPlusBedrock$inputInWater = this.isInWater();
         this.viaFabricPlusBedrock$groundJump = false;
@@ -386,8 +390,8 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
     }
 
     @Inject(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/AbstractClientPlayer;aiStep()V"))
-    private void applyNativeFlightInput(final CallbackInfo ci) {
-        BedrockFlightPhysics.applyInput((LocalPlayer) (Object) this);
+    private void applyNativeFlightInput(final CallbackInfo ci, @Share("startedInAir") final LocalBooleanRef startedInAir) {
+        BedrockFlightPhysics.applyInput((LocalPlayer) (Object) this, startedInAir.get());
         // Native also ends a glide, at any glide age, once the previous move left the player in water or on the
         // ground. The landing frame still glides; the next frame moves with ground physics and reports the stop.
         if (BedrockInputPermissions.isBedrockConnection() && this.isFallFlying() && (this.isInWater() || this.onGround())) {

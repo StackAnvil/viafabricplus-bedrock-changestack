@@ -96,11 +96,15 @@ public abstract class MixinPlayer extends Avatar implements IBedrockFlightMotion
     @Unique
     private boolean viaFabricPlusBedrock$flightInputPrepared;
 
+    @Unique
+    private boolean viaFabricPlusBedrock$flightStartedInAir;
+
     @Override
-    public void viaFabricPlusBedrock$prepareFlightInput(final float inputX, final float inputZ) {
+    public void viaFabricPlusBedrock$prepareFlightInput(final float inputX, final float inputZ, final boolean startedInAir) {
         this.viaFabricPlusBedrock$flightInputX = inputX;
         this.viaFabricPlusBedrock$flightInputZ = inputZ;
         this.viaFabricPlusBedrock$flightInputPrepared = true;
+        this.viaFabricPlusBedrock$flightStartedInAir = startedInAir;
     }
 
     @Override
@@ -223,7 +227,9 @@ public abstract class MixinPlayer extends Avatar implements IBedrockFlightMotion
             final MotionVector result = FlightMovement.finish(new MotionVector((float) motion.x, (float) motion.y, (float) motion.z),
                     this.viaFabricPlusBedrock$flightFriction, this.viaFabricPlusBedrock$flightInputX, this.viaFabricPlusBedrock$flightInputZ,
                     BedrockMovementEffects.flightContext(player.getId()));
-            instance.setDeltaMovement(result.x(), result.y(), result.z());
+            final float vertical = BedrockFlightPhysics.verticalVelocity((float) motion.y, result.y(),
+                    this.viaFabricPlusBedrock$flightStartedInAir, player.getGravity());
+            instance.setDeltaMovement(result.x(), vertical, result.z());
         } else {
             instance.setDeltaMovement(movement);
         }
@@ -285,12 +291,13 @@ public abstract class MixinPlayer extends Avatar implements IBedrockFlightMotion
         state.capture(PhysicsField.FLIGHT_FRICTION, this.viaFabricPlusBedrock$flightFriction, value -> this.viaFabricPlusBedrock$flightFriction = value);
         state.capture(PhysicsField.FLIGHT_INPUT_X, this.viaFabricPlusBedrock$flightInputX, value -> this.viaFabricPlusBedrock$flightInputX = value);
         state.capture(PhysicsField.FLIGHT_INPUT_Z, this.viaFabricPlusBedrock$flightInputZ, value -> this.viaFabricPlusBedrock$flightInputZ = value);
+        state.capture(PhysicsField.FLIGHT_STARTED_IN_AIR, this.viaFabricPlusBedrock$flightStartedInAir, value -> this.viaFabricPlusBedrock$flightStartedInAir = value);
         state.capture(PhysicsField.FLIGHT_PREPARED, this.viaFabricPlusBedrock$flightInputPrepared, value -> this.viaFabricPlusBedrock$flightInputPrepared = value);
     }
 
     private enum PhysicsField {
         FLYING, MAY_FLY, INVULNERABLE, INSTANT_BUILD, MAY_BUILD, FLYING_SPEED, WALKING_SPEED,
-        JUMP_TRIGGER, WAS_UNDERWATER, FLIGHT_MOTION, FLIGHT_FRICTION, FLIGHT_INPUT_X, FLIGHT_INPUT_Z, FLIGHT_PREPARED
+        JUMP_TRIGGER, WAS_UNDERWATER, FLIGHT_MOTION, FLIGHT_FRICTION, FLIGHT_INPUT_X, FLIGHT_INPUT_Z, FLIGHT_STARTED_IN_AIR, FLIGHT_PREPARED
     }
 
 }

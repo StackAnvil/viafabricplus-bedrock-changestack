@@ -49,6 +49,17 @@ class BedrockFlightPhysicsTest {
     }
 
     @Test
+    void doubleJumpRetainsAirGravityForTheToggleTickOnly() {
+        // Bedrock 1.26.70.3 PlayerAuthInput after a second press three or four ticks into a jump.
+        final float first = BedrockFlightPhysics.verticalVelocity(0.3148F, 0.18888F, true, 0.08);
+        assertEquals(113.3162F, 112.9361F + first + 0.15F, 0.0001F);
+        final float later = BedrockFlightPhysics.verticalVelocity(0.2331F, 0.13986F, true, 0.08);
+        assertEquals(113.3192F, 113.0192F + later + 0.15F, 0.0001F);
+        final float steady = BedrockFlightPhysics.verticalVelocity(0.3801F, 0.22806F, false, 0.08);
+        assertEquals(113.6942F, 113.3162F + steady + 0.15F, 0.0001F);
+    }
+
+    @Test
     void keepsRawJumpAndRejectsUnnegotiatedOrUncontrolledActorsAcrossTransitions() {
         final LocalPlayer player = mock(LocalPlayer.class);
         final Minecraft client = mock(Minecraft.class);

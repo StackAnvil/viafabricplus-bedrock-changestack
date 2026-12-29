@@ -64,11 +64,17 @@ public final class BedrockFlightPhysics {
         player.setDeltaMovement(motion.x, vertical, motion.z);
     }
 
-    public static void applyInput(final LocalPlayer player) {
+    // The second jump press supplies flight input immediately. Gravity and drag still use the
+    // movement mode from the start of this tick, before the flight toggle.
+    public static float verticalVelocity(final float collisionY, final float flightY, final boolean startedInAir, final double gravity) {
+        return startedInAir ? BedrockAirMovement.afterVerticalDrag(BedrockAirMovement.afterGravity(collisionY, gravity), 0.98F) : flightY;
+    }
+
+    public static void applyInput(final LocalPlayer player, final boolean startedInAir) {
         if (!applies(player)) {
             return;
         }
-        ((IBedrockFlightMotion) player).viaFabricPlusBedrock$prepareFlightInput(player.xxa, player.zza);
+        ((IBedrockFlightMotion) player).viaFabricPlusBedrock$prepareFlightInput(player.xxa, player.zza, startedInAir);
         final var motion = player.getDeltaMovement();
         // Java has no independent slow ascent/descent bindings. Its filtered jump/sneak requests match normal native flight.
         final float vertical = FlightMovement.verticalInput((float) motion.y, player.xxa, player.zza, true,

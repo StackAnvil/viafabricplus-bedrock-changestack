@@ -24,7 +24,7 @@ package com.viaversion.viafabricplus.bedrock.injection.access;
 import net.minecraft.world.phys.Vec3;
 
 public interface IBedrockFlightMotion {
-    void viaFabricPlusBedrock$prepareFlightInput(float inputX, float inputZ);
+    void viaFabricPlusBedrock$prepareFlightInput(float inputX, float inputZ, boolean startedInAir);
 
     void viaFabricPlusBedrock$captureFlightMotion(Vec3 motion, float friction);
 }
