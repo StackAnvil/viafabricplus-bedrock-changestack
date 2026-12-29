@@ -28,6 +28,7 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockItemMetadata;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.entity.player.Player;
+import net.raphimc.viabedrock.api.model.NativeAgentAnimation;
 import net.raphimc.viabedrock.api.model.NativeKineticHit;
 import net.minecraft.network.Connection;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
@@ -41,6 +42,7 @@ import net.raphimc.viabedrock.api.model.NativeAnimationControllers;
 import net.raphimc.viabedrock.api.model.NativeAnimationMessage;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
@@ -50,6 +52,7 @@ import java.util.function.Consumer;
 public final class BedrockActorState {
     private static final NativeActorStates ACTORS = new NativeActorStates();
     private static final Map<Player, KineticHit> KINETIC_HITS = new WeakHashMap<>();
+    private static final Map<UUID, AgentCue> AGENT_CUES = new HashMap<>();
     private static volatile long generation;
     private static boolean uniqueIdsAvailable;
 
@@ -94,6 +97,40 @@ public final class BedrockActorState {
     }
 
     public static NativeActorBoundsMessage bounds(final UUID uuid) { return ACTORS.bounds(uuid); }
+
+    public static void accept(final Connection connection, final NativeAgentAnimation message) {
+        accept(connection, ignored -> applyAgentCue(message));
+    }
+
+    static void applyAgentCue(final NativeAgentAnimation message) {
+        final var actor = ACTORS.getByRuntimeId(message.runtimeId());
+        if (actor == null || !actor.lifetime().equals(message.lifetime()) || !"minecraft:agent".equals(actor.identifier())) return;
+        if (message.duration() == 0) AGENT_CUES.remove(actor.lifetime());
+        else AGENT_CUES.put(actor.lifetime(), new AgentCue(message));
+    }
+
+    static Map<String, Float> agentVariables(final NativeActorMessage.Snapshot actor) {
+        if (actor == null || !"minecraft:agent".equals(actor.identifier())) return Map.of();
+        final AgentCue cue = AGENT_CUES.get(actor.lifetime());
+        return Map.of("agent.anim_state", cue == null ? 1F : cue.message.shrug() ? 3F : 2F,
+                "agent.swinganimationtick", cue == null ? 0F : (float) cue.remaining,
+                "agent.swinganimationduration", cue == null ? 6F : (float) cue.message.swingTicks());
+    }
+
+    private static final class AgentCue {
+        private final NativeAgentAnimation message;
+        private int remaining;
+
+        private AgentCue(final NativeAgentAnimation message) {
+            this.message = message;
+            this.remaining = message.duration();
+        }
+
+        private boolean expired() {
+            final var actor = ACTORS.getByRuntimeId(this.message.runtimeId());
+            return actor == null || !actor.lifetime().equals(this.message.lifetime()) || --this.remaining <= 0;
+        }
+    }
 
     public static void accept(final Connection connection, final NativeKineticHit message) {
         accept(connection, localPlayer -> {
@@ -193,6 +230,7 @@ public final class BedrockActorState {
 
     public static void tick() {
         ACTORS.tick();
+        AGENT_CUES.values().removeIf(AgentCue::expired);
     }
 
     public static float shieldBlockingBob(final UUID uuid, final float frameAlpha) {
@@ -209,6 +247,7 @@ public final class BedrockActorState {
         generation++;
         ACTORS.clear();
         KINETIC_HITS.clear();
+        AGENT_CUES.clear();
         uniqueIdsAvailable = false;
     }
 }

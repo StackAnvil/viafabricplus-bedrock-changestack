@@ -31,6 +31,7 @@ import net.minecraft.world.phys.Vec3;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
+import net.raphimc.viabedrock.api.model.NativeAgentAnimation;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
@@ -53,6 +54,36 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 final class BedrockActorStateTest {
+    @Test
+    void agentAnimationExpiresOffscreenAndCannotFollowAReusedRuntimeId() {
+        final UUID local = UUID.randomUUID();
+        final var agent = new NativeActorMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(), false, 17,
+                "minecraft:agent", "", 1F, Set.of(), 0, 0, null, Map.of());
+        try {
+            BedrockActorState.apply(agent, local);
+            BedrockActorState.applyAgentCue(new NativeAgentAnimation(17, agent.lifetime(), false, 3));
+            BedrockActorState.tick();
+            assertEquals(2F, BedrockActorState.agentVariables(agent).get("agent.anim_state"));
+            assertEquals(2F, BedrockActorState.agentVariables(agent).get("agent.swinganimationtick"));
+            assertEquals(3F, BedrockActorState.agentVariables(agent).get("agent.swinganimationduration"));
+            BedrockActorState.tick();
+            BedrockActorState.tick();
+            assertEquals(1F, BedrockActorState.agentVariables(agent).get("agent.anim_state"));
+            final var shrug = new NativeAgentAnimation(17, agent.lifetime(), true, 6);
+            BedrockActorState.applyAgentCue(shrug);
+            for (int tick = 0; tick < 29; tick++) BedrockActorState.tick();
+            assertEquals(3F, BedrockActorState.agentVariables(agent).get("agent.anim_state"));
+            BedrockActorState.apply(new NativeActorMessage.Remove(agent.uuid(), agent.lifetime(), false), local);
+            final var next = new NativeActorMessage.Snapshot(agent.uuid(), UUID.randomUUID(), false, 17,
+                    "minecraft:agent", "", 1F, Set.of(), 0, 0, null, Map.of());
+            BedrockActorState.apply(next, local);
+            BedrockActorState.applyAgentCue(shrug);
+            assertEquals(1F, BedrockActorState.agentVariables(next).get("agent.anim_state"));
+        } finally {
+            BedrockActorState.clear();
+        }
+    }
+
     @Test
     void localImmobilityStopsMotionUntilTheServerClearsItWithoutChangingContact() {
         SharedConstants.tryDetectVersion();
