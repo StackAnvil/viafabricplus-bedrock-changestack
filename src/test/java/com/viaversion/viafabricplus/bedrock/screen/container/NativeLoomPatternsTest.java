@@ -35,7 +35,7 @@ class NativeLoomPatternsTest {
     private static final List<String> TAG = List.of("square_bottom_left", "triangles_top", "border", "triangle_top", "diagonal_up_left", "circle");
 
     @Test
-    void emptyLoomListsEveryPatternByNameAndSelectsTheFirst() {
+    void emptyLoomListsFreePatternsAndSelectsTheFirst() {
         // Native 1.26.60.5 shows the full sorted grid with the first cell selected before any input is placed.
         final List<String> shown = NativeLoomPatterns.shown(List.of(), TAG, Function.identity());
         assertEquals(List.of("border", "circle", "diagonal_up_left", "square_bottom_left", "triangle_top", "triangles_top"), shown);
@@ -62,6 +62,16 @@ class NativeLoomPatternsTest {
         assertEquals("creeper", NativeLoomPatterns.selected(shown, offered, true, "border"));
         assertTrue(NativeLoomPatterns.returnsItem(offered, true, "border"));
         assertFalse(NativeLoomPatterns.returnsItem(offered, true, "creeper"));
+    }
+
+    @Test
+    void inventoryTemplatesAreVisibleBeforeCraftingAndDuplicatesShareOneCell() {
+        final var available = List.of("flower", "creeper", "flow", "flower", "guster", "piglin", "skull", "globe");
+        final var shown = NativeLoomPatterns.shown(available, TAG, Function.identity());
+        assertEquals(List.of("border", "circle", "creeper", "skull", "diagonal_up_left", "flower", "square_bottom_left",
+                "triangle_top", "triangles_top", "piglin", "globe", "flow", "guster"), shown);
+        assertEquals("flower", NativeLoomPatterns.selected(shown, List.of("flower"), true, null));
+        assertEquals(-1, NativeLoomPatterns.button(List.of(), "flower"));
     }
 
     @Test

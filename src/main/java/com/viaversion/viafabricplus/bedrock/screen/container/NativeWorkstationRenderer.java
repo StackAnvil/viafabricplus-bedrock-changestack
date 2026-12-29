@@ -150,19 +150,23 @@ final class NativeWorkstationRenderer {
             layers = result.getOrDefault(DataComponents.BANNER_PATTERNS, BannerPatternLayers.EMPTY);
         }
         final var bounds = box.bounds();
-        graphics.enableScissor(Math.round(bounds.x()), Math.round(bounds.y()),
-                Math.round(bounds.x() + bounds.width()), Math.round(bounds.y() + bounds.height()));
+        final int left = Math.round(bounds.x());
+        final int top = Math.round(bounds.y());
+        final int right = Math.round(bounds.x() + bounds.width());
+        final int bottom = Math.round(bounds.y() + bounds.height());
+        graphics.enableScissor(left, top, right, bottom);
         graphics.pose().pushMatrix();
         try {
-            // The banner texture is 64 by 64 texels, and its front face spans texels 1 to 21 across and 1 to 41 down.
-            graphics.pose().translate(bounds.x(), bounds.y());
-            graphics.pose().scale(bounds.width() / 20F, bounds.height() / 40F);
+            // Align the front face with the clip. A fractional origin shifts narrow stripes by a pixel.
+            graphics.pose().translate(left, top);
+            graphics.pose().scale((right - left) / 20F, (bottom - top) / 40F);
             graphics.blitSprite(GuiPipeline.TEXTURED, graphics.getSprite(Sheets.BANNER_BASE), -1, -1, 64, 64,
                     BannerRenderer.DYED_PATTERN_COLOR.pick(base));
             for (final var layer : layers.layers()) {
                 final var flat = optionCell ? images.optionalImage(JsonUiProgram.textureId(
                         "textures/entity/banner/banner_" + layer.pattern().value().assetId().getPath())) : null;
-                if (flat != null) graphics.innerBlit(GuiPipeline.TEXTURED, flat.id(), -1, 63, -1, 63, 0F, 1F, 0F, 1F, LOOM_OPTION_WHITE);
+                if (flat != null) graphics.innerBlit(GuiPipeline.TEXTURED, flat.id(), 0, 20, 0, 40,
+                        1F / 64, 21F / 64, 1F / 64, 41F / 64, LOOM_OPTION_WHITE);
                 else graphics.blitSprite(GuiPipeline.TEXTURED, graphics.getSprite(Sheets.getBannerSprite(layer.pattern())),
                         -1, -1, 64, 64, BannerRenderer.DYED_PATTERN_COLOR.pick(layer.color()));
             }

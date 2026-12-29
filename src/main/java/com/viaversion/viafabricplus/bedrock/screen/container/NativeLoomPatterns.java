@@ -27,20 +27,29 @@ import java.util.List;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
-/**
- * The native loom's pattern grid. A native 1.26.60.5 loom lists every pattern that needs no pattern item, sorted by
- * name, whether or not its banner and dye slots hold anything, and selects the first one when the screen opens. A
- * pattern item adds its patterns to the sorted grid and selects them; choosing another pattern then returns the item
- * to the first empty slot, hotbar first. Java's loom offers no pattern until both inputs are present, and only the
- * item's patterns while it holds one, so a selection reaches Java only while Java offers the same pattern.
- */
+/** Native loom choices include inventory templates before Java offers a craftable result. */
 final class NativeLoomPatterns {
+    // Row order in the 1.26.70.3 loom with all ten pattern items present. The Java registry and tag
+    // have different orders. Keep unknown pack patterns after the built-in choices.
+    private static final List<String> ORDER = List.of(
+            "border", "bricks", "circle", "creeper", "skull", "cross", "curly_border",
+            "diagonal_up_left", "diagonal_up_right", "diagonal_left", "diagonal_right", "flower", "gradient", "gradient_up",
+            "half_horizontal", "half_horizontal_bottom", "half_vertical", "half_vertical_right", "mojang", "rhombus", "small_stripes",
+            "square_bottom_left", "square_bottom_right", "square_top_left", "square_top_right", "straight_cross", "stripe_bottom", "stripe_center",
+            "stripe_downleft", "stripe_downright", "stripe_left", "stripe_middle", "stripe_right", "stripe_top", "triangle_bottom",
+            "triangle_top", "triangles_bottom", "triangles_top", "piglin", "globe", "flow", "guster");
+
     private NativeLoomPatterns() {
     }
 
-    /** The patterns the grid shows: those Java offers and those that need no item, sorted by name. */
-    static <T> List<T> shown(final List<T> offered, final Collection<T> withoutItem, final Function<T, String> name) {
-        return Stream.concat(withoutItem.stream(), offered.stream()).distinct().sorted(Comparator.comparing(name)).toList();
+    static <T> List<T> shown(final List<T> available, final Collection<T> withoutItem, final Function<T, String> name) {
+        return Stream.concat(withoutItem.stream(), available.stream()).distinct()
+                .sorted(Comparator.comparingInt((T pattern) -> position(name.apply(pattern))).thenComparing(name)).toList();
+    }
+
+    private static int position(final String name) {
+        final int index = ORDER.indexOf(name.startsWith("minecraft:") ? name.substring("minecraft:".length()) : name);
+        return index < 0 ? ORDER.size() : index;
     }
 
     /**
@@ -48,7 +57,7 @@ final class NativeLoomPatterns {
      * kept pattern stays while the grid shows it, and the first pattern shown replaces it.
      */
     static <T> T selected(final List<T> shown, final List<T> offered, final boolean patternItem, final T kept) {
-        if (patternItem && !offered.isEmpty() && !offered.contains(kept)) return offered.getFirst();
+        if (patternItem && !offered.isEmpty() && (kept == null || !offered.contains(kept))) return offered.getFirst();
         if (kept != null && shown.contains(kept)) return kept;
         return shown.isEmpty() ? null : shown.getFirst();
     }
