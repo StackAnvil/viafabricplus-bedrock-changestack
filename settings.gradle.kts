@@ -27,6 +27,10 @@ dependencyResolutionManagement {
             }
             maven(stackAnvilMavenRepo.get()) { name = "StackAnvilLocal" }
         }
+        exclusiveContent {
+            forRepository { maven("https://stackanvil-maven.pistonmaster.net/") }
+            filter { includeModule("net.pistonmaster.stackanvil", "bedrock-audio") }
+        }
         maven("https://repo.viaversion.com")
         maven("https://maven.lenni0451.net/everything")
         maven("https://repo.opencollab.dev/maven-snapshots") {

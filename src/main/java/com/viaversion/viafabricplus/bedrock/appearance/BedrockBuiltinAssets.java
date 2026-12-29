@@ -25,6 +25,7 @@ import com.google.gson.JsonObject;
 import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 import net.pistonmaster.cubeconverter.particle.ParticleDocument;
 import com.google.gson.JsonParser;
+import net.pistonmaster.stackanvil.audio.BedrockAudio;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -440,7 +441,7 @@ final class BedrockBuiltinAssets {
             return library.model(identifier);
         }
 
-        BedrockSoundBank.Audio sound(final String path) throws IOException {
+        BedrockAudio sound(final String path) throws IOException {
             return BedrockSoundFile.read(library.sound(path));
         }
 
@@ -456,7 +457,7 @@ final class BedrockBuiltinAssets {
         record ResolvedSound(
                 BedrockSoundEvent event,
                 BedrockSoundEvent.Selection selection,
-                BedrockSoundBank.Audio audio) {}
+                BedrockAudio audio) {}
 
         JsonObject particle(final String path) throws IOException {
             validPath(path);

@@ -23,6 +23,7 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import net.minecraft.client.sounds.JOrbisAudioStream;
 import net.pistonmaster.cubeconverter.resource.WaveSound;
+import net.pistonmaster.stackanvil.audio.BedrockAudio;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -34,25 +35,21 @@ import java.util.Arrays;
 final class BedrockSoundFile {
     private BedrockSoundFile() {}
 
-    static BedrockSoundBank.Audio read(final byte[] bytes) throws IOException {
+    static BedrockAudio read(final byte[] bytes) throws IOException {
         if (bytes == null || bytes.length < 4 || bytes.length > BedrockBuiltinAssets.MAX_FILE_BYTES)
             throw new IOException("Missing or oversized Bedrock sound file");
         final ByteBuffer data = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
         return switch (data.getInt(0)) {
-            // Server and resource packs can still ship native FSB5 banks.
-            case 0x35425346 -> BedrockSoundBank.read(bytes);
-            // The bundled library stores its banks as Opus under the original .fsb paths.
-            case BedrockOpusSound.MAGIC -> BedrockOpusSound.read(bytes);
             case 0x5367674F -> vorbis(bytes, data);
             case 0x46464952 -> {
                 final var wave = WaveSound.read(bytes);
-                yield new BedrockSoundBank.Audio(wave.pcm(), wave.sampleRate(), wave.channels(), wave.frames(), 0, 0);
+                yield new BedrockAudio(wave.pcm(), wave.sampleRate(), wave.channels(), wave.frames(), 0, 0);
             }
-            default -> throw new IOException("Unsupported Bedrock sound file format");
+            default -> BedrockAudio.decode(bytes);
         };
     }
 
-    private static BedrockSoundBank.Audio vorbis(final byte[] bytes, final ByteBuffer data)
+    private static BedrockAudio vorbis(final byte[] bytes, final ByteBuffer data)
             throws IOException {
         // Check dimensions before JOrbis allocates its channel buffers. Check every page
         // and the final granule before allocating PCM. The final granule bounds the output:
@@ -88,8 +85,8 @@ final class BedrockSoundFile {
             cursor = end;
         }
         final long size = samples * channels * 2;
-        if (samples <= 0 || samples > BedrockSoundBank.MAX_PCM_BYTES / (channels * 2)
-                || size > BedrockSoundBank.MAX_PCM_BYTES)
+        if (samples <= 0 || samples > BedrockAudio.MAX_PCM_BYTES / (channels * 2)
+                || size > BedrockAudio.MAX_PCM_BYTES)
             throw new IOException("Invalid Bedrock Vorbis sample count");
         final ByteBuffer pcm = ByteBuffer.allocate((int) size).order(ByteOrder.LITTLE_ENDIAN);
         try (final var stream = new JOrbisAudioStream(new ByteArrayInputStream(bytes))) {
@@ -104,7 +101,7 @@ final class BedrockSoundFile {
             throw new IOException("Invalid Bedrock Vorbis stream", invalid);
         }
         final int frames = pcm.position() / (channels * 2);
-        return new BedrockSoundBank.Audio(pcm.position() == pcm.capacity() ? pcm.array() : Arrays.copyOf(pcm.array(), pcm.position()),
+        return new BedrockAudio(pcm.position() == pcm.capacity() ? pcm.array() : Arrays.copyOf(pcm.array(), pcm.position()),
                 rate, channels, frames, 0, 0);
     }
 
