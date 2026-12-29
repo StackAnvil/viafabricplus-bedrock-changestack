@@ -132,6 +132,7 @@ dependencies {
     jarInJar("net.pistonmaster.stackanvil:bedrock-assets:0.3.0") { isTransitive = false }
     jarInJar("net.pistonmaster.stackanvil:bedrock-particles:0.4.0") { isTransitive = false }
     jarInJar("net.pistonmaster.stackanvil:json-ui:0.5.0") { isTransitive = false }
+    jarInJar("io.nayuki:qrcodegen:1.8.0")
     jarInJar(libs.netty.transport.nethernet) {
         exclude(group = "io.netty")
         exclude(group = "org.bouncycastle")

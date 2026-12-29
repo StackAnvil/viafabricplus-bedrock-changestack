@@ -75,7 +75,8 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
     private static final Identifier ARMOR_EMPTY = Identifier.withDefaultNamespace("hud/armor_empty");
 
     static boolean shared(final String renderer) {
-        return renderer.equals(NativeUiProgress.RENDERER) || renderer.equals(HOTBAR_RENDERER) || renderer.equals(HOTBAR_SLOTS_RENDERER) || renderer.equals(HOTBAR_COOLDOWN_RENDERER)
+        return renderer.equals(NativeUiQrCodes.RENDERER) || renderer.equals(NativeUiProgress.RENDERER)
+            || renderer.equals(HOTBAR_RENDERER) || renderer.equals(HOTBAR_SLOTS_RENDERER) || renderer.equals(HOTBAR_COOLDOWN_RENDERER)
             || renderer.equals(JUMP_RENDERER) || renderer.equals(DASH_RENDERER)
             || renderer.equals(HEART_RENDERER) || renderer.equals(MOUNT_HEART_RENDERER)
             || renderer.equals(HUNGER_RENDERER) || renderer.equals(BUBBLES_RENDERER) || renderer.equals(BedrockMobEffects.RENDERER)
@@ -215,6 +216,7 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
         else if (node.type().equals("custom")) {
             switch (node.string("renderer", "")) {
                 case NativeUiItem.RENDERER -> NativeUiItem.drawAuthored(graphics, draw.box(), draw.alpha());
+                case NativeUiQrCodes.RENDERER -> this.images.qrCodes.draw(graphics, draw.box(), draw.alpha());
                 case NativeUiProgress.RENDERER -> NativeUiProgress.draw(graphics, draw.box(), draw.alpha(), NativeUiViewport.current().scale(), false);
                 case HOTBAR_RENDERER -> NativeUiHotbar.slot(graphics, draw.box(), draw.alpha(), this.images);
                 case HOTBAR_SLOTS_RENDERER -> NativeUiHotbar.slots(graphics, draw.box(), draw.alpha(), this.images);

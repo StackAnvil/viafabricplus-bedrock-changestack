@@ -61,6 +61,7 @@ public final class NativeUiImages implements AutoCloseable {
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))
         .followRedirects(HttpClient.Redirect.NEVER).build();
     private static NativeUiImageCache remoteCache;
+    final NativeUiQrCodes qrCodes = new NativeUiQrCodes();
     private final Map<String, Remote> remote = new HashMap<>();
     private final LinkedHashMap<Identifier, Image> images = new LinkedHashMap<>(MAX_PACK_IMAGES, .75F, true);
     private final LinkedHashMap<Identifier, Object> failedImages = new LinkedHashMap<>(MAX_PACK_IMAGES, .75F, true);
@@ -145,6 +146,7 @@ public final class NativeUiImages implements AutoCloseable {
 
     @Override
     public void close() {
+        this.qrCodes.close();
         this.closed = true;
         for (final Remote entry : this.remote.values()) if (entry.image != null) {
             Minecraft.getInstance().getTextureManager().release(entry.image.id);
