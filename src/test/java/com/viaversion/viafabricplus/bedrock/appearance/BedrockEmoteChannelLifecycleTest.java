@@ -23,6 +23,9 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.google.gson.JsonParser;
 import com.viaversion.viafabricplus.ViaFabricPlus;
+import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
+import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
+import com.viaversion.viafabricplus.bedrock.settings.impl.BedrockSettings;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import java.util.List;
 import java.util.Map;
@@ -120,6 +123,18 @@ final class BedrockEmoteChannelLifecycleTest {
             assets.when(() -> BedrockEmotes.loadBuiltin(hinted)).thenReturn(delayed);
             assets.when(() -> BedrockEmotes.loadBuiltin(played)).thenReturn(CompletableFuture.completedFuture(emote));
             try {
+                try (final var installed = mockStatic(ViaFabricPlusBedrock.class)) {
+                    final var addon = mock(ViaFabricPlusBedrock.class);
+                    final var settings = mock(BedrockSettings.class);
+                    installed.when(ViaFabricPlusBedrock::impl).thenReturn(addon);
+                    when(addon.settings()).thenReturn(settings);
+                    when(settings.configured(FeelFeature.NATIVE_EMOTES)).thenReturn(false);
+                    final var provider = new ViaFabricPlusEmoteProvider();
+                    provider.preload(user, 7L, new UUID[]{hinted});
+                    provider.play(user, remote, played, 20, 2);
+                    assets.verifyNoInteractions();
+                    assertFalse(BedrockEmotePlayback.playing(remote));
+                }
                 new ViaFabricPlusEmoteProvider().preload(user, 7L, new UUID[]{hinted, hinted, UUID.randomUUID()});
                 assertFalse(BedrockEmotePlayback.playing(remote));
                 BedrockEmotePlayback.receive(user, remote, played, 20, 2);

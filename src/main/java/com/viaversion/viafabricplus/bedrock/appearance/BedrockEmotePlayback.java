@@ -437,6 +437,7 @@ public final class BedrockEmotePlayback {
             final UUID emote,
             final long ticks,
             final int flags) {
+        if (!FeelFeature.NATIVE_EMOTES.enabled()) return;
         synchronizeConnection();
         if (user != connection || networkConnection == null) return;
         queue(new Pending(networkConnection, user, player, emote, System.nanoTime(), ticks, flags));
@@ -524,6 +525,7 @@ public final class BedrockEmotePlayback {
     }
 
     public static void available(final UserConnection user, final UUID[] emotes) {
+        if (!FeelFeature.NATIVE_EMOTES.enabled()) return;
         synchronizeConnection();
         if (user != connection || networkConnection == null) return;
         preload(List.of(emotes));
