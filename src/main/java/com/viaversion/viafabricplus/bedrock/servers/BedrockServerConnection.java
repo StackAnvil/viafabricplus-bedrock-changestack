@@ -21,16 +21,21 @@
 
 package com.viaversion.viafabricplus.bedrock.servers;
 
-import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.BedrockConnectionUtil;
+import com.viaversion.viafabricplus.bedrock.injection.access.IServerAddress;
 import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.NetherNetJsonRpcAddress;
 import com.viaversion.viafabricplus.bedrock.servers.BedrockServerCatalog.JoinAddress;
 import com.viaversion.viafabricplus.bedrock.servers.BedrockServerCatalog.Server;
-import com.viaversion.viafabricplus.util.network.ConnectionUtil;
+import com.viaversion.viafabricplus.injection.access.core.IServerData;
+import com.viaversion.viaversion.api.connection.UserConnection;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.ConnectScreen;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.raphimc.minecraftauth.bedrock.BedrockAuthManager;
 import net.raphimc.minecraftauth.extra.realms.model.RealmsJoinInformation;
 import net.raphimc.viabedrock.api.BedrockProtocolVersion;
+import net.raphimc.viabedrock.protocol.storage.MatchmakingQueue;
 
 /** Resolves hosted experiences and connects through the transport requested by Gatherings. */
 public final class BedrockServerConnection {
@@ -45,14 +50,20 @@ public final class BedrockServerConnection {
             Minecraft.getInstance().execute(() -> {
                 try {
                     final String protocol = address.networkProtocol();
+                    final ServerAddress target;
                     if (protocol.isBlank() || protocol.equalsIgnoreCase(RealmsJoinInformation.PROTOCOL_DEFAULT)
                         || protocol.equalsIgnoreCase(RealmsJoinInformation.PROTOCOL_NETHERNET)) {
-                        ConnectionUtil.connect(address.address(), BedrockProtocolVersion.BEDROCK_LATEST);
+                        target = ServerAddress.parseString(address.address());
                     } else if (protocol.equalsIgnoreCase(RealmsJoinInformation.PROTOCOL_NETHERNET_JSONRPC)) {
-                        BedrockConnectionUtil.connectNetherNet(new NetherNetJsonRpcAddress(address.address()));
+                        target = ServerAddress.parseString("nethernet.viafabricplus.localhost");
+                        ((IServerAddress) (Object) target).viaFabricPlusBedrock$setNetherNetAddress(new NetherNetJsonRpcAddress(address.address()));
                     } else {
                         throw new IllegalArgumentException("Unsupported Bedrock server transport: " + protocol);
                     }
+                    final ServerData entry = new Experience(server.name(), target.getHost());
+                    ((IServerData) entry).viaFabricPlus$forceVersion(BedrockProtocolVersion.BEDROCK_LATEST);
+                    final Minecraft client = Minecraft.getInstance();
+                    ConnectScreen.startConnecting(client.gui.screen(), client, target, entry, false, null);
                     result.complete(null);
                 } catch (Exception exception) {
                     result.completeExceptionally(exception);
@@ -61,4 +72,18 @@ public final class BedrockServerConnection {
             return result;
         });
     }
+    // A direct join can have the same name and address. Only the resolved catalog
+    // entry carries the experience context into this connection attempt.
+    static final class Experience extends ServerData {
+        Experience(final String name, final String host) {
+            super(name, host, Type.OTHER);
+        }
+    }
+
+    public static void configureMatchmaking(final ServerData entry, final UserConnection user) {
+        if (entry instanceof Experience) {
+            user.put(new MatchmakingQueue());
+        }
+    }
+
 }

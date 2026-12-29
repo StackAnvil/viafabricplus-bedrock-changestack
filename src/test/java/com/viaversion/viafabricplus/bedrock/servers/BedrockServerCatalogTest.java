@@ -22,13 +22,29 @@
 package com.viaversion.viafabricplus.bedrock.servers;
 
 import com.google.gson.JsonParser;
+import com.viaversion.viaversion.api.connection.UserConnection;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.client.multiplayer.ServerData;
+import net.raphimc.viabedrock.protocol.storage.MatchmakingQueue;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 class BedrockServerCatalogTest {
+
+    @Test
+    void directJoinDoesNotInheritMatchmakingFromTheSameCatalogAddress() {
+        final var entry = new BedrockServerConnection.Experience("Parkour", "example.invalid");
+        final var catalog = mock(UserConnection.class);
+        BedrockServerConnection.configureMatchmaking(entry, catalog);
+        verify(catalog).put(any(MatchmakingQueue.class));
+
+        final var direct = mock(UserConnection.class);
+        BedrockServerConnection.configureMatchmaking(new ServerData(entry.name, entry.ip, ServerData.Type.OTHER), direct);
+        verifyNoInteractions(direct);
+    }
 
     @Test
     void promotionsRankMatchingConnectActionsWithoutChangingTheServerList() throws IOException {

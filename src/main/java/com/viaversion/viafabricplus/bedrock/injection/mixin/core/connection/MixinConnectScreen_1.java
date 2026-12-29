@@ -28,6 +28,7 @@ import com.llamalad7.mixinextras.sugar.Local;
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.screen.FeelPresetScreen;
+import com.viaversion.viafabricplus.bedrock.servers.BedrockServerConnection;
 import com.viaversion.viafabricplus.bedrock.settings.base.FeelPresetJoin;
 import com.viaversion.viafabricplus.injection.access.core.IConnection;
 import com.viaversion.viaversion.api.connection.UserConnection;
@@ -38,6 +39,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ConnectScreen;
+import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.network.Connection;
 import net.raphimc.minecraftauth.bedrock.BedrockAuthManager;
 import net.raphimc.minecraftauth.bedrock.model.MinecraftMultiplayerToken;
@@ -55,6 +57,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class MixinConnectScreen_1 {
 
     @Shadow @Final private ConnectScreen this$0;
+    @Shadow @Final private ServerData val$server;
 
     @WrapMethod(method = "run")
     private void scopeFeelChoice(final Operation<Void> original) {
@@ -103,6 +106,7 @@ public abstract class MixinConnectScreen_1 {
         }
 
         final UserConnection connection = ((IConnection) clientConnection).viaFabricPlus$getUserConnection();
+        BedrockServerConnection.configureMatchmaking(this.val$server, connection);
         if (connection.has(AuthData.class)) {
             return; // Signaling and game login must retain the same identity and session key.
         }
