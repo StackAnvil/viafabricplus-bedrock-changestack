@@ -454,6 +454,11 @@ public final class BedrockFriendsScreen extends VFPScreen {
         BedrockFriendsService.join(account, world)
                 .thenAcceptAsync(
                         joined -> {
+                            if (ViaFabricPlusBedrock.impl().account().get() != account) {
+                                BedrockFriendsService.leaveIfCurrent(joined.address());
+                                this.joining = false;
+                                return;
+                            }
                             final String sessionId = world.handleId();
                             if (sessionId != null)
                                 BedrockPartyTravel.prepare(

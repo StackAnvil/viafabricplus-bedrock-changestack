@@ -47,6 +47,7 @@ import com.viaversion.viafabricplus.api.settings.base.EnumSetting;
 import com.viaversion.viafabricplus.api.settings.base.SettingGroup;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.settings.base.ActionSetting;
+import com.viaversion.viafabricplus.bedrock.screen.BedrockAccountsScreen;
 import com.viaversion.viafabricplus.bedrock.screen.BedrockDressingRoomScreen;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import java.util.List;
@@ -84,7 +85,7 @@ public final class BedrockSettings {
 
     public BedrockSettings() {
         final SettingGroup group = ViaFabricPlus.api().settings().register("bedrock");
-        group.register("account", new ActionSetting(Component.translatable("bedrock_settings.viafabricplus.account"), BedrockSettings::accountName, () -> ViaFabricPlusBedrock.impl().account().login()));
+        group.register("account", new ActionSetting(Component.translatable("bedrock_settings.viafabricplus.account"), BedrockSettings::accountName, () -> new BedrockAccountsScreen().open(Minecraft.getInstance().gui.screen())));
         group.register("dressing_room", new ActionSetting(Component.translatable("bedrock_settings.viafabricplus.dressing_room"),
             () -> Component.translatable("bedrock_settings.viafabricplus.dressing_room.open"),
             () -> new BedrockDressingRoomScreen().open(Minecraft.getInstance().gui.screen())));

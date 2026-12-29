@@ -71,6 +71,8 @@ public final class BedrockRealmsScreen extends VFPScreen {
     private static @Nullable List<RealmsServer> realmsServers;
     private static @Nullable BedrockRealmsService service;
     private static boolean loading;
+    private static int generation;
+    private int requestGeneration;
     private static Map<String, Integer> unread = Map.of();
     private static boolean unreadDirty;
     private static final Map<Long, Boolean> notificationSettings = new HashMap<>();
@@ -100,6 +102,8 @@ public final class BedrockRealmsScreen extends VFPScreen {
      * Drops the cached realms so the next opened screen requests them again.
      */
     public static void invalidate() {
+        generation++;
+        loading = false;
         realmsServers = null;
         service = null;
         unread = Map.of();
@@ -223,6 +227,7 @@ public final class BedrockRealmsScreen extends VFPScreen {
             return;
         }
 
+        this.requestGeneration = generation;
         loading = true;
         this.requested = true;
         status = Component.translatable("bedrock_realms.viafabricplus.availability_check");
@@ -234,8 +239,9 @@ public final class BedrockRealmsScreen extends VFPScreen {
                         account.getRealmsXstsToken());
         realmsService
                 .isCompatibleAsync()
-                .thenAccept(
+                .thenAcceptAsync(
                         compatible -> {
+                            if (this.requestGeneration != generation) return;
                             if (!compatible) {
                                 loading = false;
                                 status =
@@ -247,8 +253,9 @@ public final class BedrockRealmsScreen extends VFPScreen {
 
                             realmsService
                                     .getWorldsAsync()
-                                    .thenAccept(
+                                    .thenAcceptAsync(
                                             worlds -> {
+                                                if (this.requestGeneration != generation) return;
                                                 realmsServers = new ArrayList<>(worlds);
                                                 service = realmsService;
                                                 loading = false;
@@ -275,13 +282,13 @@ public final class BedrockRealmsScreen extends VFPScreen {
                                                                                     error);
                                                                     return Map.of();
                                                                 });
-                                            })
+                                            }, Minecraft.getInstance())
                                     .exceptionally(
                                             throwable ->
                                                     this.fail(
                                                             "Failed to load the realm worlds",
                                                             throwable));
-                        })
+                        }, Minecraft.getInstance())
                 .exceptionally(
                         throwable ->
                                 this.fail("Failed to check the realms availability", throwable));
@@ -385,6 +392,7 @@ public final class BedrockRealmsScreen extends VFPScreen {
                                         .execute(
                                                 () -> {
                                                     this.joining = false;
+                                                    if (this.requestGeneration != generation) return;
                                                     if (error == null) {
                                                         BedrockPartyTravel.prepare(
                                                                 new BedrockPartyDestination(
@@ -445,22 +453,25 @@ public final class BedrockRealmsScreen extends VFPScreen {
 
     private void leave() {
         final RealmsServer realmsServer = ((SlotEntry) this.list.getFocused()).realmsServer;
-        service.leaveInvitedRealmAsync(realmsServer).thenAccept(_ -> {
+        service.leaveInvitedRealmAsync(realmsServer).thenAcceptAsync(_ -> {
+            if (this.requestGeneration != generation) return;
             realmsServers.remove(realmsServer);
             Minecraft.getInstance().execute(this::rebuildWidgets);
-        }).exceptionally(throwable -> this.fail("Failed to leave the realm", throwable));
+        }, Minecraft.getInstance()).exceptionally(throwable -> this.fail("Failed to leave the realm", throwable));
     }
 
     private void acceptInvite(final String code) {
-        service.acceptInviteAsync(code).thenAccept(realmsServer -> {
+        service.acceptInviteAsync(code).thenAcceptAsync(realmsServer -> {
+            if (this.requestGeneration != generation) return;
             realmsServers.add(realmsServer);
             Minecraft.getInstance().execute(this::rebuildWidgets);
-        }).exceptionally(throwable -> this.fail("Failed to accept the invite", throwable));
+        }, Minecraft.getInstance()).exceptionally(throwable -> this.fail("Failed to accept the invite", throwable));
     }
 
     private Void fail(final String message, final Throwable throwable) {
         ViaFabricPlusBedrock.impl().logger().error(message, throwable);
         Minecraft.getInstance().execute(() -> {
+            if (this.requestGeneration != generation) return;
             loading = false;
             status = BedrockRealmsError.describe(throwable);
             showToast(status);

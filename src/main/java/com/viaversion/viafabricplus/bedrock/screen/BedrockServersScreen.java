@@ -316,7 +316,7 @@ public final class BedrockServersScreen extends VFPScreen {
 
     private void joinOrSignIn() {
         if (ViaFabricPlusBedrock.impl().account().get() == null) {
-            ViaFabricPlusBedrock.impl().account().login();
+            new BedrockAccountsScreen().open(this);
         } else {
             this.join(this.selected());
         }
