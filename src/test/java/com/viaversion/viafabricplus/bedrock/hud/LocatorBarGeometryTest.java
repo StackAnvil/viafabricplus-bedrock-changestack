@@ -64,7 +64,7 @@ final class LocatorBarGeometryTest {
         assertTrue(riding.replaced());
         assertTrue(geometry.geometry(program, false, 320, 180, false, true).riding().isEmpty());
         final var fallback = geometry.geometry(null, false, 320, 180);
-        assertEquals(new NativeUiLayout.Rect(69, 150, 182, 5), fallback.bounds());
+        assertEquals(new NativeUiLayout.Rect(69.5F, 150, 182, 5), fallback.bounds());
         assertEquals(1F, fallback.alpha(), 0F);
         assertEquals(new LocatorBarGeometry.Borders(5, 1, 5, 1, 0, 0), fallback.borders());
     }

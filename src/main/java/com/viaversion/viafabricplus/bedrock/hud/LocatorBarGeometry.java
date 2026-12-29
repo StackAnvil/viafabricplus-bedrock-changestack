@@ -64,7 +64,11 @@ final class LocatorBarGeometry {
         final float width = LocatorBarProjection.barWidth(inputs.spectator());
         final var fallback = new NativeUiLayout.Rect((inputs.width() - width) / 2, inputs.height() - 30, width, 5);
         final Borders borders = borders(inputs.program());
-        final var defaults = new Geometry(fallback, 1F, borders, List.of(
+        // The classic survival bar spans pixels 459..822 on a 1280-wide 1.26.70.3 HUD at scale two.
+        // Its center is half a UI unit right of the viewport center. Riding controls have their own origin.
+        final var locatorBounds = inputs.spectator() ? fallback
+                : new NativeUiLayout.Rect(fallback.x() + 0.5F, fallback.y(), width, fallback.height());
+        final var defaults = new Geometry(locatorBounds, 1F, borders, List.of(
                 new Riding(fallback, 1F, false, inputs.locator()), new Riding(fallback, 1F, true, inputs.locator())), false);
         if (inputs.program() == null || !inputs.program().customizes("ui/hud_screen.json")) return defaults;
         final var bindings = new HudFactoryUi("", "", Map.of(

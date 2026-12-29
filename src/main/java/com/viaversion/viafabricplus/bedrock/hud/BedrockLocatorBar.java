@@ -161,7 +161,7 @@ public final class BedrockLocatorBar {
             if (projection == null) continue;
             final float x = bounds.x() + bounds.width() / 2F + projection.offset();
             final float y = bounds.y() + barHeight / 2F;
-            final var image = IMAGES.image(waypoint.texture());
+            final var image = IMAGES.marker(waypoint.texture());
             if (image == null) continue;
             image.draw(graphics, x - width / 2, y - height / 2, width, height,
                     LocatorBarProjection.alpha(waypoint.color(), alpha));

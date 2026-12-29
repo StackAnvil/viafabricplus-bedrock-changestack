@@ -59,6 +59,11 @@ final class LocatorBarImages {
     };
     private final Map<Identifier, Image> builtinImages = new HashMap<>();
 
+    Image marker(final String texture) {
+        final Image marker = this.image(texture);
+        return marker != null ? marker : this.image("textures/misc/missing_texture");
+    }
+
     Image image(final String texture) {
         final Identifier id;
         try {

@@ -62,6 +62,20 @@ class LocatorBarImagesTest {
     }
 
     @Test
+    void missingWaypointUsesThePackFallbackWithoutReplacingAvailableMarkers() {
+        final var images = spy(new LocatorBarImages());
+        final var fallback = new LocatorBarImages.Image(Identifier.parse("test:missing"), 16, 16, new Object());
+        final var custom = new LocatorBarImages.Image(Identifier.parse("test:custom"), 7, 7, new Object());
+        doReturn(null).when(images).image(any());
+        doReturn(fallback).when(images).image("textures/misc/missing_texture");
+        doReturn(custom).when(images).image("textures/ui/custom");
+        assertSame(fallback, images.marker("textures/ui/absent"));
+        assertSame(custom, images.marker("textures/ui/custom"));
+        assertFalse(images.hasBackground());
+        assertFalse(images.hasMarkerTextures());
+    }
+
+    @Test
     void unresolvedWaypointTextureNamesDoNotGrowTheFailureCacheWithoutBound() throws Exception {
         final var game = mock(Minecraft.class);
         final var resources = mock(ResourceManager.class);
