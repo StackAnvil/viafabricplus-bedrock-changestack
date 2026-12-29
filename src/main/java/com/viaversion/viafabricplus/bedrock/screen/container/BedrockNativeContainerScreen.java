@@ -21,6 +21,10 @@
 
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
+import com.mojang.serialization.JsonOps;
+import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
+import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockUiContext;
+import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.client.gui.components.inventory.SlotWidget;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
@@ -32,6 +36,7 @@ import net.pistonmaster.stackanvil.jsonui.NativeUiFocus;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiItem;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiAnimationLifecycle;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiCollectionWindow;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiGraphics;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiImages;
 import net.pistonmaster.stackanvil.jsonui.NativeUiInput;
 import net.pistonmaster.stackanvil.jsonui.NativeUiToggle;
@@ -1522,8 +1527,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         final int mouseY = graphics.mouseY();
         final float delta = graphics.partialTicks();
         if (!this.current() || this.geometry == null) return;
-        this.pointerX = mouseX;
-        this.pointerY = mouseY;
+        this.pointerX = NativeUiGraphics.pointerX(graphics);
+        this.pointerY = NativeUiGraphics.pointerY(graphics);
         try {
             // Slots render directly from the menu. Update counts and flights in the same frame, after all
             // pending slot packets have landed, even when the next container tick is still several frames away.
@@ -1700,7 +1705,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         final var ghost = this.hoveredSlot == null || this.hoveredSlot.hasItem() ? null : this.craftingPreview.get(this.hoveredSlot.index);
         if (ghost != null && !this.isQuickCrafting && !this.closing()) {
             NativeInventoryItemPresentation.requireTooltip(ghost);
-            graphics.setTooltipForNextFrame(this.font, ghost, mouseX, mouseY);
+            this.itemTooltip(graphics, ghost, mouseX, mouseY);
             return;
         }
         // Bedrock shows an item's tooltip through the scene's hover text renderer, whose binding may transform the
@@ -1711,16 +1716,37 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         final ItemStack option = authored == null && this.current() && !this.closing() ? this.hoveredStoneOption(mouseX, mouseY) : null;
         final int enchantRow = authored == null && (option == null || option.isEmpty()) && this.enchanting()
                 ? this.workstations.hoveredEnchantRow(this.draws, mouseX, mouseY) : -1;
-        if (authored != null)
-            graphics.setTooltipForNextFrame(this.font, NativeUiText.hoverTextLines(this.font, authored, this.width), mouseX, mouseY);
+        if (authored != null) {
+            final var lines = NativeUiText.hoverTextLines(this.font, authored, this.width);
+            if (this.renderer == null || !this.renderer.hoverText(graphics, lines, this.pointerX, this.pointerY, this.width, this.height, this.lifecycle.animations()))
+                graphics.setTooltipForNextFrame(this.font, lines, mouseX, mouseY);
+        }
         else if (option != null && !option.isEmpty())
-            graphics.setTooltipForNextFrame(this.font, option, mouseX, mouseY);
+            this.itemTooltip(graphics, option, mouseX, mouseY);
         else if (enchantRow >= 0 && this.menu instanceof EnchantmentMenu enchanting) {
             final var lines = this.workstations.enchantTooltip(this.minecraft, enchanting, enchantRow);
             if (!lines.isEmpty()) graphics.setComponentTooltipForNextFrame(this.font, lines, mouseX, mouseY);
         }
         else if (this.hoveredSlot != null && this.hoveredSlot.hasItem() && this.showItemTooltip(this.sceneIndex(this.hoveredSlot)))
-            graphics.setTooltipForNextFrame(this.font, this.hoveredSlot.getItem(), mouseX, mouseY);
+            this.itemTooltip(graphics, this.hoveredSlot.getItem(), mouseX, mouseY);
+    }
+
+    private void itemTooltip(final GuiGraphicsExtractor graphics, final ItemStack stack, final int mouseX, final int mouseY) {
+        if (this.renderer != null && !stack.has(DataComponents.TOOLTIP_STYLE) && stack.getTooltipImage().isEmpty()) {
+            final var custom = stack.get(DataComponents.CUSTOM_DATA);
+            final String hover = custom == null ? null : NativeInventoryItemPresentation.hover(stack, custom.copyTag());
+            if (hover != null && !hover.isEmpty()) {
+                final var lines = NativeUiText.tooltipLines(this.font, hoverComponent(hover), Integer.MAX_VALUE);
+                if (this.renderer.hoverText(graphics, lines, this.pointerX, this.pointerY, this.width, this.height, this.lifecycle.animations())) return;
+            }
+        }
+        graphics.setTooltipForNextFrame(this.font, stack, mouseX, mouseY);
+    }
+
+    private static Component hoverComponent(final String text) {
+        final var program = BedrockUiContext.currentProgram();
+        return program == null ? NativeUiText.component(text)
+                : ComponentSerialization.CODEC.parse(JsonOps.INSTANCE, GsonTrees.toMinecraft(program.textComponent(text))).getOrThrow();
     }
 
     private boolean showItemTooltip(final int slot) {

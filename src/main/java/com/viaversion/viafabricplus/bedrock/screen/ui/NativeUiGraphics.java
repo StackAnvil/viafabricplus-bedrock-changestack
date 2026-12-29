@@ -39,10 +39,13 @@ public final class NativeUiGraphics extends GuiGraphicsExtractor {
     private static final int JAVA_BOOK_PIVOT = 17;
     private final NativeUiViewport viewport;
     private final GuiGraphicsExtractor parent;
+    private final double pointerX, pointerY;
 
     public NativeUiGraphics(final Minecraft client, final GuiRenderState state, final GuiGraphicsExtractor parent,
-                            final NativeUiViewport viewport, final int mouseX, final int mouseY) {
-        super(client, state, mouseX, mouseY);
+                            final NativeUiViewport viewport, final double mouseX, final double mouseY) {
+        super(client, state, (int) mouseX, (int) mouseY);
+        this.pointerX = mouseX;
+        this.pointerY = mouseY;
         this.viewport = viewport;
         this.parent = parent;
         this.pose().scale(viewport.renderScale(), viewport.renderScale());
@@ -52,6 +55,14 @@ public final class NativeUiGraphics extends GuiGraphicsExtractor {
     @Override public int guiWidth() { return this.viewport == null ? super.guiWidth() : this.viewport.width(); }
     @Override public int guiHeight() { return this.viewport == null ? super.guiHeight() : this.viewport.height(); }
     @Override public void requestCursor(final CursorType cursor) { this.parent.requestCursor(cursor); }
+
+    public static double pointerX(final GuiGraphicsExtractor graphics) {
+        return graphics instanceof NativeUiGraphics nativeGraphics ? nativeGraphics.pointerX : graphics.mouseX();
+    }
+
+    public static double pointerY(final GuiGraphicsExtractor graphics) {
+        return graphics instanceof NativeUiGraphics nativeGraphics ? nativeGraphics.pointerY : graphics.mouseY();
+    }
 
     NativeUiViewport viewport() { return this.viewport; }
 

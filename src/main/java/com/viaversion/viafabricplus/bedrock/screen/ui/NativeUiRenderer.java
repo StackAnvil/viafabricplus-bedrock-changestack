@@ -26,6 +26,9 @@ import net.pistonmaster.stackanvil.jsonui.NativeUiFont;
 import net.pistonmaster.stackanvil.jsonui.NativeUiLayout;
 import net.pistonmaster.stackanvil.jsonui.NativeUiPresentation;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import com.mojang.serialization.JsonOps;
 import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraItem;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
@@ -150,6 +153,58 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
             default -> box.visibleBounds();
         };
         return visible.width() > 0 && visible.height() > 0;
+    }
+
+    private static final NativeUiScene.Node HOVER_BACKGROUND = hoverBackground();
+
+    private static NativeUiScene.Node hoverBackground() {
+        final JsonObject properties = new JsonObject();
+        properties.addProperty("texture", JsonUiProgram.textureId("textures/ui/purpleBorder.png"));
+        properties.addProperty("allow_debug_missing_texture", false);
+        properties.addProperty("nineslice_size", 4);
+        final JsonArray base = new JsonArray();
+        base.add(16);
+        base.add(16);
+        properties.add("base_size", base);
+        return new NativeUiScene.Node("hover_background", "image", properties, List.of(), Integer.MIN_VALUE);
+    }
+
+    public boolean hoverText(final GuiGraphicsExtractor graphics, final List<FormattedCharSequence> lines,
+                             final double mouseX, final double mouseY, final int screenWidth, final int screenHeight,
+                             final NativeUiAnimations animations) {
+        if (lines.isEmpty()) return false;
+        // Java includes the last glyph's spacing in the advance. The panel ends five units after its ink.
+        final int width = Math.max(0, lines.stream().mapToInt(this.font::width).max().orElseThrow() - 1) + 10;
+        final int height = 8 + lines.size() * 10;
+        if (width > screenWidth || height > screenHeight) return false;
+        try {
+            if (this.images.image(HOVER_BACKGROUND) == null) return false;
+        } catch (final IllegalArgumentException invalid) {
+            return false;
+        }
+        double left = mouseX + 10;
+        double top = Math.min(mouseY - 10, screenHeight - height);
+        if (left + width > screenWidth) left = mouseX - 10 - width;
+        if (left < 0) {
+            left = mouseX - width / 2D;
+            top = mouseY - height;
+        }
+        left = Math.clamp(left, 0, screenWidth - width);
+        top = Math.max(top, 0);
+        final int x = (int) left, y = (int) top;
+        final var bounds = new NativeUiLayout.Rect(x, y, width, height);
+        graphics.nextStratum();
+        graphics.pose().pushMatrix();
+        try {
+            graphics.pose().translate((float) (left - x), (float) (top - y));
+            this.images.draw(graphics, new NativeUiLayout.Box(HOVER_BACKGROUND, bounds, bounds,
+                new NativeUiLayout.Size(width, height), bounds, 0, List.of()), 0xFFFFFFFF, animations);
+            for (int i = 0; i < lines.size(); i++)
+                graphics.text(this.font, lines.get(i), x + 5, y + 5 + i * 10, 0xFFFFFFFF, false);
+        } finally {
+            graphics.pose().popMatrix();
+        }
+        return true;
     }
 
     public void draw(final GuiGraphicsExtractor graphics, final NativeUiPresentation.Draw draw, final NativeUiAnimations animations) {

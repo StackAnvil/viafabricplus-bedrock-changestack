@@ -1022,6 +1022,7 @@ class NativePlayerScreenTest {
             hovered.setAccessible(true);
             assertSame(menu.getSlot(9), hovered.get(screen));
             assertSame(bundle, menu.getSlot(9).getItem());
+            verify(graphics).setTooltipForNextFrame(any(), same(bundle), eq(9), eq(9));
             verify(presentation, never()).retire();
             verify(renderer).draw(eq(graphics), any(), any());
             screen.discard();

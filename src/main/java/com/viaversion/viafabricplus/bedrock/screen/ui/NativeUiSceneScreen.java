@@ -283,8 +283,8 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
             this.refreshPending |= this.controller.refreshRequested();
             this.refreshPendingScene();
             this.finishWheel();
-            this.pointerX = mouseX;
-            this.pointerY = mouseY;
+            this.pointerX = NativeUiGraphics.pointerX(graphics);
+            this.pointerY = NativeUiGraphics.pointerY(graphics);
             if (NativeUiPresentation.updateStateControls(this.scene, this::controlHovered, this::sliderSelected))
                 this.layout();
             final List<NativeUiPresentation.Draw> draws = this.draws(mouseX, mouseY);
@@ -314,8 +314,11 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
             }
             for (; nextInput < pendingInputs.size(); nextInput++)
                 pendingInputs.get(nextInput).extract(graphics, mouseX, mouseY, delta);
-            if (tooltip != null)
-                graphics.setTooltipForNextFrame(this.font, NativeUiText.hoverTextLines(this.font, tooltip, this.width), mouseX, mouseY);
+            if (tooltip != null) {
+                final var lines = NativeUiText.hoverTextLines(this.font, tooltip, this.width);
+                if (!this.renderer().hoverText(graphics, lines, this.pointerX, this.pointerY, this.width, this.height, this.animations))
+                    graphics.setTooltipForNextFrame(this.font, lines, mouseX, mouseY);
+            }
             if (this.images.failed()) graphics.text(this.font,
                 Component.literal("Some menu images could not load."), 8, this.height - this.font.lineHeight - 8,
                 0xFFFFCCCC, true);

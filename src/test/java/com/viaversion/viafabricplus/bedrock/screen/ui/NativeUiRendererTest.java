@@ -55,6 +55,25 @@ final class NativeUiRendererTest {
     }
 
     @Test
+    void hoverPanelMovesLeftAndUpAtTheScreenEdgeAndPreservesStyledText() {
+        final var graphics = mock(GuiGraphicsExtractor.class);
+        final var images = mock(NativeUiImages.class);
+        final var font = mock(Font.class);
+        final var text = FormattedCharSequence.forward("Iron Ingot", Style.EMPTY);
+        when(font.width(text)).thenReturn(52);
+        final var renderer = new NativeUiRenderer(font, images);
+        final var animations = new NativeUiAnimations();
+        assertFalse(renderer.hoverText(graphics, List.of(text), 195, 99, 200, 100, animations));
+        verifyNoInteractions(graphics);
+        when(graphics.pose()).thenReturn(new Matrix3x2fStack(4));
+        when(images.image(any(NativeUiScene.Node.class))).thenReturn(new NativeUiImages.Image(null, 16, 16, null));
+        assertTrue(renderer.hoverText(graphics, List.of(text), 195, 99, 200, 100, animations));
+        verify(images).draw(eq(graphics), argThat(box -> box.bounds().equals(new NativeUiLayout.Rect(124, 82, 61, 18))),
+            eq(0xFFFFFFFF), eq(animations));
+        verify(graphics).text(font, text, 129, 87, 0xFFFFFFFF, false);
+    }
+
+    @Test
     void flyingItemsDrawBetweenSlotsOutsideTheirZeroSizeControlUnlessClippedOrTransparent() {
         final var node = NativeUiScene.parse("""
             {"format":2,"root":{"type":"custom","renderer":"flying_item_renderer"}}
