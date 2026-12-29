@@ -63,12 +63,19 @@ public final class BedrockOwnedSkinPacksScreen extends VFPScreen {
         this.dressingRoom = dressingRoom;
     }
 
+    private final BedrockEntitlementRefresh entitlements = new BedrockEntitlementRefresh();
     private BedrockMinecoinWallet wallet;
 
     @Override
     public void tick() {
         super.tick();
         this.wallet.tick();
+        if (!this.loading && !this.downloading && this.entitlements.poll()) {
+            // A server refresh must never enter the purchase redemption path in loadItems().
+            this.loading = true;
+            this.updateControls();
+            this.loadCatalog(++this.request, null);
+        }
     }
 
     @Override

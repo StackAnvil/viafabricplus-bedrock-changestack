@@ -141,12 +141,20 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         this.view = View.WARDROBE;
     }
 
+    private final BedrockEntitlementRefresh entitlements = new BedrockEntitlementRefresh();
     private BedrockMinecoinWallet wallet;
 
     @Override
     public void tick() {
         super.tick();
         this.wallet.tick();
+        if (this.view == View.WARDROBE && this.wardrobe != null && !this.loading && !this.saving
+                && !this.itemsLoading && this.entitlements.poll()) {
+            this.loadedCategory = null;
+            this.items = null;
+            this.loadCategory();
+            this.updateControls();
+        }
     }
 
     @Override
