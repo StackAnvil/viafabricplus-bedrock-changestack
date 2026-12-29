@@ -61,6 +61,15 @@ public final class BedrockAcceptedResources {
     }
 
     Optional<NativeActorLibrary.Archive> resolve(final ResourceManager resources) throws IOException {
+        final Snapshot ready = this.snapshot;
+        if (ready != null && ready.resources == resources) return ready.result();
+        // Reload workers ask at the same time. Each decode of its own would hold another copy of every pack.
+        synchronized (this) {
+            return this.read(resources);
+        }
+    }
+
+    private Optional<NativeActorLibrary.Archive> read(final ResourceManager resources) throws IOException {
         final Snapshot cached = this.snapshot;
         if (cached != null && cached.resources == resources) return cached.result();
         Snapshot result;
@@ -77,11 +86,13 @@ public final class BedrockAcceptedResources {
     /** Reuses the archive decoded for the same source pack instance, which belongs to one resource generation. */
     public static Optional<NativeActorLibrary.Archive> archive(final Source source) throws IOException {
         final var generation = current;
-        final Snapshot cached = generation.snapshot;
-        if (cached != null && cached.pack == source.pack()) return cached.result();
-        final Snapshot result = decode(null, source, cached);
-        generation.snapshot = result;
-        return result.result();
+        synchronized (generation) {
+            final Snapshot cached = generation.snapshot;
+            if (cached != null && cached.pack == source.pack()) return cached.result();
+            final Snapshot result = decode(null, source, cached);
+            generation.snapshot = result;
+            return result.result();
+        }
     }
 
     private static Snapshot decode(final ResourceManager resources, final Source source, final Snapshot cached) {

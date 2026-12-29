@@ -41,12 +41,16 @@ import org.junit.jupiter.api.Test;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.lang.management.ManagementFactory;
 import java.lang.reflect.Proxy;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -82,6 +86,61 @@ class BedrockAcceptedResourcesTest {
         } finally {
             resume.countDown();
             BedrockActorResources.clear();
+        }
+    }
+
+    @Test
+    void consumersWhichAskDuringADecodeShareIt() throws Exception {
+        final var owner = payloadResource(PackSource.SERVER, payloads((byte) 5), new AtomicInteger());
+        final var reads = new AtomicInteger();
+        final var started = new CountDownLatch(1);
+        final var entered = new CountDownLatch(1);
+        final var resume = new CountDownLatch(1);
+        final var slow = (PackResources) Proxy.newProxyInstance(PackResources.class.getClassLoader(), new Class<?>[]{PackResources.class},
+                (proxy, method, args) -> {
+                    if (method.getName().equals("getResource")) {
+                        if (reads.incrementAndGet() == 1) {
+                            started.countDown();
+                            resume.await();
+                        }
+                    }
+                    return method.invoke(owner.source(), args);
+                });
+        final var manager = resources(List.of(new Resource(slow, () -> new ByteArrayInputStream(new byte[0]))));
+        final var first = new FutureTask<>(() -> layersOf(manager));
+        final var reader = Thread.ofPlatform().daemon().start(first);
+        try {
+            assertTrue(started.await(10, TimeUnit.SECONDS));
+            final var second = new FutureTask<>(() -> {
+                entered.countDown();
+                return layersOf(manager);
+            });
+            final var waiter = Thread.ofPlatform().daemon().start(second);
+            assertTrue(entered.await(10, TimeUnit.SECONDS), "Second consumer did not start");
+            // A delayed worker must not pass by reading the snapshot after publication.
+            final var threads = ManagementFactory.getThreadMXBean();
+            final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            while (true) {
+                assertEquals(1, reads.get(), "Second consumer read the packs again");
+                final var info = threads.getThreadInfo(waiter.threadId());
+                assertNotNull(info, "Second consumer finished before publication");
+                if (info.getThreadState() == Thread.State.BLOCKED && info.getLockOwnerId() == reader.threadId()) break;
+                assertTrue(System.nanoTime() < deadline, "Second consumer did not contend with the decoder");
+                Thread.sleep(5);
+            }
+            resume.countDown();
+            assertSame(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS));
+            assertEquals(1, reads.get());
+        } finally {
+            resume.countDown();
+        }
+    }
+
+    private static List<NativeActorLibrary.Layer> layersOf(final ResourceManager manager) {
+        try {
+            return BedrockAcceptedResources.layers(manager);
+        } catch (final IOException failure) {
+            throw new UncheckedIOException(failure);
         }
     }
 
