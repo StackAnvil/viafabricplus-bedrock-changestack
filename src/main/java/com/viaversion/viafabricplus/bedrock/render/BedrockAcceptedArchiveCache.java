@@ -21,13 +21,14 @@
 
 package com.viaversion.viafabricplus.bedrock.render;
 
+import net.pistonmaster.stackanvil.packs.ArchiveCache;
+
 import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
 import net.raphimc.viabedrock.api.resourcepack.BedrockResourcePackPayloads;
 import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 
 import java.io.IOException;
 import java.util.IdentityHashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -38,16 +39,12 @@ import java.util.Map;
  */
 final class BedrockAcceptedArchiveCache {
     private final Decoder decoder;
-    private final long budget;
-    private final int maxEntries;
+    private final ArchiveCache<NativeActorLibrary.Archive> cache;
     private final int maxEncodedBytes;
-    private final Map<String, Entry> entries = new LinkedHashMap<>(4, .75F, true);
-    private long retained;
 
     BedrockAcceptedArchiveCache(final Decoder decoder, final long budget, final int maxEntries, final int maxEncodedBytes) {
         this.decoder = decoder;
-        this.budget = budget;
-        this.maxEntries = maxEntries;
+        this.cache = new ArchiveCache<>(budget, maxEntries, BedrockAcceptedArchiveCache::weight);
         this.maxEncodedBytes = maxEncodedBytes;
     }
 
@@ -63,27 +60,7 @@ final class BedrockAcceptedArchiveCache {
     }
 
     private NativeActorLibrary.Archive load(final String key, final Loader loader, final boolean cacheable) throws IOException {
-        if (!cacheable) return loader.load();
-        synchronized (this.entries) {
-            final Entry cached = this.entries.get(key);
-            if (cached != null) return cached.archive;
-        }
-        final NativeActorLibrary.Archive archive = loader.load();
-        final long weight = weight(archive);
-        if (weight > this.budget) return archive;
-        synchronized (this.entries) {
-            // Another consumer can finish decoding the same pack while we are outside the lock.
-            final Entry cached = this.entries.get(key);
-            if (cached != null) return cached.archive;
-            this.entries.put(key, new Entry(archive, weight));
-            this.retained += weight;
-            final var eldest = this.entries.values().iterator();
-            while (this.retained > this.budget || this.entries.size() > this.maxEntries) {
-                this.retained -= eldest.next().weight;
-                eldest.remove();
-            }
-        }
-        return archive;
+        return this.cache.load(key, loader::load, cacheable);
     }
 
     private static long weight(final NativeActorLibrary.Archive archive) {
@@ -112,5 +89,4 @@ final class BedrockAcceptedArchiveCache {
         List<NativeActorLibrary.Layer> decode(BedrockResourcePackPayloads.Sources sources) throws IOException;
     }
 
-    private record Entry(NativeActorLibrary.Archive archive, long weight) { }
 }

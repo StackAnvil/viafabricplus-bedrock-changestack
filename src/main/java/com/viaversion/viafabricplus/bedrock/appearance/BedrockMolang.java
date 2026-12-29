@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.molang.QueryContext;
+
 import net.pistonmaster.cubeconverter.molang.runtime.value.MolangColor;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -77,15 +79,7 @@ final class BedrockMolang {
     private static final Scope STANDARD = standardScope();
     private final Scope scope = STANDARD.copy();
     private Map<String, ?> queries = Map.of();
-    /*
-     * A frame's query map is immutable and replaced for the next frame. Scripts read the same queries many times per
-     * frame through the same parsed name instances, so each name resolves once per query map.
-     */
-    private final Map<String, Object> resolvedQueries = new IdentityHashMap<>();
-    // Emitters hand every particle a new query map each frame, and most particles never read a query, so the
-    // cache empties only when a query is read under a new map.
-    private Map<String, ?> resolvedSource = Map.of();
-    private static final Object NO_QUERY = new Object();
+    private final QueryContext contextQueries = new QueryContext();
     private final BedrockMolangVariables variables = new BedrockMolangVariables();
     private float time, elapsed, delta;
     /** Expose the current segment fraction to keyframe expressions. */
@@ -134,15 +128,9 @@ final class BedrockMolang {
             final Object supplied = this.query(name);
             if (supplied == null && !CLOCK_QUERIES.contains(name) && !NativeActorFlagQueries.clear(this.queries, name))
                 this.missingQueries.add(name);
-            if (supplied instanceof BedrockActorAnimation.Query function) return Value.of(function.evaluate(values));
-            return Value.of(switch (name) {
-                case "anim_time" -> this.time;
-                case "life_time" -> supplied == null ? this.elapsed : supplied;
-                case "delta_time" -> this.delta;
-                case "key_frame_lerp_time" -> this.keyFrameLerpTime;
-                case "spellcolor" -> supplied == null ? MolangColor.ZERO : supplied;
-                default -> supplied == null ? 0F : supplied;
-            });
+            final Object query = supplied instanceof BedrockActorAnimation.Query function
+                    ? (QueryContext.Query) function::evaluate : supplied;
+            return Value.of(QueryContext.evaluate(name, query, values, this.time, this.elapsed, this.delta, this.keyFrameLerpTime, MolangColor.ZERO));
         }, true);
     }
 
@@ -189,17 +177,7 @@ final class BedrockMolang {
     }
 
     private Object query(final String name) {
-        if (this.resolvedSource != this.queries) {
-            this.resolvedQueries.clear();
-            this.resolvedSource = this.queries;
-        }
-        Object value = this.resolvedQueries.get(name);
-        if (value == null) {
-            value = this.queries.get(name);
-            if (this.resolvedQueries.size() < 1024) this.resolvedQueries.put(name, value == null ? NO_QUERY : value);
-            return value;
-        }
-        return value == NO_QUERY ? null : value;
+        return this.contextQueries.resolve(this.queries, name);
     }
 
     /** Starts an independent query context without discarding pre-effect variables. */
@@ -214,9 +192,7 @@ final class BedrockMolang {
     }
 
     void addQueries(final Map<String, ?> queries) {
-        final Map<String, Object> merged = new HashMap<>(this.queries);
-        merged.putAll(queries);
-        this.useQueries(Map.copyOf(merged));
+        this.useQueries(QueryContext.overlay(this.queries, queries));
     }
 
     /** Advances particle clocks while retaining the captured actor query bindings. */

@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.render;
 
+import net.pistonmaster.stackanvil.models.MaterialFeatures;
+
 import net.pistonmaster.cubeconverter.resource.ActorMaterials;
 
 import com.viaversion.viaversion.libs.gson.JsonElement;
@@ -195,22 +197,7 @@ public final class BedrockActorMaterialDefinitions {
             final boolean masked = effective.defines().contains("MASKED_MULTITEXTURE");
             final boolean glint = effective.defines().contains("GLINT");
             final boolean colorMask = effective.defines().contains("USE_COLOR_MASK");
-            if (effective.defines().contains("MULTIPLICATIVE_TINT_COLOR") != multiplicativeTint) return Optional.empty();
-            if (secondTexture && !multitexture) return Optional.empty();
-            if (multitexture && (masked || glint || effective.defines().contains("USE_EMISSIVE") || additive || blend)) {
-                return Optional.empty();
-            }
-            if (multiplicativeTint && (multitexture || secondTexture || !colorMask || masked || glint
-                    || effective.defines().contains("USE_EMISSIVE") || additive)) {
-                return Optional.empty();
-            }
-            if (colorMask && (masked || glint || effective.defines().contains("USE_EMISSIVE"))) return Optional.empty();
-            if (glint && (masked || effective.defines().contains("USE_EMISSIVE"))) return Optional.empty();
-            if (masked && (!effective.defines().contains("ALPHA_TEST") || effective.defines().contains("USE_EMISSIVE"))) {
-                return Optional.empty();
-            }
-            if (additive && (masked || glint || colorMask || multitexture)) return Optional.empty();
-            if (blend && (masked || glint || effective.defines().contains("USE_EMISSIVE") || multitexture)) return Optional.empty();
+            if (!MaterialFeatures.supported(effective.defines(), additive, blend)) return Optional.empty();
             return Optional.of(new Material(effective.defines().contains("ALPHA_TEST"), !effective.states().contains("DisableCulling"), effective.defines().contains("USE_EMISSIVE"), effective.defines().contains("USE_UV_ANIM"), masked, glint, depth.get(), colorMask, !effective.states().contains("DisableAlphaWrite"), false, additive, blend, overlay, multitexture, secondTexture, multiplicativeTint));
         });
     }

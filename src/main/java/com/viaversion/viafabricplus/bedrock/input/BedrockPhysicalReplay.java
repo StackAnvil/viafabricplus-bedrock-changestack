@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.input;
 
+import net.pistonmaster.stackanvil.replay.PhysicalSteps;
+
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalActorState;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalGraphState;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayContext;
@@ -315,7 +317,7 @@ public final class BedrockPhysicalReplay {
     /** Records a world-physics step at the start of the next frame's physics, so that it moves that frame and later ones. */
     public static void nextWorldPhysics(final LocalPlayer player, final Runnable action) {
         final Session current = sessionFor(Minecraft.getInstance(), player);
-        if (current != null && current.openFrame) current.nextFrame.add(new DeferredStep(current.frame + 1, action));
+        if (current != null && current.openFrame) current.steps.defer(current.frame, action);
         else action.run();
     }
 
@@ -331,7 +333,6 @@ public final class BedrockPhysicalReplay {
     private record Motion(ActorMotionCommand value) implements Command {}
     private record Mode(PlayerModeMessage value) implements Command {}
     private record Update(PlayerUpdateTiming timing, Runnable change) implements Command {}
-    private record DeferredStep(long frame, Runnable action) {}
 
     private static final class Session {
         private final LocalPlayer player;
@@ -355,8 +356,7 @@ public final class BedrockPhysicalReplay {
         private boolean applyingMotion;
         private boolean positionSync;
         private PlayerUpdateTiming updateTiming;
-        private final List<Runnable> liveCommands = new ArrayList<>();
-        private final List<DeferredStep> nextFrame = new ArrayList<>();
+        private final PhysicalSteps steps = new PhysicalSteps();
 
         private Session(final LocalPlayer player) {
             this.player = player;
@@ -456,12 +456,7 @@ public final class BedrockPhysicalReplay {
 
         /** Runs after any rewind, so the live state that the current input captures keeps these commands. */
         private void applyLiveCommands() {
-            this.liveCommands.forEach(Runnable::run);
-            this.liveCommands.clear();
-            // Steps deferred by the previous frame belong to this frame's history.
-            final List<DeferredStep> due = this.nextFrame.stream().filter(step -> step.frame() == this.frame).toList();
-            this.nextFrame.removeIf(step -> step.frame() <= this.frame);
-            due.forEach(step -> this.record(step.action()));
+            this.steps.apply(this.frame, this::record);
         }
 
         private void scheduleCommands() {
@@ -518,7 +513,7 @@ public final class BedrockPhysicalReplay {
         }
 
         private void runLive(final long frame, final Predicate<PhysicalGraphState> applicable, final Runnable command) {
-            this.liveCommands.add(() -> {
+            this.steps.live(() -> {
                 final PhysicalGraphState state = this.history.before(frame);
                 if (state != null && applicable.test(state)) command.run();
             });

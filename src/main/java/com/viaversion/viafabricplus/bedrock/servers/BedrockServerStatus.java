@@ -21,8 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.servers;
 
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
+import net.pistonmaster.stackanvil.servers.ServerStatus;
+
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -68,17 +68,8 @@ public final class BedrockServerStatus {
     }
 
     static Status parse(final String body, final long latency) throws IOException {
-        try {
-            final JsonObject info = JsonParser.parseString(body).getAsJsonObject();
-            final int players = info.getAsJsonPrimitive("players").getAsBigDecimal().intValueExact();
-            final int maxPlayers = info.getAsJsonPrimitive("maxPlayers").getAsBigDecimal().intValueExact();
-            if (players < 0 || maxPlayers < 0 || players > maxPlayers) {
-                throw new IllegalArgumentException("Invalid player counts");
-            }
-            return new Status(players, maxPlayers, latency, info.get("name").getAsString(), info.get("version").getAsString());
-        } catch (RuntimeException exception) {
-            throw new IOException("Bedrock server sent invalid HTTP status metadata", exception);
-        }
+        final var status = ServerStatus.parse(body, latency);
+        return new Status(status.players(), status.maxPlayers(), status.latencyMillis(), status.motd(), status.version());
     }
 
     public record Status(int players, int maxPlayers, long latencyMillis, String motd, String version) {

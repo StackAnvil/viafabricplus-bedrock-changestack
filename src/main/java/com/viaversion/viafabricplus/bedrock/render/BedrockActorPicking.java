@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.render;
 
+import net.pistonmaster.stackanvil.interactions.PickingReach;
+
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.render.light.BedrockRenderingMetadata;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -295,10 +297,8 @@ public final class BedrockActorPicking {
         // Padding changes the reported surface, not the physical candidate's reach. The ray may cross only the
         // padding, so reach is the distance from the eye to the nearest point of the physical box.
         final AABB physical = pickedBounds.deflate(padding);
-        final double x = Math.max(Math.max(physical.minX - start.x, 0D), start.x - physical.maxX);
-        final double y = Math.max(Math.max(physical.minY - start.y, 0D), start.y - physical.maxY);
-        final double z = Math.max(Math.max(physical.minZ - start.z, 0D), start.z - physical.maxZ);
-        return x * x + y * y + z * z <= start.distanceToSqr(end);
+        return PickingReach.actor(start.x, start.y, start.z, start.distanceToSqr(end),
+                physical.minX, physical.minY, physical.minZ, physical.maxX, physical.maxY, physical.maxZ);
     }
 
     public static HitResult filterBlockHit(final HitResult hit, final Vec3 eye, final double reach) {
@@ -306,11 +306,7 @@ public final class BedrockActorPicking {
             return hit;
         }
         final var position = block.getBlockPos();
-        final float x = (float) eye.x - (position.getX() + .5F);
-        final float y = (float) eye.y - (position.getY() + .5F);
-        final float z = (float) eye.z - (position.getZ() + .5F);
-        final float range = (float) reach;
-        return x * x + y * y + z * z < range * range ? hit
+        return PickingReach.block(eye.x, eye.y, eye.z, reach, position.getX(), position.getY(), position.getZ()) ? hit
                 : BlockHitResult.miss(hit.getLocation(), block.getDirection(), position);
     }
 
