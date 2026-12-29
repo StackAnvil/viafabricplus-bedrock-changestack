@@ -27,6 +27,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import com.viaversion.viafabricplus.bedrock.render.BedrockGeometry;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorTint;
@@ -67,6 +68,7 @@ public final class BedrockWorldActorAppearance {
 
         private BedrockActorTint tint;
         private BedrockActorTint secondaryTint;
+        private final LayerBake layers = new LayerBake();
         private List<Draw> draws;
         private int variant;
         private boolean enchanted;
@@ -184,7 +186,7 @@ public final class BedrockWorldActorAppearance {
                         // COLOR_SECOND_TEXTURE tints the third layer by the controller color, such as dyed leather
                         // horse armor; the baked image carries that tint, so it keys on it.
                         final BedrockActorTint layerTint = material.secondTexture() ? tint : null;
-                        final BufferedImage baked = composeLayers(textures, layerTint);
+                        final BufferedImage baked = this.layers.compose(textures, layerTint);
                         if (baked == null) return this.unsupported("shader pack layer size mismatch");
                         final String bakedKey = "baked:" + String.join("|", textureKeys) + (layerTint == null ? ""
                                 : "#" + Math.round(layerTint.red() * 255F) + "_" + Math.round(layerTint.green() * 255F)
@@ -242,6 +244,23 @@ public final class BedrockWorldActorAppearance {
             if (found != null) { image = found.getImage(); images.put(path, image); break; }
         }
         return image;
+    }
+
+    // Each playback retains only its last bake. Pack images are immutable for the lifetime of the appearance.
+    static final class LayerBake {
+        private List<BufferedImage> inputs;
+        private BedrockActorTint tint;
+        private BufferedImage result;
+
+        BufferedImage compose(final List<BufferedImage> textures, final BedrockActorTint color) {
+            if (!textures.equals(this.inputs) || !Objects.equals(color, this.tint)) {
+                this.result = composeLayers(textures, color);
+                // The caller replaces the input list with the single baked texture.
+                this.inputs = List.copyOf(textures);
+                this.tint = color;
+            }
+            return this.result;
+        }
     }
 
     /**

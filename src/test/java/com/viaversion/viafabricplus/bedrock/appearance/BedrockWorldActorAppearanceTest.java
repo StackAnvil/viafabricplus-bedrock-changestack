@@ -26,6 +26,7 @@ import java.awt.image.BufferedImage;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorTint;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -559,6 +560,23 @@ final class BedrockWorldActorAppearanceTest {
             assertEquals(rotations[face][2], base.rotation().z(), .001F);
             assertNotEquals(closed.pose().get("lid"), opened.pose().get("lid"));
         }
+    }
+
+    @Test
+    void reusesUnchangedLayersButRebakesWhenArmorColorOrImageChanges() {
+        final var bake = new BedrockWorldActorAppearance.LayerBake();
+        final var base = solid(0xFF000000);
+        final var markings = solid(0);
+        final var armor = solid(0xFFFFFFFF);
+        final var red = new BedrockActorTint(1F, 0F, 0F, 1F);
+        final var green = new BedrockActorTint(0F, 1F, 0F, 1F);
+        final var layers = new ArrayList<>(List.of(base, markings, armor));
+        final var first = bake.compose(layers, red);
+        layers.clear();
+        assertSame(first, bake.compose(List.of(base, markings, armor), red));
+        assertEquals(0xFFFF0000, first.getRGB(0, 0));
+        assertEquals(0xFF00FF00, bake.compose(List.of(base, markings, armor), green).getRGB(0, 0));
+        assertEquals(0xFF000000, bake.compose(List.of(base, markings, solid(0)), green).getRGB(0, 0));
     }
 
     @Test
