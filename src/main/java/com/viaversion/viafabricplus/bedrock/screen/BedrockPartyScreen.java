@@ -305,7 +305,7 @@ public final class BedrockPartyScreen extends VFPScreen {
             if (this.account() == account) {
                 this.selfXuid = profile.getId();
                 BedrockPlayerImages.remember(profile.getId(),
-                    profile.getSettings().getOrDefault("AppDisplayPicRaw", ""));
+                    profile.getSettings().get("AppDisplayPicRaw"));
             }
         }, Minecraft.getInstance()).exceptionally(error -> this.fail("Failed to load party identity", error));
     }

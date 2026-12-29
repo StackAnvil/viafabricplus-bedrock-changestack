@@ -260,7 +260,7 @@ public final class BedrockFriendsScreen extends VFPScreen {
             this.selfLoading = false;
             if (ViaFabricPlusBedrock.impl().account().get() == account) {
                 BedrockPlayerImages.remember(profile.getId(),
-                    profile.getSettings().getOrDefault("AppDisplayPicRaw", ""));
+                    profile.getSettings().get("AppDisplayPicRaw"));
                 final String name = ViaFabricPlusBedrock.impl().account().displayName();
                 this.self = new SocialUser(profile.getId(), name == null ? "" : name,
                     name == null ? "" : name, true, "", "", -1, false, false, false, false);

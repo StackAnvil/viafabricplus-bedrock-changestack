@@ -33,6 +33,7 @@ import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.raphimc.viabedrock.api.BedrockProtocolVersion;
+import org.jetbrains.annotations.Nullable;
 
 /** Draws the player's Xbox game picture, with a Minecraft head while it loads or is unavailable. */
 public final class BedrockPlayerImages {
@@ -43,8 +44,13 @@ public final class BedrockPlayerImages {
     private BedrockPlayerImages() {
     }
 
-    public static void remember(final String xuid, final String pictureUrl) {
-        if (!xuid.isBlank() && !pictureUrl.isBlank()) PICTURES.put(xuid, pictureUrl);
+    public static void remember(final String xuid, final @Nullable String pictureUrl) {
+        if (xuid.isBlank() || pictureUrl == null) return;
+        if (pictureUrl.isBlank()) {
+            PICTURES.remove(xuid);
+        } else {
+            PICTURES.put(xuid, pictureUrl);
+        }
     }
 
     public static void rememberName(final String xuid, final String name) {
