@@ -1022,6 +1022,53 @@ final class BedrockNativeContainerScreenTest {
         }
     }
 
+    @Test
+    void theBundlePanelReplacesTheJavaTooltipOnlyWhileVisible() throws Exception {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        if (!Items.BUNDLE.builtInRegistryHolder().areComponentsBound()) Items.BUNDLE.builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
+        final var player = mock(LocalPlayer.class);
+        final var inventory = new Inventory(player, new EntityEquipment());
+        final var menu = ChestMenu.threeRows(7, inventory);
+        final var item = new ItemStack(Items.BUNDLE);
+        menu.getSlot(0).set(item);
+        final var ordinary = mock(AbstractContainerScreen.class);
+        when(ordinary.getMenu()).thenReturn(menu);
+        final var game = mock(Minecraft.class);
+        when(game.getLastInputType()).thenReturn(InputType.MOUSE);
+        final var font = mock(Font.class, RETURNS_DEEP_STUBS);
+        final var fontField = Minecraft.class.getField("font");
+        fontField.setAccessible(true);
+        fontField.set(game, font);
+        try (final var singleton = MinecraftFixture.use(game)) {
+            final var screen = new BedrockNativeContainerScreen(mock(ClientPacketListener.class), ordinary, inventory,
+                Component.empty(), mock(NativeContainerPresentation.class), false, 1, () -> 0, () -> true);
+            final var hovered = BedrockNativeContainerScreen.class.getDeclaredField("hoveredSlot");
+            hovered.setAccessible(true);
+            hovered.set(screen, menu.getSlot(0));
+            final var retained = BedrockNativeContainerScreen.class.getDeclaredField("renderedBundle");
+            retained.setAccessible(true);
+            retained.set(screen, mock(NativeInventoryItemPresentation.BundleTooltip.class));
+            final var sceneField = BedrockNativeContainerScreen.class.getDeclaredField("scene");
+            sceneField.setAccessible(true);
+            final var draws = BedrockNativeContainerScreen.class.getDeclaredField("draws");
+            draws.setAccessible(true);
+            for (final boolean visible : new boolean[]{true, false}) {
+                final var scene = NativeUiScene.parse("""
+                    {"format":1,"root":{"name":"cursor","type":"custom","renderer":"bundle_tooltip_renderer",
+                      "size":[90,63],"children":[{"name":"tooltip","type":"panel","visible":%s}]}}
+                    """.formatted(visible), BedrockNativeContainerScreen.RENDERERS).root();
+                final var root = new NativeUiLayout(_ -> new NativeUiLayout.Size(0, 0)).layout(scene, 100, 100, Map.of());
+                sceneField.set(screen, scene);
+                draws.set(screen, NativeUiPresentation.draws(root, _ -> false));
+                final var graphics = mock(GuiGraphicsExtractor.class);
+                screen.extractTooltip(graphics, 5, 6);
+                if (visible) verifyNoInteractions(graphics);
+                else verify(graphics).setTooltipForNextFrame(font, item, 5, 6);
+            }
+        }
+    }
+
     /**
      * CubeCraft's Quest button binds its hover text renderer to the item's hover text without a fixed-width control
      * prefix. The tooltip must show that resolved text, not the item's converted Java name and lore.

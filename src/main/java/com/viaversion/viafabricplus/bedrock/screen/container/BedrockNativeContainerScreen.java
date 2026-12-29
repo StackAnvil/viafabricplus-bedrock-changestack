@@ -1724,6 +1724,9 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     }
 
     private boolean showItemTooltip(final int slot) {
+        // The bundle panel includes its own title, item grid and capacity bar.
+        if (this.renderedBundle != null && this.draws.stream().anyMatch(draw ->
+                NativeOpeningLayout.showsBundleTooltip(draw.box().node()) && NativeUiRenderer.visible(draw))) return false;
         // A manual button can use the stack purely as menu data. Only an actual item should get the Java tooltip.
         if (this.actionScope.subset() && this.draws.stream().noneMatch(draw -> {
             final var node = draw.box().node();

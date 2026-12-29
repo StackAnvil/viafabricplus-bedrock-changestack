@@ -95,7 +95,11 @@ final class NativeOpeningLayout {
     }
 
     static boolean follows(final NativeUiScene.Node node, final Set<NativeUiScene.Node> selected) {
-        return selected.contains(node) || node.string("renderer", "").equals("bundle_tooltip_renderer")
+        return selected.contains(node) || showsBundleTooltip(node);
+    }
+
+    static boolean showsBundleTooltip(final NativeUiScene.Node node) {
+        return node.string("renderer", "").equals("bundle_tooltip_renderer")
                 && node.children().stream().anyMatch(child -> child.flag("visible", true) && !child.flag("ignored", false));
     }
 
