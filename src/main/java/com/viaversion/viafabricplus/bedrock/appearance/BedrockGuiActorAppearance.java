@@ -71,11 +71,12 @@ public final class BedrockGuiActorAppearance {
                 GsonTrees.toViaVersion(wrapper).getAsJsonObject()), BedrockNames.index(controllers));
     }
 
-    public Frame sample(final float seconds, final NativeActorMessage.Snapshot actor, final int variant,
+    public Frame sample(final float seconds, final NativeActorMessage.Snapshot actor, final int variant, final int markVariant,
                         final float pitch, final float yaw) throws IOException {
         final var input = new BedrockActorFrame(seconds, yaw, 0, 0, -1).input(actor);
         final var queries = new HashMap<>(input.queries());
         queries.put("variant", variant);
+        queries.put("mark_variant", markVariant);
         queries.put("is_in_ui", true);
         queries.put("is_alive", true);
         queries.put("target_x_rotation", pitch);

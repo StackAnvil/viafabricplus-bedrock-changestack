@@ -53,7 +53,7 @@ final class BedrockGuiActorAppearanceTest {
                 {"render_controllers":{"controller.render.probe":{
                   "arrays":{"textures":{"Array.skins":["Texture.first","Texture.second"]}},
                   "geometry":"Geometry.default","materials":[{"*":"Material.default"}],
-                  "textures":["Array.skins[q.variant]"],"part_visibility":[{"*":"q.is_in_ui"}]}}}
+                  "textures":["Array.skins[q.variant + q.mark_variant]"],"part_visibility":[{"*":"q.is_in_ui"}]}}}
                 """),
             "library/vanilla/materials/probe.material", bytes("""
                 {"materials":{"npc:entity_alphatest":{}}}
@@ -61,9 +61,9 @@ final class BedrockGuiActorAppearanceTest {
         final var first = BedrockGuiActorAppearance.load(library, "test:probe");
         final var second = BedrockGuiActorAppearance.load(library, "test:probe");
         try (final var context = new BedrockGuiActorContext(UUID.randomUUID(), UUID.randomUUID())) {
-            final var a = sample(context, first, 0, 0);
-            final var b = sample(context, first, 1, 1);
-            final var c = sample(context, second, 0, 1);
+            final var a = sample(context, first, 0, 0, 0);
+            final var b = sample(context, first, 1, 1, 0);
+            final var c = sample(context, second, 0, 0, 1);
             assertEquals(1, a.pose().get("head").position().x());
             assertEquals(2, b.pose().get("head").position().x());
             assertEquals(1, c.pose().get("head").position().x());
@@ -74,7 +74,7 @@ final class BedrockGuiActorAppearanceTest {
             assertTrue(b.draws().surfaces().getFirst().visibility().getFirst().visible());
             assertTrue(b.draws().surfaces().getFirst().materials().values().stream().allMatch(name -> first.materials().material(name).isPresent()));
         }
-        assertThrows(IllegalStateException.class, () -> first.sample(2, null, 0, 0, 0));
+        assertThrows(IllegalStateException.class, () -> first.sample(2, null, 0, 0, 0, 0));
     }
 
     @Test
@@ -85,7 +85,7 @@ final class BedrockGuiActorAppearanceTest {
         final var selected = new HashSet<String>();
         try (final var context = new BedrockGuiActorContext(UUID.randomUUID(), UUID.randomUUID())) {
             for (int variant = 0; variant < 60; variant++) {
-                final var frame = sample(context, appearance, variant / 60F, variant);
+                final var frame = sample(context, appearance, variant / 60F, variant, 0);
                 assertEquals(1, frame.draws().surfaces().size());
                 final var draw = frame.draws().surfaces().getFirst();
                 assertTrue(selected.add(draw.textures().getFirst()));
@@ -98,10 +98,10 @@ final class BedrockGuiActorAppearanceTest {
     }
 
     private static BedrockGuiActorAppearance.Frame sample(final BedrockGuiActorContext context,
-            final BedrockGuiActorAppearance appearance, final float seconds, final int variant) {
+            final BedrockGuiActorAppearance appearance, final float seconds, final int variant, final int markVariant) {
         context.camera(12, -8);
         return context.scoped(() -> {
-            try { return appearance.sample(seconds, null, variant, 12, -8); }
+            try { return appearance.sample(seconds, null, variant, markVariant, 12, -8); }
             catch (final IOException error) { throw new UncheckedIOException(error); }
         });
     }

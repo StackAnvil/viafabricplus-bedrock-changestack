@@ -276,10 +276,13 @@ public final class NativeUiActorPortraits {
                 try { return BedrockGuiActorAppearance.load(resources, snapshot.identifier()); }
                 catch (final IOException error) { throw new UncheckedIOException(error); }
             });
-            final int variant = portrait.get("variant").getAsBigDecimal().intValueExact();
+            final int variant = portrait.has("variant")
+                    ? portrait.get("variant").getAsBigDecimal().intValueExact() : snapshot.variant();
+            final int markVariant = portrait.has("mark_variant")
+                    ? portrait.get("mark_variant").getAsBigDecimal().intValueExact() : snapshot.markVariant();
             final var state = context.scoped(() -> {
                 try {
-                    final var frame = appearance.sample(context.seconds(), snapshot, variant, 0, 0);
+                    final var frame = appearance.sample(context.seconds(), snapshot, variant, markVariant, 0, 0);
                     return ((IBedrockGuiActorRenderer) client.getEntityRenderDispatcher()).viaFabricPlusBedrock$guiActorRenderer()
                         .extract(appearance, frame, camera.modelTransform(), opacity);
                 } catch (final IOException error) { throw new UncheckedIOException(error); }
