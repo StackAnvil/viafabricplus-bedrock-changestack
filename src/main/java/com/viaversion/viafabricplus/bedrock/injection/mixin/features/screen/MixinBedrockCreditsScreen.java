@@ -21,12 +21,20 @@
 
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.screen;
 
+import com.mojang.blaze3d.platform.InputConstants;
+import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockCreditsVignette;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiImages;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiViewport;
 import com.viaversion.viafabricplus.injection.access.core.IConnection;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.WinScreen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
+import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.spongepowered.asm.mixin.Mixin;
@@ -34,6 +42,7 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.Locale;
 
@@ -41,7 +50,19 @@ import java.util.Locale;
 public abstract class MixinBedrockCreditsScreen extends Screen {
 
     @Unique
+    private static final String BEDROCK_DIRT = JsonUiProgram.textureId("textures/ui/bg32.png");
+
+    @Unique
     private Button bedrockSkip;
+
+    @Unique
+    private NativeUiImages bedrockBackground;
+
+    @Unique
+    private long bedrockStart;
+
+    @Unique
+    private long bedrockSkipUntil;
 
     protected MixinBedrockCreditsScreen(final Component title) {
         super(title);
@@ -60,17 +81,91 @@ public abstract class MixinBedrockCreditsScreen extends Screen {
 
         final var packs = user.get(ResourcePackStorage.class);
         if (packs == null) return;
+        if (this.bedrockBackground == null) {
+            this.bedrockBackground = new NativeUiImages();
+            this.bedrockStart = System.nanoTime();
+        }
         final String locale = Locale.forLanguageTag(this.minecraft.options.languageCode.replace('_', '-')).toString();
         final var label = Component.literal(packs.resources().language(locale).translate("credits.skip"));
         final int width = Math.min(this.width - 8, this.font.width(label) + 12);
         this.bedrockSkip = this.addWidget(Button.builder(label, _ -> this.onClose())
                 .bounds(this.width - width - 4, this.height - 24, width, 20).build());
+        this.bedrockSkip.setVisible(this.bedrockSkipShown());
+    }
+
+    @Unique
+    private boolean bedrockSkipShown() {
+        return this.bedrockSkipUntil != 0 && this.bedrockSkipUntil - System.nanoTime() > 0;
+    }
+
+    @Unique
+    private void revealBedrockSkip() {
+        this.bedrockSkipUntil = System.nanoTime() + 5_000_000_000L;
+        this.bedrockSkip.setVisible(true);
+    }
+
+    @Override
+    public boolean mouseClicked(final MouseButtonEvent event, final boolean doubleClick) {
+        if (this.bedrockSkip != null && event.button() == InputConstants.MOUSE_BUTTON_LEFT && !this.bedrockSkipShown()) {
+            this.revealBedrockSkip();
+            return true;
+        }
+        return super.mouseClicked(event, doubleClick);
+    }
+
+    @Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true)
+    private void showBedrockSkip(final KeyEvent event, final CallbackInfoReturnable<Boolean> cir) {
+        if (this.bedrockSkip != null && (event.isEscape() || event.isConfirmation()) && !this.bedrockSkipShown()) {
+            this.revealBedrockSkip();
+            cir.setReturnValue(true);
+        }
+    }
+
+    @Inject(method = "extractBackground", at = @At("HEAD"), cancellable = true)
+    private void drawBedrockBackground(final GuiGraphicsExtractor graphics, final CallbackInfo ci) {
+        if (this.bedrockSkip == null) return;
+        final var image = this.bedrockBackground.optionalImage(BEDROCK_DIRT);
+        if (image == null) return;
+        // The credits background is twenty screens tall and scrolls a quarter of its height in 503 seconds.
+        final float seconds = (System.nanoTime() - this.bedrockStart) / 1_000_000_000F;
+        final int tile = Math.max(1, Math.round(64 * NativeUiViewport.current().renderScale()));
+        final int offset = Math.round(this.height * 5 * Math.min(1, seconds / 503)) % tile;
+        for (int y = -offset; y < this.height; y += tile) {
+            for (int x = 0; x < this.width; x += tile) {
+                graphics.innerBlit(GuiPipeline.TEXTURED, image.id(), x, x + tile, y, y + tile, 0, 1, 0, 1, -1);
+            }
+        }
+        ci.cancel();
+    }
+
+    @Inject(method = "extractVignette", at = @At("HEAD"), cancellable = true)
+    private void drawBedrockVignette(final GuiGraphicsExtractor graphics, final CallbackInfo ci) {
+        if (this.bedrockSkip == null) return;
+        final float fade = 1 - (System.nanoTime() - this.bedrockStart) / 3_000_000_000F;
+        if (fade > 0) graphics.fill(0, 0, this.width, this.height, Math.round(fade * 255) << 24);
+        BedrockCreditsVignette.draw(graphics, this.width, this.height);
+        ci.cancel();
+    }
+
+    @Inject(method = "removed", at = @At("HEAD"))
+    private void releaseBedrockBackground(final CallbackInfo ci) {
+        if (this.bedrockBackground != null) {
+            this.bedrockBackground.close();
+            this.bedrockBackground = null;
+            this.bedrockSkipUntil = 0;
+        }
     }
 
     // WinScreen draws its vignette after ordinary widgets.
     @Inject(method = "extractRenderState", at = @At("TAIL"))
     private void drawBedrockSkipButton(final GuiGraphicsExtractor graphics, final CallbackInfo ci) {
-        if (this.bedrockSkip != null) this.bedrockSkip.extractRenderState(graphics);
+        if (this.bedrockSkip == null) return;
+        if (!this.bedrockSkipShown()) {
+            if (this.getFocused() == this.bedrockSkip) this.setFocused(null);
+            this.bedrockSkip.setVisible(false);
+            return;
+        }
+        this.bedrockSkip.extractRenderState(graphics);
     }
 
 }
