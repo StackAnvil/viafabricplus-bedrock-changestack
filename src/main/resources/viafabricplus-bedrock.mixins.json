@@ -214,6 +214,7 @@
     "features.render.MixinArmorDamage",
     "features.render.MixinLivingEntitySkinLayers",
     "features.render.MixinLivingEntityRenderer",
+    "features.render.MixinFallingBlockRenderer",
     "features.render.MixinLivingEntityBodyRotation",
     "features.render.MixinLivingEntityRevival",
     "features.render.MixinWolfWetness",
