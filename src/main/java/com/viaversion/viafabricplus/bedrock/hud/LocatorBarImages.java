@@ -174,7 +174,16 @@ final class LocatorBarImages {
     record Image(Identifier id, int width, int height, Object source) {
         void draw(final GuiGraphicsExtractor graphics, final float x, final float y,
                   final float width, final float height, final int color) {
-            this.region(graphics, x, y, width, height, 0, 0, this.width, this.height, color);
+            final float left = markerEdge(x);
+            final float top = markerEdge(y);
+            this.region(graphics, left, top, markerEdge(x + width) - left, markerEdge(y + height) - top,
+                    0, 0, this.width, this.height, color);
+        }
+
+        // At GUI x=256 the captured marker threshold moves from 3/8 to 1/4 of a pixel at scale two.
+        // Quantize each vertex to binary16 before deciding which pixel owns the edge.
+        static float markerEdge(final float coordinate) {
+            return Float.float16ToFloat(Float.floatToFloat16(coordinate));
         }
 
         void region(final GuiGraphicsExtractor graphics, final float x, final float y,

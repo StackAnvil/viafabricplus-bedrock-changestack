@@ -43,6 +43,15 @@ import static org.mockito.Mockito.*;
 class LocatorBarImagesTest {
 
     @Test
+    void markerPlacementRespectsTheChangeInPrecisionAcrossTheHud() {
+        // Equal fractional offsets on the left and near the center of the 1280-wide capture.
+        assertEquals(240.125F, LocatorBarImages.Image.markerEdge(240.15F));
+        assertEquals(317.25F, LocatorBarImages.Image.markerEdge(317.15F));
+        assertEquals(317F, LocatorBarImages.Image.markerEdge(317.10F));
+        assertEquals(240.25F, LocatorBarImages.Image.markerEdge(240.20F));
+    }
+
+    @Test
     void bundledNativeImagesDrawTheBarWithoutAnAcceptedPack() throws Exception {
         // Native 1.26.60.5 ships locator_bg as a 12-by-5 nine-slice image and 7-by-4 height arrows.
         assertSize(LocatorBarImages.BACKGROUND, 12, 5);
