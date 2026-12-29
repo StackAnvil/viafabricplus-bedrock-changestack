@@ -70,7 +70,6 @@ public final class BedrockEmotePlayback {
     private static final Map<UUID, Playing> PLAYING = new HashMap<>();
     private static final Map<UUID, BedrockCharacterProfiles.WardrobeItem> ITEMS = new HashMap<>();
     private static final Map<UUID, CompletableFuture<BedrockEmotes.Emote>> ASSETS = new LinkedHashMap<>();
-    private static final Map<UUID, List<UUID>> AVAILABLE = new HashMap<>();
     private static final Map<UUID, String> NATIVE_NAMES = new HashMap<>();
     private static final Map<UUID, Long> REQUESTS = new HashMap<>();
     private static final Map<UUID, BedrockEmoteMessages.Repeat> ANNOUNCEMENTS = new HashMap<>();
@@ -114,7 +113,7 @@ public final class BedrockEmotePlayback {
                     switch (payload.message()) {
                         case NativeEmotePayload.Play play -> queue(new Pending(listener.getConnection(), null,
                                 play.player(), play.emote(), System.nanoTime(), play.ticks(), play.flags()));
-                        case NativeEmotePayload.Available available -> AVAILABLE.put(available.player(), available.emotes());
+                        case NativeEmotePayload.Available available -> preload(available.emotes());
                     }
                 }));
         });
@@ -154,7 +153,6 @@ public final class BedrockEmotePlayback {
         BedrockSoundPlayback.stop();
         BedrockParticlePlayback.stop();
         PLAYING.clear();
-        AVAILABLE.clear();
         NATIVE_NAMES.clear();
         REQUESTS.clear();
         ANNOUNCEMENTS.clear();
@@ -440,8 +438,6 @@ public final class BedrockEmotePlayback {
 
     private static void receive(final Pending pending) {
         if (pending.owner() != networkConnection || pending.user() != null && pending.user() != connection) return;
-        final var advertised = AVAILABLE.get(pending.player());
-        if (advertised != null && !advertised.contains(pending.emote())) return;
         final var local = Minecraft.getInstance().player;
         if (local != null && local.getUUID().equals(pending.player())) return;
         final long request = generation;
@@ -514,11 +510,17 @@ public final class BedrockEmotePlayback {
         minecraft.gui.chatListener().handleSystemMessage(component, false);
     }
 
-    public static void available(
-            final UserConnection user, final UUID player, final UUID[] emotes) {
+    public static void available(final UserConnection user, final UUID[] emotes) {
         synchronizeConnection();
         if (user != connection || networkConnection == null) return;
-        AVAILABLE.put(player, List.of(emotes));
+        preload(List.of(emotes));
+    }
+
+    private static void preload(final List<UUID> emotes) {
+        // EmoteList is a preload hint. Only an actual play request should trigger a remote download.
+        for (final UUID id : emotes) {
+            if (BedrockEmotes.isBuiltin(id.toString())) ASSETS.computeIfAbsent(id, BedrockEmotes::loadBuiltin);
+        }
     }
 
     public static void start(

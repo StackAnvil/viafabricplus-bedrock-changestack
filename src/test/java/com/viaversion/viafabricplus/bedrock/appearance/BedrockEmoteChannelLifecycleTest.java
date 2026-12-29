@@ -22,14 +22,18 @@
 package com.viaversion.viafabricplus.bedrock.appearance;
 
 import com.google.gson.JsonParser;
+import com.viaversion.viafabricplus.ViaFabricPlus;
+import com.viaversion.viaversion.api.connection.UserConnection;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.Connection;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.BeforeAll;
@@ -84,6 +88,45 @@ final class BedrockEmoteChannelLifecycleTest {
             for (final UUID player : List.of(local, remote)) {
                 BedrockEmotePlayback.sample(player, Vec3.ZERO, Map.of(), false, _ -> {}, _ -> {});
                 BedrockEmotePlayback.sample(player, new Vec3(1, 0, 0), Map.of(), false, _ -> {}, _ -> {});
+            }
+        }
+    }
+
+    @Test
+    void emoteHintsWarmLocalAssetsWithoutBlockingLaterUnlistedPlayback() throws Exception {
+        final var client = mock(Minecraft.class);
+        final var listener = mock(ClientPacketListener.class);
+        when(client.getConnection()).thenReturn(listener);
+        when(listener.getConnection()).thenReturn(mock(Connection.class));
+        doAnswer(call -> {
+            call.<Runnable>getArgument(0).run();
+            return null;
+        }).when(client).execute(any(Runnable.class));
+        final UUID remote = UUID.randomUUID(), hinted = UUID.randomUUID(), played = UUID.randomUUID();
+        final var animation = BedrockBoneAnimation.parse(JsonParser.parseString("""
+                {"loop":true,"animation_length":10,"bones":{"root":{"position":[0,1,0]}}}
+                """).getAsJsonObject());
+        final var emote = new BedrockEmotes.Emote(played, animation, BedrockEmoteMessages.read(Map.of()));
+        try (final var minecraft = mockStatic(Minecraft.class);
+             final var via = mockStatic(ViaFabricPlus.class, RETURNS_DEEP_STUBS);
+             final var assets = mockStatic(BedrockEmotes.class);
+             final var particles = mockStatic(BedrockParticlePlayback.class);
+             final var sounds = mockStatic(BedrockSoundPlayback.class)) {
+            minecraft.when(Minecraft::getInstance).thenReturn(client);
+            final UserConnection user = ViaFabricPlus.api().userConnection();
+            assets.when(() -> BedrockEmotes.isBuiltin(hinted.toString())).thenReturn(true);
+            assets.when(() -> BedrockEmotes.isBuiltin(played.toString())).thenReturn(true);
+            assets.when(() -> BedrockEmotes.loadBuiltin(hinted)).thenReturn(CompletableFuture.completedFuture(emote));
+            assets.when(() -> BedrockEmotes.loadBuiltin(played)).thenReturn(CompletableFuture.completedFuture(emote));
+            try {
+                BedrockEmotePlayback.available(user, new UUID[]{hinted, hinted, UUID.randomUUID()});
+                assertFalse(BedrockEmotePlayback.playing(remote));
+                BedrockEmotePlayback.receive(user, remote, played, 20, 2);
+                assertTrue(BedrockEmotePlayback.playing(remote));
+                assets.verify(() -> BedrockEmotes.loadBuiltin(hinted), times(1));
+            } finally {
+                when(client.getConnection()).thenReturn(null);
+                BedrockEmotePlayback.available(user, new UUID[0]);
             }
         }
     }
