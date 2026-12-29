@@ -52,3 +52,13 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "viafabricplus-bedrock"
+
+dependencyResolutionManagement.repositories {
+    exclusiveContent {
+        forRepository { maven("https://stackanvil-maven.pistonmaster.net/") }
+        filter {
+            includeModule("net.pistonmaster.stackanvil", "oreui-core")
+            includeModule("net.pistonmaster.stackanvil", "oreui-minecraft")
+        }
+    }
+}

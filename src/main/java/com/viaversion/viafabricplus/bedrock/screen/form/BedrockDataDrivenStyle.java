@@ -21,7 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.screen.form;
 
-import com.viaversion.viafabricplus.bedrock.render.oreui.OreUiTheme;
+import net.pistonmaster.stackanvil.oreui.OreUiTheme;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Set;

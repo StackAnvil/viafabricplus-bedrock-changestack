@@ -23,11 +23,13 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.screen;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.state.gui.GuiRenderState;
+import net.pistonmaster.stackanvil.oreui.OreUiGraphics;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
 @Mixin(GuiGraphicsExtractor.class)
-public interface GuiGraphicsExtractorAccess {
+public interface GuiGraphicsExtractorAccess extends OreUiGraphics {
+    @Override
     @Accessor("guiRenderState")
     GuiRenderState bedrockGuiState();
 }

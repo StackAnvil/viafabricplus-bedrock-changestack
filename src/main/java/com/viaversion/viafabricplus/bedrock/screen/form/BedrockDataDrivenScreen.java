@@ -22,9 +22,9 @@
 package com.viaversion.viafabricplus.bedrock.screen.form;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import com.viaversion.viafabricplus.bedrock.render.oreui.OreUiAssets;
-import com.viaversion.viafabricplus.bedrock.render.oreui.OreUiImages;
-import com.viaversion.viafabricplus.bedrock.render.oreui.OreUiTheme;
+import net.pistonmaster.stackanvil.oreui.OreUiAssets;
+import net.pistonmaster.stackanvil.oreui.OreUiImages;
+import net.pistonmaster.stackanvil.oreui.OreUiTheme;
 import com.viaversion.viafabricplus.bedrock.screen.form.BedrockDataDrivenText.Face;
 import com.viaversion.viafabricplus.bedrock.screen.form.BedrockDataDrivenText.Formatted;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiHudPolicy;

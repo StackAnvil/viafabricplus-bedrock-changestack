@@ -29,9 +29,9 @@ import com.viaversion.viafabricplus.bedrock.injection.mixin.features.screen.Deat
 import com.viaversion.viafabricplus.bedrock.injection.mixin.features.screen.GuiGraphicsExtractorAccess;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
-import com.viaversion.viafabricplus.bedrock.render.oreui.OreUiAnimation;
-import com.viaversion.viafabricplus.bedrock.render.oreui.OreUiAssets;
-import com.viaversion.viafabricplus.bedrock.render.oreui.OreUiImages;
+import net.pistonmaster.stackanvil.oreui.OreUiAnimation;
+import net.pistonmaster.stackanvil.oreui.OreUiAssets;
+import net.pistonmaster.stackanvil.oreui.OreUiImages;
 import com.viaversion.viafabricplus.bedrock.screen.death.BedrockDeathScreenMotion.Stage;
 import com.viaversion.viafabricplus.bedrock.screen.form.BedrockDataDrivenText;
 import com.viaversion.viafabricplus.bedrock.screen.form.BedrockDataDrivenText.Face;
