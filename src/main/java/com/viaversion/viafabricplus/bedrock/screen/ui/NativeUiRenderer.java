@@ -37,6 +37,11 @@ import java.util.IdentityHashMap;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
+import com.viaversion.viafabricplus.injection.access.core.IConnection;
+import net.pistonmaster.cubeconverter.resource.LanguageTable;
+import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import java.util.Set;
 import java.util.Map;
 import com.viaversion.viafabricplus.bedrock.hud.BedrockMobEffects;
@@ -56,6 +61,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 public final class NativeUiRenderer implements NativeUiLayout.Metrics {
     /** Bedrock's two-color fill, used by vanilla screen backgrounds and The Hive's form panels. */
     public static final String GRADIENT_RENDERER = "gradient_renderer";
+    private static final String TRIAL_TIME_RENDERER = "trial_time_renderer";
     private static final String CAMERA_RENDERER = "camera_renderer";
     private static final String HOTBAR_RENDERER = "hotbar_renderer";
     private static final String HOTBAR_SLOTS_RENDERER = "hotbar_slots_renderer";
@@ -75,7 +81,7 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
     private static final Identifier ARMOR_EMPTY = Identifier.withDefaultNamespace("hud/armor_empty");
 
     static boolean shared(final String renderer) {
-        return renderer.equals(NativeUiQrCodes.RENDERER) || renderer.equals(NativeUiProgress.RENDERER)
+        return renderer.equals(TRIAL_TIME_RENDERER) || renderer.equals(NativeUiQrCodes.RENDERER) || renderer.equals(NativeUiProgress.RENDERER)
             || renderer.equals(HOTBAR_RENDERER) || renderer.equals(HOTBAR_SLOTS_RENDERER) || renderer.equals(HOTBAR_COOLDOWN_RENDERER)
             || renderer.equals(JUMP_RENDERER) || renderer.equals(DASH_RENDERER)
             || renderer.equals(HEART_RENDERER) || renderer.equals(MOUNT_HEART_RENDERER)
@@ -216,6 +222,7 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
         else if (node.type().equals("custom")) {
             switch (node.string("renderer", "")) {
                 case NativeUiItem.RENDERER -> NativeUiItem.drawAuthored(graphics, draw.box(), draw.alpha());
+                case TRIAL_TIME_RENDERER -> this.drawTrialTime(graphics, draw.box(), draw.alpha());
                 case NativeUiQrCodes.RENDERER -> this.images.qrCodes.draw(graphics, draw.box(), draw.alpha());
                 case NativeUiProgress.RENDERER -> NativeUiProgress.draw(graphics, draw.box(), draw.alpha(), NativeUiViewport.current().scale(), false);
                 case HOTBAR_RENDERER -> NativeUiHotbar.slot(graphics, draw.box(), draw.alpha(), this.images);
@@ -249,6 +256,29 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
                 case ARMOR_RENDERER -> armor(graphics, draw.box(), draw.alpha());
             }
         }
+    }
+
+    private void drawTrialTime(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box, final float alpha) {
+        final var game = Minecraft.getInstance();
+        final var listener = game.getConnection();
+        if (game.level == null || listener == null || !(listener.getConnection() instanceof IConnection connection)) return;
+        final var user = connection.viaFabricPlus$getUserConnection();
+        final var packs = user == null ? null : user.get(ResourcePackStorage.class);
+        final var session = user == null ? null : user.get(GameSessionStorage.class);
+        if (packs == null || session == null) return;
+
+        final var text = NativeUiText.component(trialTime(packs.getTexts(), game.level.getGameTime(), session.getLevelTime()));
+        final var bounds = box.bounds();
+        // The native control ends the caption at the right edge, centered on the bottom edge.
+        graphics.text(this.font, text, Math.round(bounds.x() + bounds.width()) - this.font.width(text),
+            Math.round(bounds.y() + bounds.height() - 4), textChannel(alpha) << 24 | 0xFFFFFF, true);
+    }
+
+    static String trialTime(final LanguageTable texts, final long gameTime, final long initialLevelTime) {
+        // Java includes server uptime in game time. Bedrock starts this control at the client level's first tick.
+        final long ticks = gameTime - initialLevelTime;
+        final long seconds = (108000L - Math.clamp(ticks, 0L, 108000L)) / 20;
+        return texts.translate("trial.pauseScreen.remainingTime", String.format(Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60));
     }
 
     private static void bubbles(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box, final float alpha) {

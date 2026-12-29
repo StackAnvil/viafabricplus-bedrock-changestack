@@ -36,6 +36,8 @@ import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Style;
 import org.joml.Matrix3x2fStack;
 import java.util.UUID;
+import java.util.Map;
+import net.pistonmaster.cubeconverter.resource.LanguageTable;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.gui.Font;
 import net.minecraft.network.chat.FormattedText;
@@ -52,6 +54,16 @@ final class NativeUiRendererTest {
     static void bootstrap() {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
+    }
+
+    @Test
+    void trialCountdownUsesPackTextAndOnlyDisplaysWholeSecondsLeftInTheWorld() {
+        final var texts = new LanguageTable(Map.of("trial.pauseScreen.remainingTime", "%s left"));
+        assertEquals("90:00 left", NativeUiRenderer.trialTime(texts, 1397, 1397));
+        assertEquals("89:59 left", NativeUiRenderer.trialTime(texts, 1398, 1397));
+        assertEquals("89:42 left", NativeUiRenderer.trialTime(texts, 1745, 1397));
+        assertEquals("09:01 left", NativeUiRenderer.trialTime(texts, 97180, 0));
+        assertEquals("00:00 left", NativeUiRenderer.trialTime(texts, 108001, 0));
     }
 
     @Test
