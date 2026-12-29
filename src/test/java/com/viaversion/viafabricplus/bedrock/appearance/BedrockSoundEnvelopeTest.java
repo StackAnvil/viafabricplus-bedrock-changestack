@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.audio.BedrockSoundEnvelope;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

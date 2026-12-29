@@ -25,7 +25,7 @@ import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockTeleportTra
 import com.viaversion.viafabricplus.bedrock.movement.BedrockTeleportTravel;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalActorState;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalGraphState;
-import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayHistory;
+import net.pistonmaster.stackanvil.movement.PhysicalReplayHistory;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.multiplayer.ClientLevel;

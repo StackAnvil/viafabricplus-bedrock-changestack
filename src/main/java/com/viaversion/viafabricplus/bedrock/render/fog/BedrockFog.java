@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.render.fog;
 
+import net.pistonmaster.stackanvil.environment.Weather;
+
 import net.pistonmaster.stackanvil.environment.FogFrame;
 import net.pistonmaster.stackanvil.environment.FogSetting;
 import net.pistonmaster.stackanvil.environment.FogStack;
@@ -44,7 +46,6 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.renderer.fog.FogData;
 import net.minecraft.core.BlockPos;
-import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
@@ -175,25 +176,8 @@ public final class BedrockFog {
     /** Applies the classic dry-air tint after the fog blend, using the computed direction weight in 0x145372970. */
     static void applySunrise(final Vector3f color, final float angle, final float lookX, final float lookY,
                              final float weather) {
-        final float radians = angle * ((float) Math.PI * 2F);
-        final float cosine = (float) Math.cos(radians);
-        if (cosine < -0.1F) return;
-        final float horizon = 1F + Math.min(cosine, 0F) / 0.1F;
-        final float facing = lookY * cosine - lookX * (float) Math.sin(radians);
-        final float direction = (facing + 1F) * 0.5F * horizon;
-        final float clear = 1F - weather;
-        final var sunrise = BedrockLightmapMath.sunrise(angle);
-        final float tint = cutoff(direction, 0.35F) * clear * sunrise.alpha();
-        final float shade = cutoff(direction, 0.9F) * clear * 0.2F;
-        color.set(
-                Math.clamp(Mth.lerp(tint, color.x, sunrise.red()) - shade, 0F, 1F),
-                Math.clamp(Mth.lerp(tint, color.y, sunrise.green()) - shade, 0F, 1F),
-                Math.clamp(Mth.lerp(tint, color.z, sunrise.blue()) - shade, 0F, 1F)
-        );
-    }
-
-    private static float cutoff(final float direction, final float threshold) {
-        return (Math.clamp(direction, threshold, 1F) - threshold) / (1F - threshold);
+        final var result = Weather.applySunrise(new Weather.SkyColor(color.x, color.y, color.z), angle, lookX, lookY, weather);
+        color.set(result.x(), result.y(), result.z());
     }
 
     /**
@@ -246,15 +230,11 @@ public final class BedrockFog {
      * medium 1 with it.
      */
     static float weatherWeight(final float previous, final float rain, final int wetSamples) {
-        final float target = Math.clamp(0.1F * rain * wetSamples, 0F, 1F);
-        return 0.99F * previous + 0.01F * target;
+        return Weather.weatherWeight(previous, rain, wetSamples);
     }
 
     static FogSetting weatherBlend(final FogSetting air, final FogSetting weather, final float weight) {
-        final float keep = 1F - weight;
-        return new FogSetting(air.red() * keep + weather.red() * weight, air.green() * keep + weather.green() * weight,
-            air.blue() * keep + weather.blue() * weight, air.start() * keep + weather.start() * weight,
-            air.end() * keep + weather.end() * weight);
+        return Weather.weatherBlend(air, weather, weight);
     }
 
     private static @Nullable FogSetting weatherTarget(final List<@Nullable String> biomes, final float distance) {

@@ -22,7 +22,7 @@
 package com.viaversion.viafabricplus.bedrock.input;
 
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalGraphState;
-import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayHistory;
+import net.pistonmaster.stackanvil.movement.PhysicalReplayHistory;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
@@ -33,7 +33,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeMap;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.raphimc.viabedrock.api.model.PlayerUpdateTiming;
-import net.raphimc.viabedrock.api.model.PlayerModeTiming;
+import net.pistonmaster.stackanvil.movement.PlayerModeTiming;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 

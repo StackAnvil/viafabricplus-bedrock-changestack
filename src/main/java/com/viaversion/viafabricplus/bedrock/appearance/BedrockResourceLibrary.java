@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.assets.VanillaPacks;
+
 import net.pistonmaster.stackanvil.assets.BedrockAssets;
 
 import net.pistonmaster.cubeconverter.resource.EntityCatalog;
@@ -53,7 +55,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -78,13 +79,11 @@ final class BedrockResourceLibrary {
     }
 
     private static final int MAX_VERSION_VIEWS = 4;
-    private static final Pattern VERSION_PACK =
-            Pattern.compile("vanilla_(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:\\.(0|[1-9][0-9]*))?");
     private static final Pattern MODEL_IDENTIFIER =
             Pattern.compile("(?:[a-z0-9_.-]{1,64}:)?geometry\\.[a-zA-Z0-9_.'-]{1,128}");
     private final BaseGameVersion baseGameVersion;
     private final BedrockResourceLibrary vanillaSource;
-    private final Map<BaseGameVersion, BedrockResourceLibrary> versions = new LinkedHashMap<>(MAX_VERSION_VIEWS, .75F, true);
+    private final VanillaPacks.Cache<BaseGameVersion, BedrockResourceLibrary> versions = new VanillaPacks.Cache<>(MAX_VERSION_VIEWS);
     private final List<Pack> packs;
     private final BedrockResourceLibrary inherited;
     private final Map<ActorDefinitions, Map<String, Definition<JsonObject>>> definitions = new HashMap<>();
@@ -179,8 +178,8 @@ final class BedrockResourceLibrary {
                         .put(path.substring(separator + 1), entry.getValue());
             }
             final List<Pack> packs = new ArrayList<>();
-            for (final String name : grouped.keySet().stream().sorted(PACK_ORDER).toList()) {
-                if (!packs.isEmpty() && PACK_ORDER.compare(packs.getLast().name, name) == 0)
+            for (final String name : grouped.keySet().stream().sorted(VanillaPacks.PACK_ORDER).toList()) {
+                if (!packs.isEmpty() && VanillaPacks.PACK_ORDER.compare(packs.getLast().name, name) == 0)
                     throw new IOException("Ambiguous vanilla overlay version");
                 packs.add(new Pack(name, Collections.unmodifiableMap(grouped.get(name))));
             }
@@ -215,9 +214,6 @@ final class BedrockResourceLibrary {
         }
         final var selected = new BedrockResourceLibrary(this.packs.stream()
                 .filter(pack -> BaseGameVersion.vanillaLayer(pack.name).compareTo(version) <= 0).toList(), null, version, this);
-        if (this.versions.size() == MAX_VERSION_VIEWS) {
-            this.versions.remove(this.versions.keySet().iterator().next());
-        }
         this.versions.put(version, selected);
         return selected;
     }
@@ -234,39 +230,7 @@ final class BedrockResourceLibrary {
     }
 
     static boolean packName(final String name) {
-        if (name.equals("vanilla") || name.equals("vanilla_base")) return true;
-        final var match = VERSION_PACK.matcher(name);
-        if (!match.matches()) return false;
-        try {
-            for (int part = 1; part <= 3; part++)
-                if (match.group(part) != null) Integer.parseInt(match.group(part));
-            return true;
-        } catch (NumberFormatException invalid) {
-            return false;
-        }
-    }
-
-    private static final Comparator<String> PACK_ORDER =
-            (left, right) -> {
-                final int leftRank = rank(left), rightRank = rank(right);
-                if (leftRank != rightRank) return Integer.compare(leftRank, rightRank);
-                if (leftRank < 2) return 0;
-                final String[] leftParts = left.substring("vanilla_".length()).split("\\.");
-                final String[] rightParts = right.substring("vanilla_".length()).split("\\.");
-                for (int part = 0; part < 3; part++) {
-                    final int result =
-                            Integer.compare(
-                                    part < leftParts.length ? Integer.parseInt(leftParts[part]) : 0,
-                                    part < rightParts.length
-                                            ? Integer.parseInt(rightParts[part])
-                                            : 0);
-                    if (result != 0) return result;
-                }
-                return 0;
-            };
-
-    private static int rank(final String pack) {
-        return pack.equals("vanilla") ? 0 : pack.equals("vanilla_base") ? 1 : 2;
+        return VanillaPacks.packName(name);
     }
 
     List<String> packNames() {
@@ -330,11 +294,7 @@ final class BedrockResourceLibrary {
 
     byte[] file(final String path) throws IOException {
         BedrockAssets.validPath(path);
-        for (int index = this.packs.size() - 1; index >= 0; index--) {
-            final byte[] bytes = this.packs.get(index).files.get(path);
-            if (bytes != null) return bytes;
-        }
-        return null;
+        return VanillaPacks.resolve(this.packs, path, (pack, key) -> pack.files.get(key));
     }
 
     /** Resolve a short texture name within the highest matching pack before considering its format. */

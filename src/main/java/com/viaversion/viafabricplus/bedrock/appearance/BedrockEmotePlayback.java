@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.emotes.EmoteWheel;
+
 import net.pistonmaster.stackanvil.emotes.BedrockEmoteMessages;
 import net.pistonmaster.stackanvil.emotes.EmotePlayback;
 import com.viaversion.viafabricplus.bedrock.settings.base.OptionalPayload;
@@ -53,7 +55,6 @@ import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.storage.PlayerListStorage;
 
 import java.util.ArrayDeque;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -82,7 +83,7 @@ public final class BedrockEmotePlayback {
     private static List<String> names = List.of("", "", "", "");
     private static List<String> wheel = BedrockCharacterProfiles.defaultEmoteIds();
     // Parsed once per wheel change. Ticks, the wheel screen and advertisements read these slots every frame or tick.
-    private static UUID[] wheelIds = wheelIds(wheel);
+    private static final EmoteWheel WHEEL = new EmoteWheel(wheel);
     private static BedrockAuthManager account;
     private static volatile UserConnection connection;
     private static Connection networkConnection;
@@ -90,7 +91,6 @@ public final class BedrockEmotePlayback {
     private static boolean loading;
     private static boolean failed;
     private static volatile boolean localEmoting;
-    private static UUID[] lastAdvertised;
     private static boolean sentLocalEmote;
     private static boolean policyReceived;
     private static boolean worldEmoteChatMuted = true;
@@ -137,7 +137,7 @@ public final class BedrockEmotePlayback {
     static void channelsChanged(final Minecraft client, final ClientPacketListener listener,
                                 final List<Identifier> channels, final boolean registered) {
         if (client.getConnection() != listener || !channels.contains(NativeEmoteActionPayload.TYPE.id())) return;
-        lastAdvertised = null;
+        WHEEL.resetConnection();
         if (!registered) {
             if (client.player != null) PLAYING.remove(client.player.getUUID());
             localEmoting = false;
@@ -175,7 +175,7 @@ public final class BedrockEmotePlayback {
         connection = current;
         networkConnection = network;
         PENDING.clear();
-        lastAdvertised = null;
+        WHEEL.resetConnection();
         localEmoting = false;
         sentLocalEmote = false;
         policyReceived = false;
@@ -195,7 +195,7 @@ public final class BedrockEmotePlayback {
             ASSETS.clear();
             PLAYING.clear();
             wheel = BedrockCharacterProfiles.defaultEmoteIds();
-            wheelIds = wheelIds(wheel);
+            WHEEL.equip(wheel);
             names = List.of("", "", "", "");
             REQUESTS.clear();
             ANNOUNCEMENTS.clear();
@@ -269,7 +269,7 @@ public final class BedrockEmotePlayback {
                                                         }
                                                     }
                                                     wheel = result.wheel();
-                                                    wheelIds = wheelIds(wheel);
+                                                    WHEEL.equip(wheel);
                                                     names =
                                                             wheel.stream()
                                                                     .map(
@@ -348,16 +348,8 @@ public final class BedrockEmotePlayback {
 
     private static void advertise() {
         if (!enabled()) return;
-        final UUID[] ids =
-                IntStream.range(0, 4)
-                        .filter(BedrockEmotePlayback::ready)
-                        .mapToObj(BedrockEmotePlayback::wheelId)
-                        .distinct()
-                        .toArray(UUID[]::new);
-        if (Arrays.equals(lastAdvertised, ids)
-                || lastAdvertised == null && ids.length == 0) return;
-        ClientPlayNetworking.send(new NativeEmoteActionPayload(new EmoteAction.Available(List.of(ids))));
-        lastAdvertised = ids;
+        WHEEL.advertise(BedrockEmotePlayback::ready, ids ->
+                ClientPlayNetworking.send(new NativeEmoteActionPayload(new EmoteAction.Available(ids))));
     }
 
     public static boolean unavailable(final int slot) {
@@ -400,22 +392,12 @@ public final class BedrockEmotePlayback {
     }
 
     private static UUID wheelId(final int slot) {
-        return wheelIds[slot];
+        return WHEEL.id(slot);
     }
 
     /** Empty slots have no emote and stay null without a parse attempt; other invalid entries are also null. */
     static UUID[] wheelIds(final List<String> wheel) {
-        final UUID[] ids = new UUID[4];
-        for (int slot = 0; slot < ids.length && slot < wheel.size(); slot++) {
-            final String id = wheel.get(slot).split("/", 2)[0];
-            if (id.isEmpty()) continue;
-            try {
-                ids[slot] = UUID.fromString(id);
-            } catch (IllegalArgumentException e) {
-                ids[slot] = null;
-            }
-        }
-        return ids;
+        return EmoteWheel.wheelIds(wheel);
     }
 
     public static void play(final int slot) {

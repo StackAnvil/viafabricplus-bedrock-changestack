@@ -29,7 +29,7 @@ import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.material.FluidState;
 import net.raphimc.viabedrock.api.model.CameraFollowRuntime;
 import net.pistonmaster.stackanvil.camera.CameraPose.Vector;
-import net.raphimc.viabedrock.api.model.CameraRaycast;
+import net.pistonmaster.stackanvil.camera.CameraRaycast;
 import net.pistonmaster.stackanvil.blocks.CustomBlockVisual;
 
 import java.util.List;

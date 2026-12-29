@@ -18,6 +18,11 @@ dependencyResolutionManagement {
             content {
                 includeModule("net.pistonmaster.stackanvil", "nethernet")
                 includeModule("net.pistonmaster.stackanvil", "bedrock-assets")
+                includeModule("net.pistonmaster.stackanvil", "bedrock-maps")
+                includeModule("net.pistonmaster.stackanvil", "bedrock-shapes")
+                includeModule("net.pistonmaster.stackanvil", "bedrock-text")
+                includeModule("net.pistonmaster.stackanvil", "bedrock-skins")
+                includeModule("net.pistonmaster.stackanvil", "bedrock-commands")
                 includeModule("net.pistonmaster.stackanvil", "bedrock-lighting")
                 includeModule("net.pistonmaster.stackanvil", "bedrock-fonts")
                 includeModule("net.pistonmaster.stackanvil", "bedrock-hud")

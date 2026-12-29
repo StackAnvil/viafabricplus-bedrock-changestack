@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.movement.replay;
 
+import net.pistonmaster.stackanvil.movement.PhysicalReplayHistory;
+
 import com.google.gson.JsonArray;
 import com.google.gson.JsonParser;
 import java.nio.file.Files;

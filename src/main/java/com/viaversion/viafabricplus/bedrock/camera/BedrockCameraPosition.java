@@ -33,7 +33,7 @@ import net.raphimc.viabedrock.api.model.CameraSplineState;
 import net.raphimc.viabedrock.api.model.CameraFollowState;
 import net.raphimc.viabedrock.api.model.CameraFollowRuntime;
 import net.raphimc.viabedrock.api.model.CameraTrackingRuntime;
-import net.raphimc.viabedrock.api.model.CameraTargetTracker;
+import net.pistonmaster.stackanvil.camera.CameraTargetTracker;
 import net.raphimc.viabedrock.api.model.NativeActorBoundsMessage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Pose;

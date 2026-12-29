@@ -21,6 +21,10 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.audio.BedrockSoundEnvelope;
+
+import net.pistonmaster.stackanvil.audio.PlaybackSchedule;
+
 import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import com.mojang.blaze3d.audio.Channel;
 import com.mojang.blaze3d.audio.Library;
@@ -193,7 +197,7 @@ public final class BedrockSoundPlayback {
     public static void accept(final SoundPlaybackMessage message) {
         if (message instanceof SoundPlaybackMessage.Play play) {
             final Float delay = play.sound().startDelay();
-            if (delay != null && (!Float.isFinite(delay) || delay < 0 || delay * 1_000_000_000D >= Long.MAX_VALUE)) {
+            if (!PlaybackSchedule.validDelay(delay)) {
                 ViaFabricPlusBedrock.impl().logger().warn("Invalid server sound start delay");
                 return;
             }
@@ -357,7 +361,7 @@ public final class BedrockSoundPlayback {
             this.play = play;
             this.envelope = new BedrockSoundEnvelope(play.sound().volume());
             final Float delay = play.sound().startDelay();
-            this.deadline = delay == null ? now : now + (long) (delay * 1_000_000_000D);
+            this.deadline = PlaybackSchedule.deadline(now, delay);
         }
 
         // Decode immediately, but reserve a channel only once the timeline starts. The timer

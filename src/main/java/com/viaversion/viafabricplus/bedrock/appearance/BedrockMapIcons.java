@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.maps.MapIcons;
+
 import com.mojang.blaze3d.platform.NativeImage;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import net.minecraft.client.Minecraft;
@@ -30,7 +32,6 @@ import net.raphimc.viabedrock.api.model.MapDecorationsMessage;
 
 import javax.imageio.ImageIO;
 import java.io.ByteArrayOutputStream;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -45,11 +46,7 @@ import java.util.concurrent.CompletableFuture;
  * resource context, the Java icons stay.
  */
 public final class BedrockMapIcons {
-    static final String ATLAS = "textures/map/map_icons";
-    private static final List<String> STRUCTURES = List.of("village_desert", "village_plains", "village_savanna",
-        "village_snowy", "village_taiga", "jungle_temple", "swamp_hut", "trial_chambers", "abandoned_camp",
-        "ancient_city", "mineshaft", "desert_pyramid", "warm_ocean_ruins");
-    // Maps that a server stops updating stay until disconnect, like the Java map data they decorate.
+    static final String ATLAS = MapIcons.ATLAS;
     private static final Map<Integer, List<MapDecorationsMessage.Decoration>> DECORATIONS = new HashMap<>();
     private static final Map<String, Identifier> TEXTURES = new HashMap<>();
     private static boolean loading;
@@ -75,15 +72,8 @@ public final class BedrockMapIcons {
 
     /** The native texture region for a decoration type, or null for NoDraw and unknown types. */
     static Region region(final int type) {
-        if (type >= 0 && type < 16) {
-            final float u = (type & 3) / 4F;
-            final float v = (type >> 2) / 4F;
-            return new Region(ATLAS, u, v, u + 0.25F, v + 0.25F);
-        }
-        if (type >= 17 && type < 17 + STRUCTURES.size()) {
-            return new Region("textures/map/" + STRUCTURES.get(type - 17), 0, 0, 1, 1);
-        }
-        return null;
+        final var icon = MapIcons.region(type);
+        return icon == null ? null : new Region(icon.path(), icon.u0(), icon.v0(), icon.u1(), icon.v1());
     }
 
     public static void clear() {
@@ -131,10 +121,7 @@ public final class BedrockMapIcons {
     }
 
     private static List<String> paths() {
-        final List<String> paths = new ArrayList<>();
-        paths.add(ATLAS);
-        for (final String structure : STRUCTURES) paths.add("textures/map/" + structure);
-        return paths;
+        return MapIcons.paths();
     }
 
     record Region(String path, float u0, float v0, float u1, float v1) {}

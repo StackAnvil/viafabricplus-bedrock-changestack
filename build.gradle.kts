@@ -63,19 +63,24 @@ tasks.test {
 dependencies {
     implementation(viaFabricPlusDependency)
 
-    jarInJar("net.pistonmaster.stackanvil:bedrock-camera:0.1.0") { isTransitive = false }
-    jarInJar("net.pistonmaster.stackanvil:bedrock-movement:0.2.0") { isTransitive = false }
-    jarInJar("net.pistonmaster.stackanvil:bedrock-forms:0.1.0") { isTransitive = false }
-    jarInJar("net.pistonmaster.stackanvil:bedrock-environment:0.1.0") { isTransitive = false }
+    jarInJar("net.pistonmaster.stackanvil:bedrock-camera:0.2.0") { isTransitive = false }
+    jarInJar("net.pistonmaster.stackanvil:bedrock-movement:0.3.0") { isTransitive = false }
+    jarInJar("net.pistonmaster.stackanvil:bedrock-forms:0.2.0") { isTransitive = false }
+    jarInJar("net.pistonmaster.stackanvil:bedrock-environment:0.2.0") { isTransitive = false }
     jarInJar("net.pistonmaster.stackanvil:bedrock-blocks:0.2.0") { isTransitive = false }
     jarInJar("net.pistonmaster.stackanvil:bedrock-realms:0.1.0") { isTransitive = false }
     jarInJar("net.pistonmaster.stackanvil:bedrock-social:0.1.0") { isTransitive = false }
-    jarInJar("net.pistonmaster.stackanvil:bedrock-emotes:0.1.0") { isTransitive = false }
+    jarInJar("net.pistonmaster.stackanvil:bedrock-emotes:0.2.0") { isTransitive = false }
     jarInJar("net.pistonmaster.stackanvil:bedrock-marketplace:0.1.0") { isTransitive = false }
-    jarInJar("net.pistonmaster.stackanvil:bedrock-inventory:0.1.0") { isTransitive = false }
+    jarInJar("net.pistonmaster.stackanvil:bedrock-inventory:0.2.0") { isTransitive = false }
+    jarInJar("net.pistonmaster.stackanvil:bedrock-maps:0.1.0") { isTransitive = false }
+    jarInJar("net.pistonmaster.stackanvil:bedrock-shapes:0.1.0") { isTransitive = false }
+    jarInJar("net.pistonmaster.stackanvil:bedrock-text:0.1.0") { isTransitive = false }
+    jarInJar("net.pistonmaster.stackanvil:bedrock-skins:0.1.0") { isTransitive = false }
+    jarInJar("net.pistonmaster.stackanvil:bedrock-commands:0.1.0") { isTransitive = false }
     jarInJar("net.pistonmaster.stackanvil:bedrock-lighting:0.1.0") { isTransitive = false }
     jarInJar("net.pistonmaster.stackanvil:bedrock-fonts:0.1.0") { isTransitive = false }
-    jarInJar("net.pistonmaster.stackanvil:bedrock-hud:0.1.0") { isTransitive = false }
+    jarInJar("net.pistonmaster.stackanvil:bedrock-hud:0.2.0") { isTransitive = false }
     jarInJar("net.pistonmaster.stackanvil:bedrock-crafting:0.1.0") { isTransitive = false }
     jarInJar("net.pistonmaster.stackanvil:bedrock-party:0.1.0") { isTransitive = false }
     jarInJar(viaBedrockDependency) {
@@ -102,13 +107,13 @@ dependencies {
 
     // Reads the bundled resource archives, which are stored ZIPs inside xz streams.
     jarInJar("org.tukaani:xz:1.12")
-    jarInJar("net.pistonmaster.stackanvil:bedrock-audio:0.1.0") { isTransitive = false }
+    jarInJar("net.pistonmaster.stackanvil:bedrock-audio:0.2.0") { isTransitive = false }
     jarInJar("net.pistonmaster.stackanvil:persona:0.2.0") { isTransitive = false }
     // Embed the decoder runtime once for both composite and Maven builds.
     jarInJar("io.github.jaredmdobson:concentus:1.0.2")
 
     jarInJar("net.pistonmaster.stackanvil:nethernet:0.1.0") { isTransitive = false }
-    jarInJar("net.pistonmaster.stackanvil:bedrock-assets:0.1.0") { isTransitive = false }
+    jarInJar("net.pistonmaster.stackanvil:bedrock-assets:0.2.0") { isTransitive = false }
     jarInJar("net.pistonmaster.stackanvil:bedrock-particles:0.2.0") { isTransitive = false }
     jarInJar("net.pistonmaster.stackanvil:json-ui:0.2.0") { isTransitive = false }
     jarInJar(libs.netty.transport.nethernet) {

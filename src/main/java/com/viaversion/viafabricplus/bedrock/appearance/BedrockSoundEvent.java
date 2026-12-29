@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.audio.WeightedSelection;
+
 import net.pistonmaster.cubeconverter.resource.SoundDefinition;
 import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 import com.google.gson.JsonObject;
@@ -69,7 +71,7 @@ record BedrockSoundEvent(
             throw new IOException("Invalid Bedrock sound playback parameters");
         final Sample sample;
         try {
-            sample = SoundDefinition.select(this.samples, Sample::weight, random);
+            sample = WeightedSelection.select(this.samples, Sample::weight, random);
         } catch (IllegalArgumentException invalid) {
             throw new IOException("Invalid Bedrock sound sample weights", invalid);
         }

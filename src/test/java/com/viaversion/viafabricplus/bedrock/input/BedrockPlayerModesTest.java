@@ -23,7 +23,7 @@ package com.viaversion.viafabricplus.bedrock.input;
 
 import com.viaversion.viafabricplus.bedrock.MinecraftFixture;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayContext;
-import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayHistory;
+import net.pistonmaster.stackanvil.movement.PhysicalReplayHistory;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalState;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import net.minecraft.SharedConstants;
@@ -35,7 +35,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 import net.raphimc.viabedrock.api.model.PlayerModeMessage;
-import net.raphimc.viabedrock.api.model.PlayerModeTiming;
+import net.pistonmaster.stackanvil.movement.PlayerModeTiming;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.SerializedAbilitiesData_SerializedAbilitiesLayer;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;

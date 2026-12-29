@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.hud;
 
+import net.pistonmaster.stackanvil.hud.StatusEffects;
+
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -172,7 +174,6 @@ public final class BedrockMobEffects {
     }
 
     static float opacity(final int ticks, final boolean ambient) {
-        if (ambient || ticks == -1 || ticks >= 200) return 1F;
-        return .5F + .25F * Mth.cos(ticks * (float) Math.PI / 5F);
+        return StatusEffects.opacity(ticks, ambient, angle -> Mth.cos((float) angle));
     }
 }

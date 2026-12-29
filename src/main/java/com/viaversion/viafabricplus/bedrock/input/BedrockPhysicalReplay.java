@@ -24,7 +24,7 @@ package com.viaversion.viafabricplus.bedrock.input;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalActorState;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalGraphState;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayContext;
-import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayHistory;
+import net.pistonmaster.stackanvil.movement.PhysicalReplayHistory;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalMovementCorrection;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockTeleportTravel;

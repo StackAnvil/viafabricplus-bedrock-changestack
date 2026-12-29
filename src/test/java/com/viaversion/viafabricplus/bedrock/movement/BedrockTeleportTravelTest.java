@@ -21,7 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.movement;
 
-import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayHistory;
+import net.pistonmaster.stackanvil.movement.PhysicalReplayHistory;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalState;
 import net.minecraft.SharedConstants;
 import net.minecraft.server.Bootstrap;

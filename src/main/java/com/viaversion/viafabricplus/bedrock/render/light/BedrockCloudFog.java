@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.render.light;
 
+import net.pistonmaster.stackanvil.environment.Weather;
+
 import net.minecraft.client.CloudStatus;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.effect.MobEffects;
@@ -48,8 +50,7 @@ public final class BedrockCloudFog {
     static boolean supported(final @Nullable Dimension dimension, final CloudStatus clouds, final FogType fluid,
                              final float rain, final float thunder, final boolean obscured,
                              final boolean bossFog, final int effectiveChunks) {
-        // Native world captures establish D = effective terrain blocks above the low-range margin branches.
-        return dimension == Dimension.OVERWORLD && clouds == CloudStatus.FANCY && fluid == FogType.NONE
-            && rain <= 0F && thunder <= 0F && !obscured && !bossFog && effectiveChunks >= 5;
+        return Weather.cloudFog(dimension == Dimension.OVERWORLD, clouds == CloudStatus.FANCY, fluid == FogType.NONE,
+                rain, thunder, obscured, bossFog, effectiveChunks);
     }
 }

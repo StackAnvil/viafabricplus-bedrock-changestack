@@ -21,7 +21,9 @@
 
 package com.viaversion.viafabricplus.bedrock.movement.replay;
 
-import net.raphimc.viabedrock.api.model.PlayerModeTiming;
+import net.pistonmaster.stackanvil.movement.PhysicalReplayHistory;
+
+import net.pistonmaster.stackanvil.movement.PlayerModeTiming;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
