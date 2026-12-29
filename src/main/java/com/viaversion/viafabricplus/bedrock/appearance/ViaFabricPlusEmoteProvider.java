@@ -49,7 +49,7 @@ public final class ViaFabricPlusEmoteProvider extends EmoteProvider {
     }
 
     @Override
-    public void setAvailable(final UserConnection user, final UUID player, final UUID[] emotes) {
+    public void preload(final UserConnection user, final long runtimeId, final UUID[] emotes) {
         final UUID[] copy = emotes.clone();
         Minecraft.getInstance().execute(() -> BedrockEmotePlayback.available(user, copy));
     }

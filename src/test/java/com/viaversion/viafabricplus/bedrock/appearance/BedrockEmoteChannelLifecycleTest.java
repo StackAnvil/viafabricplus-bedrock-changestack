@@ -120,7 +120,7 @@ final class BedrockEmoteChannelLifecycleTest {
             assets.when(() -> BedrockEmotes.loadBuiltin(hinted)).thenReturn(delayed);
             assets.when(() -> BedrockEmotes.loadBuiltin(played)).thenReturn(CompletableFuture.completedFuture(emote));
             try {
-                BedrockEmotePlayback.available(user, new UUID[]{hinted, hinted, UUID.randomUUID()});
+                new ViaFabricPlusEmoteProvider().preload(user, 7L, new UUID[]{hinted, hinted, UUID.randomUUID()});
                 assertFalse(BedrockEmotePlayback.playing(remote));
                 BedrockEmotePlayback.receive(user, remote, played, 20, 2);
                 assertTrue(BedrockEmotePlayback.playing(remote));
