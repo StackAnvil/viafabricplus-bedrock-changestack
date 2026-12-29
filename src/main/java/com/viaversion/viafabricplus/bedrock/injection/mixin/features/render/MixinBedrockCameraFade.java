@@ -32,6 +32,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(Hud.class)
 public abstract class MixinBedrockCameraFade {
     @Inject(method = "extractRenderState", at = @At("HEAD"))
+    private void fadeHiddenHud(final GuiGraphicsExtractor graphics, final CallbackInfo ci) {
+        if (((Hud) (Object) this).isHidden()) BedrockCameraFade.extract(graphics);
+    }
+
+    // Fade the world and inverted crosshair together, leaving the hotbar and chat above the fade.
+    @Inject(method = "extractRenderState", at = @At(value = "INVOKE", ordinal = 0, shift = At.Shift.AFTER,
+            target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;nextStratum()V"))
     private void extractCameraFade(final GuiGraphicsExtractor graphics, final CallbackInfo ci) {
         BedrockCameraFade.extract(graphics);
     }

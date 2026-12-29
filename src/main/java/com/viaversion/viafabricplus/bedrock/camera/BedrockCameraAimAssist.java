@@ -25,6 +25,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.raphimc.viabedrock.api.model.CameraAimAssistActivation;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.Connection;
 import net.raphimc.viabedrock.api.model.CameraAimAssistClientState;
@@ -39,6 +40,7 @@ import java.util.UUID;
 public final class BedrockCameraAimAssist {
     private static long sentView = -1;
     private static boolean sentAllowed;
+    private static boolean sentFront;
     private static final CameraAimAssistClientState STATE = new CameraAimAssistClientState();
 
     private BedrockCameraAimAssist() { }
@@ -50,9 +52,13 @@ public final class BedrockCameraAimAssist {
             if (client.player == null || client.getConnection() == null || view == null) {
                 return;
             }
-            final boolean allowed = CameraAimAssistActivation.allowed(view.camera(), client.options.getCameraType().isFirstPerson());
-            if (STATE.viewSequence() != sentView || allowed != sentAllowed) {
-                ClientPlayNetworking.send(new CameraAimAssistControlPayload(new CameraAimAssistActivation.Control(STATE.viewSequence(), allowed)));
+            final var perspective = client.options.getCameraType();
+            final boolean allowed = CameraAimAssistActivation.allowed(view.camera(), perspective.isFirstPerson());
+            final boolean front = view.camera() == null && perspective == CameraType.THIRD_PERSON_FRONT;
+            if (STATE.viewSequence() != sentView || allowed != sentAllowed || front != sentFront) {
+                ClientPlayNetworking.send(new CameraAimAssistControlPayload(
+                        new CameraAimAssistActivation.Control(STATE.viewSequence(), allowed, front)));
+                sentFront = front;
                 sentView = STATE.viewSequence();
                 sentAllowed = allowed;
             }
@@ -83,5 +89,6 @@ public final class BedrockCameraAimAssist {
         BedrockCameraControls.resetPointer();
         sentView = -1;
         sentAllowed = false;
+        sentFront = false;
     }
 }
