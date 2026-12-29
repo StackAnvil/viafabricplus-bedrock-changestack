@@ -38,6 +38,7 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockCharacterProfiles.
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockLimbSide;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockMarketplaceTransactions;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockSkinChange;
+import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerSkins;
 import com.viaversion.viafabricplus.bedrock.visual.BedrockImageCache;
 import com.viaversion.viafabricplus.screen.base.VFPScreen;
 import java.io.IOException;
@@ -50,6 +51,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.ObjectSelectionList;
+import net.minecraft.client.gui.components.PlayerSkinWidget;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.ConfirmScreen;
@@ -75,6 +77,9 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
     private final Button[] limbSideButtons = new Button[BedrockLimbSide.values().length];
     private Category loadedCategory;
     private String activeAvatar;
+    private BedrockPlayerSkins.Preview capePreview;
+    private PlayerSkinWidget capeWidget;
+    private CompletableFuture<BedrockCharacterProfiles.PreparedCharacter> loadingPreview;
     private boolean avatarFailed;
     private long avatarRequest;
     private long colorRequest;
@@ -250,6 +255,9 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         this.updateControls();
         if (this.wardrobe == null && !this.loading) {
             this.refresh();
+        } else if (this.wardrobe != null && this.activeAvatar == null && this.capeWidget == null && this.loadingPreview == null) {
+            final var account = ViaFabricPlusBedrock.impl().account().get();
+            if (account != null) this.loadAvatar(account);
         }
     }
 
@@ -323,7 +331,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         final Slot slot = this.selectedSlotData();
         final int previewWidth = this.previewWidth();
         final int bottom = this.contentBottom();
-        if (this.wardrobe.activeSlot() == slot.number() && this.activeAvatar != null) {
+        if (this.wardrobe.activeSlot() == slot.number() && (this.activeAvatar != null || this.capeWidget != null)) {
             this.drawAvatar(graphics, slot, left, top, previewWidth, bottom - top);
         } else {
             graphics.textWithWordWrap(this.font, Component.translatable(!slot.occupied() ? "bedrock_character_slots.viafabricplus.empty"
@@ -363,6 +371,11 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
     }
 
     private void drawAvatar(final GuiGraphicsExtractor graphics, final Slot slot, final int x, final int y, final int width, final int height) {
+        if (this.capeWidget != null) {
+            this.capeWidget.setRectangle(width - 8, height - 8, x + 4, y + 4);
+            this.capeWidget.extractRenderState(graphics);
+            return;
+        }
         // The account render is 3:4. Fit it inside the panel without stretching.
         final int drawHeight = Math.min(height - 8, (width - 8) * 4 / 3);
         final int drawWidth = drawHeight * 3 / 4;
@@ -536,7 +549,7 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         graphics.textWithWordWrap(this.font, this.pieceStatus(item), x, y, width, ACCENT_COLOR);
         y += this.font.split(this.pieceStatus(item), width).size() * 9 + 6;
         final int avatarHeight = this.contentBottom() - y - 4;
-        if (this.wardrobe.activeSlot() == slot.number() && this.activeAvatar != null && avatarHeight >= 60) {
+        if (this.wardrobe.activeSlot() == slot.number() && (this.activeAvatar != null || this.capeWidget != null) && avatarHeight >= 60) {
             this.drawAvatar(graphics, slot, this.detailLeft(), y, this.detailWidth(), avatarHeight);
         }
     }
@@ -888,10 +901,52 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         }));
     }
 
+    private void releasePreview() {
+        this.avatarRequest++;
+        this.loadingPreview = null;
+        this.capeWidget = null;
+        if (this.capePreview != null) {
+            this.capePreview.close();
+            this.capePreview = null;
+        }
+    }
+
+    @Override
+    public void removed() {
+        this.releasePreview();
+        super.removed();
+    }
+
     private void loadAvatar(final BedrockAuthManager account) {
+        this.releasePreview();
         this.activeAvatar = null;
         this.avatarFailed = false;
-        final long request = ++this.avatarRequest;
+        final long request = this.avatarRequest;
+        final Slot expected = this.wardrobe.capePreview().orElse(null);
+        if (expected == null) {
+            this.loadAccountImage(account, request);
+            return;
+        }
+        // The account PNG can show the cape through the torso. Render the same attached model as the dressing room.
+        this.loadingPreview = BedrockCharacterProfiles.loadActiveModel(account);
+        this.loadingPreview.whenComplete((prepared, error) -> this.minecraft.execute(() -> {
+            if (this.minecraft.gui.screen() != this || this.avatarRequest != request) return;
+            this.loadingPreview = null;
+            if (error == null && prepared.slot().number() == expected.number()
+                    && expected.profileHash().equals(prepared.slot().profileHash())) {
+                try {
+                    this.capePreview = BedrockPlayerSkins.preview(prepared.skinData());
+                    this.capeWidget = new PlayerSkinWidget(1, 1, this.minecraft.getEntityModels(), this.capePreview::skin);
+                    return;
+                } catch (IOException | IllegalArgumentException unsupported) {
+                    ViaFabricPlusBedrock.impl().logger().warn("Could not preview the equipped cape", unsupported);
+                }
+            }
+            this.loadAccountImage(account, request);
+        }));
+    }
+
+    private void loadAccountImage(final BedrockAuthManager account, final long request) {
         BedrockCharacterProfiles.loadActiveAvatar(account).whenComplete((encoded, error) -> this.minecraft.execute(() -> {
             if (this.minecraft.gui.screen() != this || this.avatarRequest != request) {
                 return;
@@ -1421,7 +1476,8 @@ public final class BedrockCharacterSlotsScreen extends VFPScreen {
         this.updateControls();
         final BedrockAppearanceStore store = ViaFabricPlusBedrock.impl().appearances();
         final String accountId = BedrockAppearanceStore.accountId(account);
-        BedrockCharacterProfiles.loadActiveModel(account).whenComplete((prepared, error) -> this.minecraft.execute(() -> {
+        final var model = this.loadingPreview != null ? this.loadingPreview : BedrockCharacterProfiles.loadActiveModel(account);
+        model.whenComplete((prepared, error) -> this.minecraft.execute(() -> {
             if (this.minecraft.gui.screen() != this || !accountId.equals(BedrockAppearanceStore.accountId(
                     ViaFabricPlusBedrock.impl().account().get()))) {
                 return;

@@ -435,6 +435,22 @@ final class BedrockCharacterProfilesTest {
     }
 
     @Test
+    void previewsOnlyTheActivePersonaWithAnEquippedCape() {
+        final String cape = "11111111-1111-4111-8111-111111111111";
+        final var persona = new BedrockCharacterProfiles.Slot(1, "wide", "", List.of("body/d", cape), "first", new JsonObject());
+        final var plain = new BedrockCharacterProfiles.Slot(2, "wide", "", List.of(cape + "/d", "/e"), "second", new JsonObject());
+        final var classic = new BedrockCharacterProfiles.Slot(3, "wide", "", List.of(cape), "third",
+            JsonParser.parseString("""
+                {"personaCollection":{"universalApp":[{"skin":true}]}}
+                """).getAsJsonObject());
+        final var slots = List.of(persona, plain, classic);
+        assertEquals(persona, new BedrockCharacterProfiles.AccountWardrobe(slots, 1, 1, new JsonObject()).capePreview().orElseThrow());
+        for (final int active : List.of(0, 2, 3)) {
+            assertTrue(new BedrockCharacterProfiles.AccountWardrobe(slots, active, 1, new JsonObject()).capePreview().isEmpty());
+        }
+    }
+
+    @Test
     void putsCatalogCapesBeforeEmotesAndReplacesTheEquippedCape() throws Exception {
         final JsonObject profiles = JsonParser.parseString("""
             {"result":[

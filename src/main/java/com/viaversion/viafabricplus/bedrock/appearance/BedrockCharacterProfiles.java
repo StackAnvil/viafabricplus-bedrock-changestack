@@ -1452,6 +1452,13 @@ public final class BedrockCharacterProfiles {
 
     public record AccountWardrobe(List<Slot> slots, int activeSlot,
                                   int profileVersion, JsonObject settingsProfile) {
+        public Optional<Slot> capePreview() {
+            if (this.activeSlot < 1 || this.activeSlot > this.slots.size()) return Optional.empty();
+            final Slot active = this.slots.get(this.activeSlot - 1);
+            if (active.classic() || active.profileHash().isBlank()) return Optional.empty();
+            return active.pieceIds().stream().anyMatch(id -> CAPE_ID.matcher(id).matches())
+                ? Optional.of(active) : Optional.empty();
+        }
     }
 
     private record ParsedProfiles(List<Slot> slots, int activeSlot, int profileVersion, JsonObject settings) {
