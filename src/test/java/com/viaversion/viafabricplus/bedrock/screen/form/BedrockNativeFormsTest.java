@@ -204,6 +204,24 @@ final class BedrockNativeFormsTest {
     }
 
     @Test
+    void cancellationIsSentOnceAfterExitUnlessTheServerAlreadyClosedTheForm() {
+        try (final var forms = mockStatic(BedrockNativeForms.class)) {
+            final var dismissed = new BedrockFormController(null, 7, mock(BedrockFormScene.class), null);
+            dismissed.cancel();
+            forms.verifyNoInteractions();
+            dismissed.finishExit();
+            dismissed.finishExit();
+            forms.verify(() -> BedrockNativeForms.respond(null, 7, -1));
+
+            final var cleared = new BedrockFormController(null, 8, mock(BedrockFormScene.class), null);
+            cleared.cancel();
+            assertTrue(cleared.clearDialog());
+            cleared.finishExit();
+            forms.verifyNoMoreInteractions();
+        }
+    }
+
+    @Test
     void serverClearedFormIgnoresLaterCancelAndActionWithoutSendingAnotherResponse() {
         final var owner = mock(ClientPacketListener.class);
         final var controller = new BedrockFormController(owner, 7, mock(BedrockFormScene.class), null);

@@ -332,9 +332,27 @@ final class NativeUiSceneScreenInteractionTest {
     }
 
     @Test
-    void serverDialogClearWaitsForTheAuthoredExitAndIgnoresInputDuringIt() throws Exception {
-        final var controller = new Controller(NativeUiController.Activation.STAY);
-        controller.dialog = true;
+    void animatedDialogCommitsTheChoiceOnlyAtExitCompletion() throws Exception {
+        final var controller = new Controller(NativeUiController.Activation.CLOSE);
+        attachDialogExit(controller);
+        final long[] now = {0};
+        withScreen(controller, () -> now[0], (game, screen) -> {
+            when(game.gui.screen()).thenReturn(screen);
+            assertTrue(screen.mouseClicked(event(10, 40), false));
+            now[0] = 300_000_000L;
+            screen.tick();
+            assertTrue(screen.mouseClicked(event(10, 40), false));
+            assertEquals(List.of(177), controller.responses);
+            assertEquals(0, controller.finished);
+            verify(game.gui, never()).setScreen(any());
+            now[0] = 401_000_000L;
+            screen.tick();
+            assertEquals(1, controller.finished);
+            verify(game.gui).setScreen(null);
+        });
+    }
+
+    private static void attachDialogExit(final Controller controller) {
         final var track = new JsonObject();
         track.addProperty("anim_type", "alpha");
         track.addProperty("from", 1);
@@ -345,6 +363,13 @@ final class NativeUiSceneScreenInteractionTest {
         final var tracks = new JsonArray();
         tracks.add(track);
         AnimationPrograms.attach(controller.root().properties(), tracks, false);
+    }
+
+    @Test
+    void serverDialogClearWaitsForTheAuthoredExitAndIgnoresInputDuringIt() throws Exception {
+        final var controller = new Controller(NativeUiController.Activation.STAY);
+        controller.dialog = true;
+        attachDialogExit(controller);
         final long[] now = {0};
         withScreen(controller, () -> now[0], (game, screen) -> {
             when(game.gui.screen()).thenReturn(screen);
@@ -1021,7 +1046,9 @@ final class NativeUiSceneScreenInteractionTest {
         return control;
     }
 
-    private static final class Controller implements NativeUiController {
+    private static final class Controller implements NativeUiController, NativeUiSceneScreen.AnimatedDialog {
+        private int finished;
+        @Override public void finishExit() { this.finished++; }
         private final Activation activation;
         private NativeUiScene.Node root;
         private boolean replaceRootOnRefresh;

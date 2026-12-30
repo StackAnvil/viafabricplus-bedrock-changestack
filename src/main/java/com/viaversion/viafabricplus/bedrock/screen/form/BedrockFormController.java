@@ -24,13 +24,14 @@ package com.viaversion.viafabricplus.bedrock.screen.form;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import net.pistonmaster.stackanvil.jsonui.NativeUiController;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiSceneScreen.AnimatedDialog;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 
 /** Original form identities and typed values, independent of the shared authored-screen renderer. */
-final class BedrockFormController implements NativeUiController {
+final class BedrockFormController implements NativeUiController, AnimatedDialog {
     private final ClientPacketListener owner;
     private final int formId;
     private final BedrockCustomFormState custom;
@@ -40,6 +41,7 @@ final class BedrockFormController implements NativeUiController {
     private Screen settings;
     private BedrockFormScene scene;
     private boolean responded;
+    private Runnable pendingResponse;
 
     BedrockFormController(final ClientPacketListener owner, final int formId, final BedrockFormScene scene,
                           final BedrockCustomFormState custom) {
@@ -115,7 +117,8 @@ final class BedrockFormController implements NativeUiController {
             if (node.string("command", "").equals("submit")) {
                 if (this.text == null) return Activation.STAY;
                 this.responded = true;
-                BedrockNativeForms.respond(this.owner, this.formId, this.text.response());
+                final var response = this.text.response();
+                this.pendingResponse = () -> BedrockNativeForms.respond(this.owner, this.formId, response);
                 return Activation.CLOSE;
             }
             if (node.has("input")) return Activation.STAY;
@@ -132,7 +135,7 @@ final class BedrockFormController implements NativeUiController {
         if (command.equals("submit")) {
             final var response = this.custom.response();
             this.responded = true;
-            BedrockNativeForms.respond(this.owner, this.formId, response);
+            this.pendingResponse = () -> BedrockNativeForms.respond(this.owner, this.formId, response);
             return Activation.CLOSE;
         }
         if (!node.has("input")) return Activation.STAY;
@@ -146,7 +149,15 @@ final class BedrockFormController implements NativeUiController {
     }
 
     @Override
+    public void finishExit() {
+        final Runnable response = this.pendingResponse;
+        this.pendingResponse = null;
+        if (response != null) response.run();
+    }
+
+    @Override
     public boolean clearDialog() {
+        this.pendingResponse = null;
         this.responded = true;
         return true;
     }
@@ -172,7 +183,7 @@ final class BedrockFormController implements NativeUiController {
     private void respond(final int action) {
         if (this.responded) return;
         this.responded = true;
-        BedrockNativeForms.respond(this.owner, this.formId, action);
+        this.pendingResponse = () -> BedrockNativeForms.respond(this.owner, this.formId, action);
     }
 
     @Override

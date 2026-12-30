@@ -63,6 +63,11 @@ import net.minecraft.network.chat.Component;
 
 /** Draws authored scenes with native directional focus geometry and Java input, narration and domain responses. */
 public final class NativeUiSceneScreen extends Screen implements NativeUiScreen, NativeUiHudPolicy {
+    /** A dialog freezes its response at activation and sends it when the exit finishes. */
+    public interface AnimatedDialog {
+        void finishExit();
+    }
+
     private final NativeUiController controller;
     private NativeUiScene.Node scene;
     private final NativeUiImages images = new NativeUiImages();
@@ -767,15 +772,25 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
     public void onClose() {
         if (this.lifecycle.exiting() || !this.controller.current()) return;
         switch (this.controller.dismiss()) {
-            case CLOSE -> this.minecraft.gui.setScreen(null);
+            case CLOSE -> this.closeScene();
             case STAY -> this.refreshScene();
             case REPLACED -> { /* The controller transferred focus to another native screen. */ }
         }
     }
 
     public void clearDialog() {
-        if (this.lifecycle.exiting() || !this.controller.current() || !this.controller.clearDialog()) return;
+        if (!this.controller.current() || !this.controller.clearDialog() || this.lifecycle.exiting()) return;
         if (!this.lifecycle.requestExit(this.animationTime())) this.minecraft.gui.setScreen(null);
+    }
+
+    private void closeScene() {
+        if (this.controller instanceof AnimatedDialog && this.lifecycle.requestExit(this.animationTime())) return;
+        this.finishClose();
+    }
+
+    private void finishClose() {
+        if (this.controller instanceof AnimatedDialog dialog) dialog.finishExit();
+        this.minecraft.gui.setScreen(null);
     }
 
     @Override
@@ -788,7 +803,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
         if (!this.controller.current()) this.minecraft.gui.setScreen(null);
         else if (this.lifecycle.exiting()) {
             this.lifecycle.advance(this.animationTime());
-            if (this.lifecycle.exitComplete() && this.minecraft.gui.screen() == this) this.minecraft.gui.setScreen(null);
+            if (this.lifecycle.exitComplete() && this.minecraft.gui.screen() == this) this.finishClose();
         } else if (this.imageRevision != this.images.revision()) {
             this.imageRevision = this.images.revision();
             try { this.layout(); }
@@ -810,7 +825,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
 
     private void activate(final NativeUiScene.Node node) {
         switch (this.controller.activate(node)) {
-            case CLOSE -> this.minecraft.gui.setScreen(null);
+            case CLOSE -> this.closeScene();
             case STAY -> this.refreshScene();
             case REPLACED -> { /* The controller transferred focus to another native screen. */ }
         }
