@@ -31,17 +31,19 @@ import org.joml.Vector3f;
 public record NativeUiActorCamera(float scale, Vector3f translation, Matrix4f modelTransform) {
     public static NativeUiActorCamera resolve(final NativeUiLayout.Rect control, final NativeUiLayout.Rect viewport,
             final float layer, final float width, final float height, final float depth, final int guiScale,
-            final JsonObject properties, final JsonObject offsets, final float automaticRotation) {
+            final JsonObject properties, final JsonObject offsets, final boolean picker, final float automaticRotation) {
         if (guiScale < 1 || !(width > 0) || !(height > 0) || !(depth > 0)
                 || !Float.isFinite(width + height + depth + layer + automaticRotation))
             throw new IllegalArgumentException("Invalid native portrait dimensions");
-        // Pinned 1.26.51.1 actor_portrait_renderer: FUN_145543ce0, verified with live arguments.
+        // Bedrock 1.26.70.3 fits the actor and its control separately.
         final float fit = Math.min(1, 2F / Math.max(width, Math.max(height, depth)));
         final float base = Math.min(control.width() / 20F, control.height() / 39F) * 10F;
         final float scale = base * fit;
         if (!(scale > 0) || !Float.isFinite(scale)) throw new IllegalArgumentException("Invalid native portrait control size");
         final Vector3f scaling = vector(properties, offsets, "scale", new Vector3f(1));
-        final Vector3f rotation = vector(properties, offsets, "rotate", new Vector3f(0, 30, 0));
+        final Vector3f rotation = vector(properties, offsets, "rotate", new Vector3f());
+        // The NPC screen adds its turn after binding the actor's offsets. Picker thumbnails omit it.
+        final float yaw = rotation.y + (picker ? 0F : 30F) + automaticRotation;
         final Vector3f offset = vector(properties, offsets, "translate", new Vector3f());
         final Vector3f translation = new Vector3f(
             (control.x() + control.width() / 2F + offset.x - viewport.x() - viewport.width() / 2F) / scale,
@@ -49,10 +51,11 @@ public record NativeUiActorCamera(float scale, Vector3f translation, Matrix4f mo
             500F - layer - offset.z);
         // Java's converted geometry has a downward Y axis and a 24-pixel root.
         // PIP supplies (scale, -scale, 1). Reverse native camera depth for Java's
-        // orthographic projection as well as converting the downward model Y axis.
+        // orthographic projection. The converted model faces negative Z, so positive
+        // portrait yaw must turn its front toward the right edge of the control.
         final Matrix4f model = new Matrix4f().scaling(scaling.x, -scaling.y, scale * scaling.z)
             .rotateZ((float) Math.toRadians(rotation.z + 180F))
-            .rotateY((float) Math.toRadians(rotation.y - 180F + automaticRotation))
+            .rotateY((float) Math.toRadians(180F - yaw))
             .rotateX((float) Math.toRadians(rotation.x))
             .scale(1, -1, 1).translate(0, -1.5F, 0);
         return new NativeUiActorCamera(scale, translation, model);

@@ -270,7 +270,7 @@ public final class NativeUiActorPortraits {
             NativeActorBoundsMessage.scaledDimension(nativeBounds.width(), snapshot.scale()),
             NativeActorBoundsMessage.scaledDimension(nativeBounds.height(), snapshot.scale()),
             NativeActorBoundsMessage.scaledDimension(nativeBounds.width(), snapshot.scale()),
-            NativeUiViewport.current().scale(), properties, offsets, automaticRotation);
+            NativeUiViewport.current().scale(), properties, offsets, offsetType.equals("picker_offsets"), automaticRotation);
         context.camera(0, 0);
         try {
             final var resources = BedrockGuiActorAppearance.resources();
