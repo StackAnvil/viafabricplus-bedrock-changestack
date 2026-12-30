@@ -21,6 +21,10 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.particles.EmitterBatch;
+
+import net.pistonmaster.stackanvil.molang.BedrockQueryLayer;
+
 import net.pistonmaster.stackanvil.particles.BillboardFrame;
 
 import net.pistonmaster.stackanvil.particles.EmitterRates;
@@ -202,7 +206,7 @@ final class BedrockParticleEffect {
 
         private void restart() {
             this.emission.reset(this.emission.manualLimit(rates, this.environment::evaluate));
-            randomVariables(this.environment, this.random);
+            EmitterBatch.randomize(this.environment::variable, this.random);
             this.environment.evaluate(creation, 0);
         }
 
@@ -239,14 +243,12 @@ final class BedrockParticleEffect {
             this.clockAge = frame.age();
             this.clockDelta = seconds;
             final int requested = frame.emitting() ? this.emission.requests(seconds, this.serverParticle, rates, this.environment::evaluate) : 0;
-            final int room = Math.min(Math.max(0, available.getAsInt()), this.emission.maximum() - this.particles.size());
-            for (int index = 0; index < Math.min(requested, room); index++) {
-                if (available.getAsInt() <= 0) break;
+            EmitterBatch.emit(requested, this.emission.maximum(), this.particles.size(), available, () -> {
                 final Particle particle = new Particle(this.environment, this.random, attachment, this.inheritedVelocity, new Vector3f(), new Vector3f());
                 this.addParticle(particle);
                 this.event(particleEvents.creation(), particle);
                 this.emission.emitted();
-            }
+            });
             // Births inherit the previous update's velocity, before this frame samples actor displacement.
             final var matrix = attachment == null ? BedrockParticleAttachment.Matrix.IDENTITY
                     : !space.position() && !space.rotation() && !space.velocity() ? attachment.matrix(true, true)
@@ -720,9 +722,6 @@ final class BedrockParticleEffect {
     static int manualCapacity(final float value) { return EmitterRates.manualCapacity(value); }
     static int boundedCount(final float value, final int maximum) {
         return EmitterRates.boundedCount(value, maximum);
-    }
-    private static void randomVariables(final BedrockMolang environment, final RandomGenerator random) {
-        for (int index = 1; index <= 4; index++) environment.variable("emitter_random_" + index, random.nextFloat());
     }
     static Vector3f evaluated(final List<BedrockMolang.Program> values, final BedrockMolang environment) {
         return new Vector3f(environment.evaluate(values.get(0), 0), environment.evaluate(values.get(1), 0), environment.evaluate(values.get(2), 0));

@@ -25,7 +25,7 @@ import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.injection.mixin.features.movement.RemotePlayerRotationAccess;
 import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalReplayContext;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
-import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerBodyRotation;
+import net.pistonmaster.stackanvil.actors.BedrockPlayerBodyRotation;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;

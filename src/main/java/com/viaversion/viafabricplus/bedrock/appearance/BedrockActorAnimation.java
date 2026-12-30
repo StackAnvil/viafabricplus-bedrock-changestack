@@ -21,6 +21,10 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.models.BedrockBonePattern;
+
+import net.pistonmaster.stackanvil.molang.BedrockQueryLayer;
+
 import net.pistonmaster.stackanvil.animation.AnimationLayers;
 
 import net.pistonmaster.cubeconverter.animation.ActorScripts;

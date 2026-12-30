@@ -21,6 +21,10 @@
 
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
+import net.pistonmaster.stackanvil.inventory.NativeContainerPending;
+
+import net.pistonmaster.stackanvil.containers.NativeContainerSession;
+
 /**
  * The receiver's real menu lifetime and content-order state, independently testable without a
  * renderer.

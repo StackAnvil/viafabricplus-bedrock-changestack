@@ -24,7 +24,7 @@ package com.viaversion.viafabricplus.bedrock.appearance;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
-import net.raphimc.viabedrock.api.resourcepack.ResourcePackExecutor;
+import net.pistonmaster.stackanvil.packconversion.ResourcePackExecutor;
 import net.raphimc.viabedrock.protocol.provider.BuiltinResourcePackProvider;
 
 import java.io.IOException;

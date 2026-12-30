@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.molang.BedrockQueryLayer;
+
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.List;

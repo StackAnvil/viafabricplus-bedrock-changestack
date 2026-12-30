@@ -21,7 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.render;
 
-import com.viaversion.viafabricplus.bedrock.appearance.BedrockBonePattern;
+import net.pistonmaster.stackanvil.models.BedrockBonePattern;
 
 
 import com.viaversion.viaversion.libs.gson.JsonObject;

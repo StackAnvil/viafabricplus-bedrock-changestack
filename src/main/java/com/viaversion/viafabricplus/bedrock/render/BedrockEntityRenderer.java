@@ -25,7 +25,7 @@ import net.pistonmaster.cubeconverter.resource.BoneMaterials;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
-import com.viaversion.viafabricplus.bedrock.appearance.BedrockQueryLayer;
+import net.pistonmaster.stackanvil.molang.BedrockQueryLayer;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockParticleAttachment;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorQueries;
@@ -62,7 +62,6 @@ import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Interaction;
-import net.raphimc.viabedrock.api.model.entity.CustomEntity;
 import net.raphimc.viabedrock.api.util.StringUtil;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;

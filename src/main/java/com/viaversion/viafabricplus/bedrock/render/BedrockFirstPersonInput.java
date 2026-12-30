@@ -23,7 +23,7 @@ package com.viaversion.viafabricplus.bedrock.render;
 
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockItemAnimation;
-import com.viaversion.viafabricplus.bedrock.appearance.BedrockQueryLayer;
+import net.pistonmaster.stackanvil.molang.BedrockQueryLayer;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;

@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.render.fog;
 
+import net.pistonmaster.stackanvil.environment.FogSession;
+
 import net.pistonmaster.stackanvil.environment.FogStack;
 import net.pistonmaster.stackanvil.environment.FogState;
 import org.junit.jupiter.api.Test;

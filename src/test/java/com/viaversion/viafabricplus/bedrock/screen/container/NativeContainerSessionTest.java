@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
+import net.pistonmaster.stackanvil.containers.NativeContainerSession;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;

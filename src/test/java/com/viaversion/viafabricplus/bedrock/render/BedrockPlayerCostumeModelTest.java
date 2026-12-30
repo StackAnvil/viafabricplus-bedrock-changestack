@@ -23,7 +23,7 @@ package com.viaversion.viafabricplus.bedrock.render;
 
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
-import com.viaversion.viafabricplus.bedrock.appearance.BedrockBonePattern;
+import net.pistonmaster.stackanvil.models.BedrockBonePattern;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.client.model.geom.ModelPart;

@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.google.gson.JsonParser;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
-import com.viaversion.viafabricplus.bedrock.appearance.BedrockBonePattern;
+import net.pistonmaster.stackanvil.models.BedrockBonePattern;
 
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 

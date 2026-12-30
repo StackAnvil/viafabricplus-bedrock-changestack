@@ -37,7 +37,7 @@ import net.minecraft.network.Connection;
 import net.raphimc.viabedrock.api.model.NativeSkinAssembler;
 import net.raphimc.viabedrock.api.model.NativeSkinFragment;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
-import com.viaversion.viafabricplus.bedrock.appearance.BedrockQueryLayer;
+import net.pistonmaster.stackanvil.molang.BedrockQueryLayer;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockParticleAttachment;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorQueries;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;

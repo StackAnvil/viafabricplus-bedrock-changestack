@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.molang.BedrockQueryLayer;
+
 import net.pistonmaster.cubeconverter.molang.runtime.value.MolangColor;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;

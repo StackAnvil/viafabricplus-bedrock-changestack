@@ -23,7 +23,7 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
 import com.viaversion.viafabricplus.bedrock.movement.RemotePlayerInterpolationHandler;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
-import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerBodyRotation;
+import net.pistonmaster.stackanvil.actors.BedrockPlayerBodyRotation;
 import net.minecraft.client.player.RemotePlayer;
 import net.minecraft.world.entity.LivingEntity;
 import org.spongepowered.asm.mixin.Mixin;

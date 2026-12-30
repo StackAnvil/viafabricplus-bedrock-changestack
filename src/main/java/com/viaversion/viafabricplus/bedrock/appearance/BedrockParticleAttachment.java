@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.molang.BedrockQueryLayer;
+
 import net.pistonmaster.stackanvil.particles.BedrockParticleFacing;
 
 import net.minecraft.world.phys.AABB;

@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.render;
 
+import net.pistonmaster.stackanvil.actors.BedrockPlayerBodyRotation;
+
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.nio.file.Files;

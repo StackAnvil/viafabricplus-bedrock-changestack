@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.persona.ProfileEmotes;
+
 import net.pistonmaster.stackanvil.persona.CharacterProfiles;
 
 import net.pistonmaster.stackanvil.marketplace.OwnedSkinPacks;
@@ -975,24 +977,11 @@ public final class BedrockCharacterProfiles {
     }
 
     private static int emoteStart(final JsonArray entries, final List<WardrobeItem> categoryItems) {
-        final int end = emoteEnd(entries);
-        int start = end;
-        while (start > 0 && entries.get(start - 1).isJsonObject()) {
-            final String id = string(entries.get(start - 1).getAsJsonObject(), "id");
-            if (!id.endsWith("/e") && !id.endsWith("/de")
-                && categoryItems.stream().noneMatch(item -> item.matches(id))) {
-                break;
-            }
-            start--;
-        }
-        return start == end ? -1 : start;
+        return ProfileEmotes.emoteStart(entries, id -> categoryItems.stream().anyMatch(item -> item.matches(id)));
     }
 
     private static int emoteEnd(final JsonArray entries) {
-        int end = entries.size();
-        while (end > 0 && entries.get(end - 1).isJsonObject()
-            && CLASSIC_ID.matcher(string(entries.get(end - 1).getAsJsonObject(), "id")).matches()) end--;
-        return end;
+        return ProfileEmotes.emoteEnd(entries);
     }
 
     private static JsonObject personaEditRequest(final AccountWardrobe wardrobe, final int slotNumber,

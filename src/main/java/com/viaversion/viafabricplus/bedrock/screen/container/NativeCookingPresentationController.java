@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.screen.container;
 
+import net.pistonmaster.stackanvil.containers.NativeContainerSession;
+
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import java.util.HashMap;
 import java.util.EnumMap;

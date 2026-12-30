@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.molang.BedrockQueryLayer;
+
 import net.pistonmaster.stackanvil.actors.ActorQueries;
 
 import net.pistonmaster.cubeconverter.molang.runtime.value.MolangColor;

@@ -26,7 +26,7 @@ import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
-import com.viaversion.viafabricplus.bedrock.appearance.BedrockQueryLayer;
+import net.pistonmaster.stackanvil.molang.BedrockQueryLayer;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockItemMetadata;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAttachableSelection;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockAttachableBindings;

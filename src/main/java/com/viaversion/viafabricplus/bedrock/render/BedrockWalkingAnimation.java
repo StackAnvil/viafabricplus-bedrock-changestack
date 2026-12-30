@@ -21,15 +21,15 @@
 
 package com.viaversion.viafabricplus.bedrock.render;
 
+import net.pistonmaster.stackanvil.animation.WalkingDistance;
+
 /** Native walking distance, independent of Java's local hand bob and limb swing. */
 public final class BedrockWalkingAnimation {
     final BedrockViewBobbing viewBobbing = new BedrockViewBobbing();
-    private float distance;
-    private float previousDistance;
+    private final WalkingDistance walking = new WalkingDistance();
 
     public void tick(final float deltaX, final float deltaZ) {
-        this.previousDistance = this.distance;
-        this.distance += (float) Math.sqrt(deltaX * deltaX + deltaZ * deltaZ);
+        this.walking.tick(deltaX, deltaZ);
     }
 
     public void tickView(final float velocityX, final float velocityY, final float velocityZ, final boolean onGround,
@@ -38,11 +38,11 @@ public final class BedrockWalkingAnimation {
     }
 
     public float sample(final float frameAlpha) {
-        return sample(this.distance, this.previousDistance, frameAlpha);
+        return this.walking.sample(frameAlpha);
     }
 
     static float sample(final float distance, final float previousDistance, final float frameAlpha) {
-        return (distance + frameAlpha * (distance - previousDistance)) * 0.6F;
+        return WalkingDistance.sample(distance, previousDistance, frameAlpha);
     }
 
     public interface Provider {
