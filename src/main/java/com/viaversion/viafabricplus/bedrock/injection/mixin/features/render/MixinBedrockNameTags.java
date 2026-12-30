@@ -46,6 +46,7 @@ import org.jspecify.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 
 @Mixin(SubmitNodeCollection.class)
 public abstract class MixinBedrockNameTags {
@@ -88,6 +89,14 @@ public abstract class MixinBedrockNameTags {
         } else {
             original.call(poses, x, y, z);
         }
+    }
+
+    @ModifyArg(method = "submitNameTag", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/state/OptionsRenderState;getBackgroundOpacity(F)F"))
+    private float nativeNameBackground(final float fallback) {
+        // Change the default only. Java still applies the user's accessibility setting.
+        return BedrockNameTagAnchors.styled(ViaFabricPlus.api().targetVersion().equals(BedrockProtocolVersion.BEDROCK_LATEST))
+                ? 0.44F : fallback;
     }
 
     @WrapMethod(method = "submitNameTag")
