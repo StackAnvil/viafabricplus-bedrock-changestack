@@ -188,6 +188,30 @@ final class BedrockNativeFormsTest {
     }
 
     @Test
+    void disconnectDuringExitDropsThePendingCloseAcknowledgement() throws Exception {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        final var game = mock(Minecraft.class);
+        final var gui = mock(Gui.class);
+        MinecraftFixture.attachGui(game, gui);
+        final var owner = mock(ClientPacketListener.class);
+        final var transport = mock(Connection.class);
+        when(owner.getConnection()).thenReturn(transport);
+        when(transport.isConnected()).thenReturn(true);
+        when(game.getConnection()).thenReturn(owner);
+        final var screen = mock(NativeUiSceneScreen.class);
+        when(gui.screen()).thenReturn(screen);
+        final var removed = ArgumentCaptor.forClass(Runnable.class);
+        when(screen.clearDialog(removed.capture())).thenReturn(true);
+        try (final var singleton = MinecraftFixture.use(game)) {
+            BedrockNativeForms.closeForm(owner, 17);
+            when(transport.isConnected()).thenReturn(false);
+            removed.getValue().run();
+            verify(owner, never()).send(any());
+        }
+    }
+
+    @Test
     void serverClearReachesAuthoredFormsAndRetiresFallbacksOnlyOnTheCurrentConnection() throws Exception {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
