@@ -32,6 +32,29 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class ItemUseStateTest {
     @Test
+    void componentChargeAfterReleaseConsumesOnePressAndNeverTransfersAcrossSlots() {
+        final var state = new ItemUseState();
+        state.finishComponentCharge(0, "test:launcher", false);
+        state.release();
+        assertTrue(state.consumeComponentCharge(0, "test:launcher"));
+        assertTrue(state.consumeComponentCharge(0, "test:launcher"));
+        state.release();
+        assertFalse(state.consumeComponentCharge(0, "test:launcher"));
+
+        state.finishComponentCharge(0, "test:launcher", false);
+        state.checkComponentCharge(1, "test:launcher");
+        assertFalse(state.consumeComponentCharge(0, "test:launcher"));
+        state.finishComponentCharge(0, "test:launcher", false);
+        assertFalse(state.consumeComponentCharge(0, "test:other"));
+        state.finishComponentCharge(0, "test:launcher", true);
+        state.release();
+        assertFalse(state.hasComponentCharge());
+        state.finishComponentCharge(0, "test:launcher", false);
+        state.clear();
+        assertFalse(state.hasComponentCharge());
+    }
+
+    @Test
     void serverChargeStopsRepeatsBeforeLocalUseEndsAndReleaseRetiresBothSignals() {
         final var state = new ItemUseState();
         state.observeCrossbowUse(true);

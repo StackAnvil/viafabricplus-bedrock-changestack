@@ -48,6 +48,9 @@ public final class ItemUseState {
     private boolean heldRepeat;
     private boolean loadingCrossbow;
     private boolean loadedCrossbowHold;
+    private int chargeSlot;
+    private String chargeDefinition;
+    private boolean awaitingChargePress;
 
     public boolean canAttempt(final long now) {
         return this.remainingUseTicks == 0 && (!this.airAttempted || now - this.airStartedAt > AIR_DELAY_NANOS);
@@ -258,7 +261,29 @@ public final class ItemUseState {
         return freshPress || !holdingCrossbow || !this.loadedCrossbowHold;
     }
 
+    /** A component shooter finishes on release, so its completion can precede the next use. */
+    public void finishComponentCharge(final int slot, final String definition, final boolean down) {
+        this.chargeSlot = slot;
+        this.chargeDefinition = definition;
+        this.awaitingChargePress = !down;
+    }
+
+    public boolean hasComponentCharge() {
+        return this.chargeDefinition != null;
+    }
+
+    public void checkComponentCharge(final int slot, final String definition) {
+        if (this.chargeDefinition != null && (this.chargeSlot != slot || !this.chargeDefinition.equals(definition))) this.chargeDefinition = null;
+    }
+
+    public boolean consumeComponentCharge(final int slot, final String definition) {
+        this.checkComponentCharge(slot, definition);
+        this.awaitingChargePress = false;
+        return this.hasComponentCharge();
+    }
+
     public void release() {
+        if (!this.awaitingChargePress) this.chargeDefinition = null;
         this.airActive = false;
         this.offhandFood = false;
         this.loadingCrossbow = false;
@@ -267,6 +292,7 @@ public final class ItemUseState {
     }
 
     public void clear() {
+        this.awaitingChargePress = false;
         this.release();
         this.airAttempted = false;
         this.clearRelease();

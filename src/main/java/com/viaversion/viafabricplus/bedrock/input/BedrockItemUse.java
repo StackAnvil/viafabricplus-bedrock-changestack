@@ -93,9 +93,17 @@ public final class BedrockItemUse {
             ClientPlayNetworking.registerReceiver(ChargeFinishedPayload.TYPE, (payload, context) -> {
                 final var player = client.player;
                 if (client.getConnection() != listener || player == null || player.getId() != payload.playerId()
-                        || !bedrockConnection() || !client.options.keyUse.isDown()
-                        || !(player.getMainHandItem().getItem() instanceof CrossbowItem)) return;
-                INPUT.finishCrossbowCharge();
+                        || !bedrockConnection()) return;
+                final ItemStack item = player.getMainHandItem();
+                if (item.getItem() instanceof CrossbowItem) {
+                    if (client.options.keyUse.isDown()) INPUT.finishCrossbowCharge();
+                    return;
+                }
+                final var data = item.get(DataComponents.CUSTOM_DATA);
+                if (data != null && data.copyTag().getBooleanOr(ItemDataRewriter.BEDROCK_CHARGE_ON_DRAW_TAG, false)) {
+                    INPUT.finishComponentCharge(player.getInventory().getSelectedSlot(), BedrockItemMetadata.get(data).identifier(),
+                            client.options.keyUse.isDown());
+                }
             });
         });
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> reset());
@@ -260,8 +268,11 @@ public final class BedrockItemUse {
     /** A held repeat cannot fire the crossbow its hold loaded; a fresh press can. */
     public static boolean admitsUse(final boolean freshPress) {
         final var player = Minecraft.getInstance().player;
-        return !bedrockConnection() || player == null
-            || INPUT.admitsHeldUse(freshPress, player.getMainHandItem().getItem() instanceof CrossbowItem);
+        if (!bedrockConnection() || player == null) return true;
+        final var item = player.getMainHandItem();
+        if (INPUT.hasComponentCharge() && INPUT.consumeComponentCharge(player.getInventory().getSelectedSlot(),
+                BedrockItemMetadata.get(item.get(DataComponents.CUSTOM_DATA)).identifier())) return false;
+        return INPUT.admitsHeldUse(freshPress, item.getItem() instanceof CrossbowItem);
     }
 
     public static boolean repeatsFromFrames() {
@@ -289,6 +300,10 @@ public final class BedrockItemUse {
         final var client = Minecraft.getInstance();
         final boolean down = client.options.keyUse.isDown();
         final var player = client.player;
+        if (INPUT.hasComponentCharge()) {
+            INPUT.checkComponentCharge(player == null ? -1 : player.getInventory().getSelectedSlot(),
+                    player == null ? null : BedrockItemMetadata.get(player.getMainHandItem().get(DataComponents.CUSTOM_DATA)).identifier());
+        }
         INPUT.observeCrossbowUse(player != null && player.isUsingItem() && player.getUseItem().getItem() instanceof CrossbowItem);
         if (!down) {
             stopItemUse(client);
