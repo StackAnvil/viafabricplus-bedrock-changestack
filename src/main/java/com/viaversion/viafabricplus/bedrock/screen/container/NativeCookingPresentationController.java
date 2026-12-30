@@ -74,12 +74,13 @@ final class NativeCookingPresentationController<C, M> {
         try {
             final Map<Integer, ItemStack> items = new HashMap<>();
             message.recipeItems().forEach((id, item) -> items.put(id, decode.apply(item.copy())));
+            final var ingredient = message.missingRecipe() == null ? ItemStack.EMPTY : decode.apply(message.missingRecipe().ingredient());
             if (update) {
-                if (!this.presentation.update(message, items)) return false;
+                if (!this.presentation.update(message, items, ingredient)) return false;
                 this.restoreQuery(this.presentation);
                 return true;
             }
-            final var next = new NativeCookingPresentation(message, items, this.clock);
+            final var next = new NativeCookingPresentation(message, items, ingredient, this.clock);
             this.restoreQuery(next);
             if (!this.session.accept(owner, menu, currentMenuId, message.menuId(), message.sequence())) return false;
             if (this.presentation != null) this.presentation.retire();

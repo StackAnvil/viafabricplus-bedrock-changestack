@@ -23,6 +23,7 @@ package com.viaversion.viafabricplus.bedrock.screen.container;
 
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
+import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -41,6 +42,20 @@ sealed interface NativeInventoryPresentation permits NativeContainerPresentation
 
     Frame resolve(int menuId, String title, List<ContainerUi.Slot> slots, Map<String, JsonElement> cursor,
                   Boolean showTags, BundleTooltipUi.View tooltip);
+
+    static List<ContainerUi.Slot> previewSlots(final List<ContainerUi.Slot> slots, final Map<Integer, ItemStack> previews,
+                                               final Boolean showTags, final Map<Integer, ItemStack> ghosts) {
+        if (previews.isEmpty()) return slots;
+        return slots.stream().map(slot -> {
+            final var ghost = previews.get(slot.javaSlot());
+            if (ghost == null || slot.presentation().get("#inventory_stack_count").getAsInt() != 0) return slot;
+            final Map<String, JsonElement> values = new HashMap<>(slot.presentation());
+            values.putAll(NativeInventoryItemPresentation.values(ghost, false, showTags));
+            values.put("#container_item_background", new JsonPrimitive(3));
+            ghosts.put(slot.javaSlot(), ghost);
+            return new ContainerUi.Slot(slot.javaSlot(), values);
+        }).toList();
+    }
 
     long revision();
 

@@ -54,6 +54,7 @@ final class NativeCookingPresentation implements NativeInventoryPresentation {
     private final NativeCookingActions actions;
     private final NativeInventoryHelp help = new NativeInventoryHelp(topic -> this.program.help(topic));
     private NativeCookingMessage message;
+    private Map<Integer, ItemStack> previews = Map.of();
     private CookingUi program;
     private CookingUi.MenuView view;
     private Map<Integer, ItemStack> recipes;
@@ -76,20 +77,31 @@ final class NativeCookingPresentation implements NativeInventoryPresentation {
     }
 
     NativeCookingPresentation(final NativeCookingMessage message, final Map<Integer, ItemStack> recipes, final LongSupplier clock) {
-        this.replace(message, recipes);
+        this(message, recipes, ItemStack.EMPTY, clock);
+    }
+
+    NativeCookingPresentation(final NativeCookingMessage message, final Map<Integer, ItemStack> recipes,
+                              final ItemStack ingredient, final LongSupplier clock) {
+        this.replace(message, recipes, ingredient);
         this.actions = new NativeCookingActions(message, clock);
     }
 
     boolean update(final NativeCookingMessage message, final Map<Integer, ItemStack> recipes) {
+        return this.update(message, recipes, ItemStack.EMPTY);
+    }
+
+    boolean update(final NativeCookingMessage message, final Map<Integer, ItemStack> recipes, final ItemStack ingredient) {
         if (message.menuId() != this.message.menuId() || message.sequence() != this.message.sequence()
                 || message.updateSequence() <= this.message.updateSequence()
                 || message.view().family() != this.view.family()) return false;
-        this.replace(message, recipes);
+        this.replace(message, recipes, ingredient);
         this.actions.update(message);
         return true;
     }
 
-    private void replace(final NativeCookingMessage message, final Map<Integer, ItemStack> recipes) {
+    private void replace(final NativeCookingMessage message, final Map<Integer, ItemStack> recipes, final ItemStack ingredient) {
+        final var missing = message.missingRecipe();
+        if ((missing == null) != ingredient.isEmpty()) throw new IllegalArgumentException("Invalid cooking ingredient preview");
         if (!recipes.keySet().equals(message.recipeItems().keySet()) || recipes.values().stream().anyMatch(ItemStack::isEmpty))
             throw new IllegalArgumentException("Cooking previews differ from the authoritative catalog");
         final var context = BedrockUiContext.program(message.context());
@@ -103,6 +115,7 @@ final class NativeCookingPresentation implements NativeInventoryPresentation {
             this.selection = view.book().selection();
         if (this.query == null || !this.queryDirty && (this.actions == null || !this.actions.queryPending()))
             this.query = view.book().searchText();
+        this.previews = missing == null ? Map.of() : Map.of(0, ingredient.copy(), 2, copies.get(missing.recipeId()));
         this.message = message;
         this.program = program;
         this.view = view;
@@ -279,9 +292,11 @@ final class NativeCookingPresentation implements NativeInventoryPresentation {
         }).toList();
         final var book = new CookingUi.Book(source.layout(), source.forcedRecipeBookLayout(), source.tab(), source.filtering(),
                 source.foodCount(), source.itemCount(), source.blockCount(), source.tabLabel(), this.query, this.selection, catalog, source.visibleRecipes());
-        final var scene = this.program.resolve(new CookingUi.MenuView(menuId, this.view.family(), this.view.title(), slots, cursor, this.progress, book), tooltip, this.quantity, this.selectedItem);
+        final Map<Integer, ItemStack> ghosts = new HashMap<>();
+        final var displayed = NativeInventoryPresentation.previewSlots(slots, this.previews, showTags, ghosts);
+        final var scene = this.program.resolve(new CookingUi.MenuView(menuId, this.view.family(), this.view.title(), displayed, cursor, this.progress, book), tooltip, this.quantity, this.selectedItem);
         final var scope = CookingUi.actionScope(scene, book);
         this.actions.presented(this.message, scope);
-        return new Frame(scene, 3, this.recipes, scope.actions());
+        return new Frame(scene, 3, this.recipes, scope.actions(), ghosts, null);
     }
 }

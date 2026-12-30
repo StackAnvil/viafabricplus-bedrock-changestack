@@ -317,15 +317,7 @@ final class NativePlayerPresentation implements NativeInventoryPresentation {
         }).toList();
         final var state = new PlayerInventoryUi.State(source.workbench(), source.creative(), source.inventoryLayout(), source.craftingLayout(), source.leftTab(), source.rightTab(),
                 source.filtering(), this.query(), source.tabLabel(), source.craftingLabel(), source.categoryCounts(), cells, "", PlayerInventoryUi.DRAWN_SELECTION, source.armorHidden());
-        final var displayedSlots = slots.stream().map(slot -> {
-            final var ghost = this.craftingPreview.get(slot.javaSlot());
-            if (ghost == null || slot.presentation().get("#inventory_stack_count").getAsInt() != 0) return slot;
-            final Map<String, JsonElement> values = new HashMap<>(slot.presentation());
-            values.putAll(NativeInventoryItemPresentation.values(ghost, false, showTags));
-            values.put("#container_item_background", new JsonPrimitive(3));
-            ghosts.put(slot.javaSlot(), ghost);
-            return new ContainerUi.Slot(slot.javaSlot(), values);
-        }).toList();
+        final var displayedSlots = NativeInventoryPresentation.previewSlots(slots, this.craftingPreview, showTags, ghosts);
         return new PlayerInventoryUi.MenuView(menuId, state, displayedSlots, cursor);
     }
 

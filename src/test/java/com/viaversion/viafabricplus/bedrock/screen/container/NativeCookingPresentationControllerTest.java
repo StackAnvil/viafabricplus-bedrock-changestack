@@ -25,6 +25,8 @@ import com.viaversion.viafabricplus.bedrock.UiProgramFixtures;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.ArrayList;
+import java.util.Set;
+import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
 import java.util.Map;
 import java.util.function.Function;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -36,6 +38,7 @@ import net.minecraft.world.inventory.BlastFurnaceMenu;
 import net.minecraft.world.inventory.FurnaceMenu;
 import net.minecraft.world.inventory.HopperMenu;
 import net.minecraft.world.inventory.SmokerMenu;
+import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.RecipeAccess;
@@ -198,6 +201,37 @@ class NativeCookingPresentationControllerTest {
     private static void present(final NativeCookingPresentation presentation) {
         final var message = presentation.message();
         presentation.resolve(message.menuId(), "", message.view().slots(), Map.of(), false);
+    }
+
+    @Test
+    void missingRecipePreviewsOnlyEmptySlotsAndClearsOnTheNextSnapshot() {
+        if (!Items.RAW_IRON.builtInRegistryHolder().areComponentsBound()) {
+            Items.RAW_IRON.builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
+        }
+        final var controller = new NativeCookingPresentationController<Object, Object>();
+        final var owner = new Object();
+        final var menu = new Object();
+        controller.begin(owner);
+        final var first = message(CookingUi.Family.FURNACE, 1);
+        final var ore = first.recipeItem(7);
+        ore.setAmount(1);
+        final var missing = new NativeCookingMessage(first.context(), first.menuId(), first.sequence(), first.updateSequence(),
+                first.menuRevision(), first.inventoryRevision(), first.cursorRevision(), first.snapshot(), first.recipeItems(),
+                new NativeCookingMessage.MissingRecipe(7, ore));
+        final Function<Item, ItemStack> decode = item -> item.amount() == 1
+                ? new ItemStack(Items.RAW_IRON) : new ItemStack(Items.IRON_INGOT, 3);
+        assertTrue(controller.accept(owner, menu, 5, missing, decode));
+        final var presentation = controller.current(owner, menu, 5);
+        final var slots = new ArrayList<>(first.view().slots());
+        final var occupied = presentation.resolve(5, "", slots, Map.of(), false).craftingPreview();
+        assertEquals(Set.of(2), occupied.keySet());
+        assertTrue(occupied.get(2).is(Items.IRON_INGOT));
+        slots.set(0, new ContainerUi.Slot(0, slots.get(1).presentation()));
+        final var previews = presentation.resolve(5, "", slots, Map.of(), false).craftingPreview();
+        assertEquals(Set.of(0, 2), previews.keySet());
+        assertTrue(previews.get(0).is(Items.RAW_IRON));
+        assertTrue(controller.accept(owner, menu, 5, message(CookingUi.Family.FURNACE, 2), decode));
+        assertTrue(presentation.resolve(5, "", slots, Map.of(), false).craftingPreview().isEmpty());
     }
 
     @Test
