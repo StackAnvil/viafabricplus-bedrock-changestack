@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.screen;
 
+import com.viaversion.viaversion.api.connection.StorableObject;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import java.util.EnumSet;
 import java.util.List;
@@ -42,7 +43,8 @@ record BedrockPlayerPermissions(PlayerPermissionLevel level, Set<AbilitiesIndex>
     }
 
     boolean canEditSelf() {
-        return this.level == PlayerPermissionLevel.Operator && this.enabled.contains(AbilitiesIndex.OperatorCommands);
+        return (this.level == PlayerPermissionLevel.Operator || this.level == PlayerPermissionLevel.Custom)
+                && this.enabled.contains(AbilitiesIndex.OperatorCommands);
     }
 
     BedrockPlayerPermissions select(final PlayerPermissionLevel target) {
@@ -59,13 +61,31 @@ record BedrockPlayerPermissions(PlayerPermissionLevel level, Set<AbilitiesIndex>
         final var updated = EnumSet.noneOf(AbilitiesIndex.class);
         updated.addAll(this.enabled);
         if (!updated.add(ability)) updated.remove(ability);
+        for (final var level : PlayerPermissionLevel.values()) {
+            if (level == PlayerPermissionLevel.Custom) continue;
+            final var preset = this.select(level);
+            if (updated.equals(preset.enabled)) return preset;
+        }
         return new BedrockPlayerPermissions(PlayerPermissionLevel.Custom, updated);
     }
 
-    boolean writeChange(final PacketWrapper packet, final PlayerAbilities expected, final PlayerAbilities current) {
-        if (current != expected || current.entityUniqueId() == -1) return false;
-        final var original = snapshot(current);
-        if (original == null || !original.canEditSelf() || original.equals(this)) return false;
+    // Keep an unacknowledged choice in the menu only, until the server replaces or changes the abilities.
+    record View(PlayerAbilities source, BedrockPlayerPermissions server, BedrockPlayerPermissions displayed) implements StorableObject {
+        static @Nullable View read(final @Nullable PlayerAbilities current, final @Nullable View pending) {
+            final var settings = current == null ? null : snapshot(current);
+            if (settings == null) return null;
+            if (pending != null && pending.source == current && pending.server.equals(settings)) return pending;
+            return new View(current, settings, settings);
+        }
+
+        boolean editable() {
+            return this.server.canEditSelf() && this.displayed.canEditSelf();
+        }
+    }
+
+    boolean writeChange(final PacketWrapper packet, final View expected, final PlayerAbilities current) {
+        if (current != expected.source || current.entityUniqueId() == -1) return false;
+        if (!expected.editable() || expected.displayed.equals(this) || !expected.server.equals(snapshot(current))) return false;
         int flags = 0;
         for (final var ability : ROWS) {
             if (this.enabled.contains(ability)) flags |= 1 << ability.getValue();

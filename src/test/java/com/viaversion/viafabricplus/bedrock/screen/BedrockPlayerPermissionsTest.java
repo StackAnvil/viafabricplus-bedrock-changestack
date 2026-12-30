@@ -73,12 +73,47 @@ final class BedrockPlayerPermissionsTest {
         final var original = BedrockPlayerPermissions.snapshot(actor);
         final var edited = original.select(PlayerPermissionLevel.Member);
         final var request = new PacketWrapperImpl(ServerboundBedrockPackets.REQUEST_PERMISSIONS, null, null);
-        assertFalse(original.writeChange(request, actor, actor));
-        assertFalse(edited.writeChange(request, actor, operator()));
+        assertFalse(original.writeChange(request, BedrockPlayerPermissions.View.read(actor, null), actor));
+        assertFalse(edited.writeChange(request, BedrockPlayerPermissions.View.read(actor, null), operator()));
         final var member = new PlayerAbilities(41, (byte) 1, (byte) 0);
-        assertFalse(original.writeChange(request, member, member));
+        assertFalse(original.writeChange(request, BedrockPlayerPermissions.View.read(member, null), member));
         actor.getOrCreateLayer(SerializedAbilitiesData_SerializedAbilitiesLayer.Base).setAbility(AbilitiesIndex.OperatorCommands, false);
-        assertFalse(edited.writeChange(request, actor, actor));
+        assertFalse(edited.writeChange(request, BedrockPlayerPermissions.View.read(actor, null), actor));
+    }
+
+    @Test
+    void customOperatorCanChangeMineAndReturnToMemberByRemovingCommands() throws Exception {
+        final var actor = new PlayerAbilities(-8589934591L, (byte) 3, (byte) 1);
+        final var layer = actor.getOrCreateLayer(SerializedAbilitiesData_SerializedAbilitiesLayer.Base);
+        layer.setAbility(AbilitiesIndex.Mine, false);
+        layer.setAbility(AbilitiesIndex.OperatorCommands, true);
+        final var restoredMine = BedrockPlayerPermissions.snapshot(actor).toggle(AbilitiesIndex.Mine);
+        assertRequest(actor, restoredMine, "067f00");
+        final var member = restoredMine.toggle(AbilitiesIndex.OperatorCommands);
+        assertRequest(actor, member, "023f00");
+        assertRequest(actor, member.select(PlayerPermissionLevel.Custom), "063f00");
+        layer.setAbility(AbilitiesIndex.OperatorCommands, false);
+        final var request = new PacketWrapperImpl(ServerboundBedrockPackets.REQUEST_PERMISSIONS, null, null);
+        assertFalse(restoredMine.writeChange(request, BedrockPlayerPermissions.View.read(actor, null), actor));
+    }
+
+    @Test
+    void pendingOperatorChoiceCanBeReversedUntilTheServerReplacesTheAbilities() {
+        final var actor = new PlayerAbilities(41, (byte) 3, (byte) 0);
+        actor.getOrCreateLayer(SerializedAbilitiesData_SerializedAbilitiesLayer.Base).setAbility(AbilitiesIndex.OperatorCommands, true);
+        final var initial = BedrockPlayerPermissions.snapshot(actor);
+        final var promoted = initial.toggle(AbilitiesIndex.Teleport);
+        assertEquals(PlayerPermissionLevel.Operator, promoted.level());
+        final var pending = new BedrockPlayerPermissions.View(actor, initial, promoted);
+        final var reopened = BedrockPlayerPermissions.View.read(actor, pending);
+        final var request = new PacketWrapperImpl(ServerboundBedrockPackets.REQUEST_PERMISSIONS, null, null);
+        assertFalse(promoted.writeChange(request, reopened, actor));
+        assertTrue(initial.writeChange(request, reopened, actor));
+        assertFalse(actor.getBooleanValue(AbilitiesIndex.Teleport));
+        final var replacement = new PlayerAbilities(41, (byte) 1, (byte) 0);
+        final var rejected = BedrockPlayerPermissions.View.read(replacement, pending);
+        assertEquals(PlayerPermissionLevel.Member, rejected.displayed().level());
+        assertFalse(promoted.writeChange(request, rejected, replacement));
     }
 
     private static PlayerAbilities operator() {
@@ -91,7 +126,7 @@ final class BedrockPlayerPermissionsTest {
 
     private static void assertRequest(final PlayerAbilities actor, final BedrockPlayerPermissions edited, final String suffix) throws Exception {
         final var request = new PacketWrapperImpl(ServerboundBedrockPackets.REQUEST_PERMISSIONS, null, null);
-        assertTrue(edited.writeChange(request, actor, actor));
+        assertTrue(edited.writeChange(request, BedrockPlayerPermissions.View.read(actor, null), actor));
         final var buffer = Unpooled.buffer();
         try {
             request.writeToBuffer(buffer);

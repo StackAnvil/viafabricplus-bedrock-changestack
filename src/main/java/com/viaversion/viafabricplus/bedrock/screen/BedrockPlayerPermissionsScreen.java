@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.screen;
 
+import com.viaversion.viafabricplus.bedrock.screen.BedrockPlayerPermissions.View;
 import com.viaversion.viafabricplus.injection.access.core.IConnection;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
@@ -49,8 +50,8 @@ public final class BedrockPlayerPermissionsScreen extends Screen {
     private final UserConnection owner;
     private final List<Button> levels = new ArrayList<>();
     private final List<Button> switches = new ArrayList<>();
-    private volatile @Nullable Snapshot latest;
-    private @Nullable Snapshot original;
+    private volatile @Nullable View latest;
+    private @Nullable View original;
     private @Nullable BedrockPlayerPermissions selection;
     private int refreshTicks;
 
@@ -101,7 +102,7 @@ public final class BedrockPlayerPermissionsScreen extends Screen {
     }
 
     private void updateControls() {
-        final boolean edit = this.original != null && this.original.settings.canEditSelf();
+        final boolean edit = this.original != null && this.original.editable();
         for (int i = 0; i < this.levels.size(); i++) {
             final var button = this.levels.get(i);
             final var level = PlayerPermissionLevel.values()[i];
@@ -145,21 +146,21 @@ public final class BedrockPlayerPermissionsScreen extends Screen {
             this.minecraft.gui.setScreen(null);
             return;
         }
-        final Snapshot snapshot = this.latest;
+        final View snapshot = this.latest;
         if (this.original != snapshot) {
             this.original = snapshot;
-            this.selection = snapshot == null ? null : snapshot.settings;
+            this.selection = snapshot == null ? null : snapshot.displayed();
             this.updateControls();
         }
         if (this.refreshTicks-- > 0) return;
         this.refreshTicks = 4;
         this.owner.getChannel().eventLoop().execute(() -> {
             final var abilities = this.abilities();
-            final var settings = abilities == null ? null : BedrockPlayerPermissions.snapshot(abilities);
-            if (settings == null) {
-                this.latest = null;
-            } else if (this.latest == null || this.latest.source != abilities || !this.latest.settings.equals(settings)) {
-                this.latest = new Snapshot(abilities, settings);
+            final var pending = this.owner.get(View.class);
+            final var view = View.read(abilities, pending);
+            if (pending != null && pending != view) this.owner.remove(View.class);
+            if (view == null || this.latest == null || this.latest.source() != abilities || !this.latest.equals(view)) {
+                this.latest = view;
             }
         });
     }
@@ -189,13 +190,16 @@ public final class BedrockPlayerPermissionsScreen extends Screen {
         final var initial = this.original;
         final var edited = this.selection;
         this.selection = null;
-        if (initial != null && edited != null && !initial.settings.equals(edited)) {
+        if (initial != null && edited != null && !initial.displayed().equals(edited)) {
             this.owner.getChannel().eventLoop().execute(() -> {
                 if (!this.owner.getChannel().isActive() || this.latest != initial) return;
                 final var current = this.abilities();
-                if (current == null || !initial.settings.equals(BedrockPlayerPermissions.snapshot(current))) return;
+                if (current == null) return;
                 final var packet = PacketWrapper.create(ServerboundBedrockPackets.REQUEST_PERMISSIONS, this.owner);
-                if (edited.writeChange(packet, initial.source, current)) packet.sendToServer(BedrockProtocol.class);
+                if (edited.writeChange(packet, initial, current)) {
+                    packet.sendToServer(BedrockProtocol.class);
+                    this.owner.put(new View(current, initial.server(), edited));
+                }
             });
         }
         this.minecraft.gui.setScreen(this.parent);
@@ -204,8 +208,5 @@ public final class BedrockPlayerPermissionsScreen extends Screen {
     @Override
     public boolean isPauseScreen() {
         return false;
-    }
-
-    private record Snapshot(PlayerAbilities source, BedrockPlayerPermissions settings) {
     }
 }
