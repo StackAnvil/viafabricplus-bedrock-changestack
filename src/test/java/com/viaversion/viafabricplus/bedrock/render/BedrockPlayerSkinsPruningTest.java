@@ -37,6 +37,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.renderer.texture.TextureManager;
+import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.Bootstrap;
 import org.junit.jupiter.api.AfterEach;
@@ -44,9 +45,14 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import sun.misc.Unsafe;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class BedrockPlayerSkinsPruningTest {
@@ -64,6 +70,29 @@ class BedrockPlayerSkinsPruningTest {
     void forgetAppearances() throws Exception {
         appearances().clear();
         previews().clear();
+    }
+
+    @Test
+    void repeatedDefaultSkinsKeepSeparatePlayersAndLeaveTheSharedTextureLoaded() throws Exception {
+        final Minecraft client = mock(Minecraft.class);
+        final TextureManager textures = mock(TextureManager.class);
+        when(client.getTextureManager()).thenReturn(textures);
+        final var first = new UUID(0, 0);
+        final var second = new UUID(1, 1);
+        final var shared = DefaultPlayerSkin.get(first).body().texturePath();
+        try (final var singleton = MinecraftFixture.use(client)) {
+            BedrockPlayerSkins.installDefault(first);
+            BedrockPlayerSkins.installDefault(second);
+            final var skin = BedrockPlayerSkins.skin(first, null);
+            final var other = BedrockPlayerSkins.skin(second, null);
+            assertEquals(shared, skin.body().texturePath());
+            assertEquals(shared, other.body().texturePath());
+            assertNotEquals(skin.body().id(), other.body().id());
+            BedrockPlayerSkins.installDefault(first);
+            assertSame(skin, BedrockPlayerSkins.skin(first, null));
+            BedrockPlayerSkins.clear();
+            verify(textures, never()).release(shared);
+        }
     }
 
     @Test

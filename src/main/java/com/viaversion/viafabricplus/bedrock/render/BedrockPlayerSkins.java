@@ -55,6 +55,7 @@ import com.viaversion.viaversion.libs.gson.JsonParser;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
@@ -151,7 +152,12 @@ public final class BedrockPlayerSkins {
         if (skin != null && skin.skinData() == null) {
             // Native draws a skin without image data, such as one the level restricts, as the default skin.
             Minecraft.getInstance().execute(() -> {
-                if (isCurrent(connection)) forget(playerUuid);
+                if (!isCurrent(connection)) return;
+                if (FeelFeature.NATIVE_PLAYER_ANIMATIONS.enabled() || FeelFeature.NATIVE_ATTACHABLES.enabled()) {
+                    installDefault(playerUuid);
+                } else {
+                    forget(playerUuid);
+                }
             });
             return;
         }
@@ -161,6 +167,20 @@ public final class BedrockPlayerSkins {
         Minecraft.getInstance().execute(() -> {
             if (isCurrent(connection)) install(playerUuid, skin);
         });
+    }
+
+    static void installDefault(final UUID playerUuid) {
+        final Appearance previous = APPEARANCES.get(playerUuid);
+        if (previous != null && previous.source == null) return;
+        forget(playerUuid);
+        final PlayerSkin fallback = DefaultPlayerSkin.get(playerUuid);
+        final boolean slim = fallback.model() == PlayerModelType.SLIM;
+        // Default textures are shared, but animation and equipment state belong to one player.
+        final Identifier id = textureId(playerUuid, "default");
+        final PlayerSkin skin = PlayerSkin.insecure(new ClientAsset.ResourceTexture(id, fallback.body().texturePath()),
+                null, null, fallback.model());
+        remember(playerUuid, new Appearance(skin, skin, id, standardGeometry(slim), slim, id, null,
+                List.of(), BedrockClassicOptions.EMPTY));
     }
 
     private static boolean isCurrent(final Connection connection) {
@@ -264,16 +284,19 @@ public final class BedrockPlayerSkins {
                         capeId,
                         List.copyOf(surfaces),
                         options(skin));
+        appearance.source = skin;
+        remember(playerUuid, appearance);
+        return playerSkin;
+    }
+
+    private static void remember(final UUID playerUuid, final Appearance appearance) {
         final var animations = BedrockClassicAssets.animations(appearance.options);
         appearance.animations = new BedrockPlayerAnimations(animations);
         animations.whenComplete((_, error) -> {
             if (error != null) LOGGER.warn("Could not load native player animations", error);
         });
-        appearance.source = skin;
         APPEARANCES.put(playerUuid, appearance);
-
-        PLAYER_BY_TEXTURE.put(bodyId, playerUuid);
-        return playerSkin;
+        PLAYER_BY_TEXTURE.put(appearance.bodyId, playerUuid);
     }
 
     public static PlayerSkin skin(final UUID playerUuid, final PlayerSkin fallback) {
@@ -582,7 +605,7 @@ public final class BedrockPlayerSkins {
         final List<Identifier> textures = new ArrayList<>();
         for (int index = 0; index < material.textureCount(); index++) {
             final String path = surface.textures().get(index);
-            final Identifier texture = index == 0 && surface.nativeBody() ? appearance.bodyId
+            final Identifier texture = index == 0 && surface.nativeBody() ? appearance.skin.body().texturePath()
                     : costumeTexture(appearance, path, BedrockPlayerControllers.Uv.IDENTITY);
             if (texture == null) {
                 unresolvedCostume(appearance, "texture", path);
@@ -976,7 +999,7 @@ public final class BedrockPlayerSkins {
         final var visibility = selection == null ? appearance.firstPersonActor.visibility() : selection.visibility();
         if (geometry != null && appearance.firstPersonModels == null) {
             final List<FirstPersonSurface> surfaces = new ArrayList<>();
-            surfaces.add(new FirstPersonSurface(BedrockGeometry.animatedModel(geometry.model(), geometry.meshes()), List.of(appearance.bodyId)));
+            surfaces.add(new FirstPersonSurface(BedrockGeometry.animatedModel(geometry.model(), geometry.meshes()), List.of(appearance.skin.body().texturePath())));
             for (final var surface : appearance.surfaces)
                 surfaces.add(new FirstPersonSurface(BedrockGeometry.animatedModel(surface.geometry().model(), surface.geometry().meshes()), List.of(surface.texture())));
             appearance.firstPersonModels = List.copyOf(surfaces);
@@ -990,7 +1013,7 @@ public final class BedrockPlayerSkins {
         final List<BedrockPlayerAttachables.Surface> attachables = nativeDrawing
                 ? BedrockPlayerAttachables.firstPerson(player, state, partialTick, items.mainHandItem, items.offHandItem, frame,
                         appearance.firstPersonActor.variables()) : List.of();
-        return new FirstPersonFrame(appearance.bodyId, visibility, camera,
+        return new FirstPersonFrame(appearance.skin.body().texturePath(), visibility, camera,
                 nativeDrawing ? draws : List.of(),
                 attachables,
                 nativeDrawing ? BedrockFirstPersonActor.root(BedrockFirstPersonActor.PLAYER_RENDER_HEIGHT, player.getScale() / 16F,
