@@ -337,6 +337,7 @@
     "features.block.MixinBedrockMovingPistonBlock",
     "features.block.MixinBedrockPistonMovingBlockEntity",
     "features.block.MixinBedrockEndGateway",
+    "features.block.MixinBedrockSpawner",
     "features.sound.MixinBedrockChannelAccess",
     "features.sound.MixinBedrockChannel",
     "features.sound.MixinBedrockPcmChannel",
