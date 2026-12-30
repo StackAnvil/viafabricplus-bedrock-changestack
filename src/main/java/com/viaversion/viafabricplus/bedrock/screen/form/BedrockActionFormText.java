@@ -38,11 +38,13 @@ final class BedrockActionFormText implements NativeUiController.Inputs {
     private final String[] values;
     private final String[] placeholders;
     private final int[] limits;
+    private final int responseSize;
 
-    private BedrockActionFormText(final String[] placeholders, final int[] limits) {
+    private BedrockActionFormText(final String[] placeholders, final int[] limits, final int responseSize) {
         this.values = new String[limits.length];
         this.placeholders = placeholders;
         this.limits = limits;
+        this.responseSize = responseSize;
     }
 
     /** Returns null when the scene has no submitted text values. */
@@ -53,15 +55,20 @@ final class BedrockActionFormText implements NativeUiController.Inputs {
         if (inputs.isEmpty() || inputs.size() > 16) throw new IllegalArgumentException("Invalid action form text inputs");
         final String[] placeholders = new String[inputs.size()];
         final int[] limits = new int[inputs.size()];
+        int responseSize = 0;
         for (int index = 0; index < inputs.size(); index++) {
             final var input = inputs.get(index).getAsJsonObject();
             final int limit = input.get("max_length").getAsBigDecimal().intValueExact();
             if (input.get("index").getAsBigDecimal().intValueExact() != index || limit < 0 || limit > 100)
                 throw new IllegalArgumentException("Invalid action form text input");
+            if (!input.has("local") || !input.get("local").getAsBoolean()) {
+                if (index != responseSize) throw new IllegalArgumentException("Submitted input follows a local editor");
+                responseSize++;
+            }
             limits[index] = limit;
             placeholders[index] = input.has("placeholder") ? input.get("placeholder").getAsString() : "";
         }
-        return new BedrockActionFormText(placeholders, limits);
+        return new BedrockActionFormText(placeholders, limits, responseSize);
     }
 
     @Override
@@ -99,8 +106,8 @@ final class BedrockActionFormText implements NativeUiController.Inputs {
 
     CompoundTag response() {
         final ListTag values = new ListTag();
-        final byte[] set = new byte[this.values.length];
-        for (int index = 0; index < this.values.length; index++) {
+        final byte[] set = new byte[this.responseSize];
+        for (int index = 0; index < this.responseSize; index++) {
             values.add(StringTag.valueOf(this.text(index)));
             set[index] = (byte) (this.values[index] == null ? 0 : 1);
         }

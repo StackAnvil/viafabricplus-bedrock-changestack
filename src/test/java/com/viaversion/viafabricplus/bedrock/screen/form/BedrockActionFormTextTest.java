@@ -173,6 +173,21 @@ final class BedrockActionFormTextTest {
     }
 
     @Test
+    void localEditorsStayEditableWithoutSendingTheirContents() {
+        final var text = BedrockActionFormText.parse("""
+            {"text_inputs":[{"index":0,"max_length":0},{"index":1,"max_length":40,"local":true},
+              {"index":2,"max_length":40,"local":true}]}
+            """);
+        text.setText(1, "red");
+        text.setText(2, "fox");
+        assertEquals("red", text.text(1));
+        assertEquals("fox", text.text(2));
+        final ListTag empty = new ListTag();
+        empty.add(StringTag.valueOf(""));
+        assertEquals(response(empty, 0), text.response());
+    }
+
+    @Test
     void rejectsTextBeyondThePresentedLimit() {
         final var text = BedrockActionFormText.parse("""
             {"text_inputs":[{"index":0,"max_length":3,"placeholder":"search..."}]}
