@@ -35,6 +35,7 @@ final class NativeUiSceneTest {
         final String scene = """
                 {"format":1,"root":{"name":"server_form.main","children":[
                   {"type":"custom","renderer":"web_view_renderer"},
+                  {"type":"custom","renderer":"animated_gif_renderer","property_bag":{"#gif_path":"textures/ui/sample.gif"}},
                   {"type":"custom","renderer":"debug_screen_renderer"},
                   {"type":"custom","renderer":"editor_gizmo_renderer"},
                   {"type":"custom","renderer":"editor_compass_renderer"},

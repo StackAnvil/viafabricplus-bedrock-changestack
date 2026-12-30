@@ -31,9 +31,10 @@ import java.util.Set;
 /** Adapts the client renderer registry and the protocol's JSON trees to the layout engine. */
 public final class NativeUiScene extends UiScene {
     // The retail web view is disabled. Debug and editor overlays need their own active
-    // screens. Other hosts retain the controls in layout without drawing the overlays.
+    // screens. GIFs use client-managed files for store and event art. A server form cannot
+    // supply that file through a pack texture or grant access to a local path.
     private static final Set<String> INACTIVE_OVERLAYS = Set.of(
-            "web_view_renderer", "debug_screen_renderer",
+            "web_view_renderer", "debug_screen_renderer", "animated_gif_renderer",
             "editor_gizmo_renderer", "editor_compass_renderer", "editor_volume_highlight_renderer");
 
     public NativeUiScene(final Node root) {
