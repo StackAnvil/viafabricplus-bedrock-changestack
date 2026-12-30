@@ -27,12 +27,37 @@ import net.minecraft.client.renderer.blockentity.BeaconRenderer;
 import net.minecraft.client.renderer.blockentity.TheEndGatewayRenderer;
 import net.minecraft.world.level.block.entity.TheEndGatewayBlockEntity;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Constant;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;
 
 @Mixin(TheEndGatewayRenderer.class)
 public abstract class MixinBedrockGatewayRenderer {
+    @Unique
+    private static final int BEDROCK_BEAM_HEIGHT = 128;
+
+    @ModifyExpressionValue(method = "extractRenderState", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;getMaxY()I"))
+    private int viaFabricPlusBedrock$spawnHeight(final int height) {
+        return BedrockInputPermissions.isBedrockConnection() ? BEDROCK_BEAM_HEIGHT : height;
+    }
+
+    @ModifyConstant(method = "extractRenderState", constant = @Constant(doubleValue = 50D))
+    private double viaFabricPlusBedrock$cooldownHeight(final double height) {
+        return BedrockInputPermissions.isBedrockConnection() ? BEDROCK_BEAM_HEIGHT : height;
+    }
+
+    @ModifyArg(method = "extractRenderState", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/entity/TheEndGatewayBlockEntity;getSpawnPercent(F)F"))
+    private float viaFabricPlusBedrock$spawnTick(final float partialTick) {
+        return BedrockInputPermissions.isBedrockConnection() ? 0F : partialTick;
+    }
+
+    @ModifyArg(method = "extractRenderState", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/entity/TheEndGatewayBlockEntity;getCooldownPercent(F)F"))
+    private float viaFabricPlusBedrock$cooldownTick(final float partialTick) {
+        return BedrockInputPermissions.isBedrockConnection() ? 0F : partialTick;
+    }
+
     @ModifyExpressionValue(method = "extractRenderState", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/entity/TheEndGatewayBlockEntity;isSpawning()Z"), require = 4)
     private boolean viaFabricPlusBedrock$preferCooldown(final boolean spawning, final TheEndGatewayBlockEntity gateway) {
         return spawning && !(gateway.isCoolingDown() && BedrockInputPermissions.isBedrockConnection());
