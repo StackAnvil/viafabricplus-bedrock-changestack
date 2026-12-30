@@ -25,13 +25,23 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.render.BedrockRidingAnchors;
+import com.viaversion.viafabricplus.bedrock.render.BlockSeatPayload;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(Entity.class)
 public abstract class MixinBedrockRidingPosition {
+    // A link and its removal can both arrive before the next avatar render.
+    @Inject(method = "startRiding(Lnet/minecraft/world/entity/Entity;ZZ)Z", at = @At("RETURN"))
+    private void leaveBlockSeatOnMount(final Entity vehicle, final boolean force, final boolean broadcast,
+                                       final CallbackInfoReturnable<Boolean> cir) {
+        if (cir.getReturnValueZ()) BlockSeatPayload.mounted((Entity) (Object) this);
+    }
+
     @WrapOperation(method = "positionRider(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/entity/Entity$MoveFunction;)V",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;getPassengerRidingPosition(Lnet/minecraft/world/entity/Entity;)Lnet/minecraft/world/phys/Vec3;"))
     private Vec3 nativePassengerAnchor(final Entity vehicle, final Entity passenger, final Operation<Vec3> original) {

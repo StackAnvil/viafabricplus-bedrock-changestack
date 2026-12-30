@@ -66,6 +66,10 @@ public record BlockSeatPayload(UUID uuid) implements CustomPacketPayload {
         }
     }
 
+    public static void mounted(final Entity actor) {
+        if (actor instanceof Avatar player) RIDERS.remove(player);
+    }
+
     public static boolean riding(final Avatar player) {
         if (player.isPassenger() || player.isRemoved()) RIDERS.remove(player);
         return RIDERS.contains(player);
@@ -103,6 +107,7 @@ public record BlockSeatPayload(UUID uuid) implements CustomPacketPayload {
             living.yHeadRotO = yaw;
             living.yBodyRot = yaw;
             living.yBodyRotO = yaw;
+            if (living instanceof SpawnBodyYawPayload.BodyControl control) control.viaFabricPlusBedrock$initializeBodyYaw();
         } else if (actor instanceof Interaction proxy) {
             SpawnBodyYawPayload.clear(proxy);
         }

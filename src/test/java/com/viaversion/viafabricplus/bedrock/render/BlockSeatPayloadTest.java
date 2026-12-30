@@ -67,6 +67,16 @@ final class BlockSeatPayloadTest {
     }
 
     @Test
+    void aRideBetweenFramesClearsTheBlockPoseBeforeDismount() {
+        final Avatar player = mock(Avatar.class);
+        final UUID id = UUID.randomUUID();
+        when(player.getUUID()).thenReturn(id);
+        new BlockSeatPayload.Posture(id, true).apply(player);
+        BlockSeatPayload.mounted(player);
+        assertFalse(BlockSeatPayload.riding(player));
+    }
+
+    @Test
     void finishesThePendingMoveAndReplacesThePreviousBodyAndHeadAngles() {
         final var actor = mock(LivingEntity.class);
         final var uuid = UUID.randomUUID();
