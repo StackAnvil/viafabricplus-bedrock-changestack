@@ -37,9 +37,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.renderer.texture.TextureManager;
-import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.Bootstrap;
+import net.minecraft.world.entity.player.PlayerModelType;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -77,9 +77,9 @@ class BedrockPlayerSkinsPruningTest {
         final Minecraft client = mock(Minecraft.class);
         final TextureManager textures = mock(TextureManager.class);
         when(client.getTextureManager()).thenReturn(textures);
-        final var first = new UUID(0, 0);
-        final var second = new UUID(1, 1);
-        final var shared = DefaultPlayerSkin.get(first).body().texturePath();
+        final var first = UUID.fromString("a683d39f-622c-4c13-9661-867ab7009270");
+        final var second = UUID.fromString("9b5850bd-52ba-4b68-9314-ce3590ac8ec2");
+        final var shared = Identifier.withDefaultNamespace("textures/entity/player/wide/kai.png");
         try (final var singleton = MinecraftFixture.use(client)) {
             BedrockPlayerSkins.installDefault(first);
             BedrockPlayerSkins.installDefault(second);
@@ -87,6 +87,12 @@ class BedrockPlayerSkinsPruningTest {
             final var other = BedrockPlayerSkins.skin(second, null);
             assertEquals(shared, skin.body().texturePath());
             assertEquals(shared, other.body().texturePath());
+            assertEquals(PlayerModelType.WIDE, skin.model());
+            final var slim = UUID.fromString("6ae6906a-98be-4e85-9509-7dbbf84c25d3");
+            BedrockPlayerSkins.installDefault(slim);
+            final var noor = BedrockPlayerSkins.skin(slim, null);
+            assertEquals(Identifier.withDefaultNamespace("textures/entity/player/slim/noor.png"), noor.body().texturePath());
+            assertEquals(PlayerModelType.SLIM, noor.model());
             assertNotEquals(skin.body().id(), other.body().id());
             BedrockPlayerSkins.installDefault(first);
             assertSame(skin, BedrockPlayerSkins.skin(first, null));

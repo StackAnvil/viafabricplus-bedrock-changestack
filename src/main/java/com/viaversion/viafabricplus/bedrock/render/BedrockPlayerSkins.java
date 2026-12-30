@@ -55,7 +55,6 @@ import com.viaversion.viaversion.libs.gson.JsonParser;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
@@ -169,15 +168,35 @@ public final class BedrockPlayerSkins {
         });
     }
 
+    // Bedrock 1.26.70.3 selects one model per character, including its arm width.
+    private record DefaultSkin(Identifier texture, PlayerModelType model) {
+        DefaultSkin(final String name, final PlayerModelType model) {
+            this(Identifier.withDefaultNamespace("textures/entity/player/"
+                    + (model == PlayerModelType.SLIM ? "slim/" : "wide/") + name + ".png"), model);
+        }
+    }
+
+    private static final List<DefaultSkin> DEFAULT_SKINS = List.of(
+            new DefaultSkin("alex", PlayerModelType.SLIM),
+            new DefaultSkin("noor", PlayerModelType.SLIM),
+            new DefaultSkin("ari", PlayerModelType.WIDE),
+            new DefaultSkin("sunny", PlayerModelType.SLIM),
+            new DefaultSkin("makena", PlayerModelType.SLIM),
+            new DefaultSkin("efe", PlayerModelType.SLIM),
+            new DefaultSkin("zuri", PlayerModelType.WIDE),
+            new DefaultSkin("kai", PlayerModelType.WIDE),
+            new DefaultSkin("steve", PlayerModelType.WIDE));
+
     static void installDefault(final UUID playerUuid) {
         final Appearance previous = APPEARANCES.get(playerUuid);
         if (previous != null && previous.source == null) return;
         forget(playerUuid);
-        final PlayerSkin fallback = DefaultPlayerSkin.get(playerUuid);
+        final int index = Integer.remainderUnsigned(playerUuid.toString().hashCode(), DEFAULT_SKINS.size());
+        final DefaultSkin fallback = DEFAULT_SKINS.get(index);
         final boolean slim = fallback.model() == PlayerModelType.SLIM;
         // Default textures are shared, but animation and equipment state belong to one player.
         final Identifier id = textureId(playerUuid, "default");
-        final PlayerSkin skin = PlayerSkin.insecure(new ClientAsset.ResourceTexture(id, fallback.body().texturePath()),
+        final PlayerSkin skin = PlayerSkin.insecure(new ClientAsset.ResourceTexture(id, fallback.texture()),
                 null, null, fallback.model());
         remember(playerUuid, new Appearance(skin, skin, id, standardGeometry(slim), slim, id, null,
                 List.of(), BedrockClassicOptions.EMPTY));
