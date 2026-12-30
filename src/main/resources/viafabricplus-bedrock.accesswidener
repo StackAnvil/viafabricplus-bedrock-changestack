@@ -21,3 +21,5 @@ accessible field net/minecraft/world/entity/animal/wolf/Wolf shakeAnimO F
 accessible field net/minecraft/world/entity/animal/sheep/Sheep eatAnimationTick I
 accessible field net/minecraft/client/gui/screens/inventory/AbstractContainerScreen isQuickCrafting Z
 accessible field net/minecraft/client/renderer/rendertype/RenderType nonOitPipeline Lcom/mojang/blaze3d/pipeline/RenderPipeline;
+
+accessible field net/minecraft/world/level/BaseSpawner nextSpawnData Lnet/minecraft/world/level/SpawnData;

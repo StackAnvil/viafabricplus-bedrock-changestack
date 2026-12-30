@@ -167,6 +167,7 @@
     "features.render.MixinBedrockCloudFog",
     "features.render.MixinBedrockCloudPipelines",
     "features.render.MixinBedrockCloudRenderer",
+    "features.render.MixinBedrockSpawnerRenderer",
     "features.render.MixinBedrockNameTags",
     "features.render.MixinBedrockNameTagMetadata",
     "features.render.MixinBedrockNameTagRenderer",
