@@ -794,6 +794,32 @@ final class NativeUiSceneScreenInteractionTest {
         });
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void tabNavigatesRightOnButtonListsEvenWithShift(final boolean horizontal) throws Exception {
+        final var root = control("panel", 200, 100, 0);
+        final var buttons = new JsonArray();
+        for (int index = 0; index < 3; index++) {
+            final var button = control("button", horizontal ? 50 : 108, 32, horizontal ? 0 : index * 32);
+            button.getAsJsonArray("offset").set(0, new JsonPrimitive(horizontal ? 10 + 65 * index : 46));
+            button.addProperty("focus_enabled", true);
+            button.addProperty("action", index);
+            buttons.add(button);
+        }
+        root.add("children", buttons);
+        final var envelope = new JsonObject();
+        envelope.addProperty("format", 1);
+        envelope.add("root", root);
+        final var controller = new Controller(NativeUiController.Activation.STAY, NativeUiScene.parse(envelope.toString(), Set.of()).root());
+        withScreen(controller, (game, screen) -> {
+            screen.setFocused(screen.getChildAt(100, 16).orElseThrow());
+            final int modifiers = horizontal ? InputConstants.MOD_SHIFT : 0;
+            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_TAB, 0, modifiers, false)));
+            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 0, 0, false)));
+            assertEquals(List.of(horizontal ? 2 : 1), controller.responses);
+        });
+    }
+
     @Test
     void actionFormKeepsArrowSelectionAndScrollUntilEnterActivatesTheButton() throws Exception {
         final var controller = scrollingButtons();

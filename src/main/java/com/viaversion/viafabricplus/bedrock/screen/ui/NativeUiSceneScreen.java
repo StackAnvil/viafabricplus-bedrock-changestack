@@ -677,11 +677,10 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
             this.refreshScene();
             return true;
         }
-        // A button-only Bedrock form uses arrows and Enter. Java would traverse buttons with
-        // Tab, activate with Space, or reveal the focused action again after unrelated keys.
+        // A button-only form uses horizontal focus navigation for Tab, not Java widget order.
         if (this.controller.inputs() == null && switch (event.key()) {
-            case InputConstants.KEY_TAB, InputConstants.KEY_SPACE, InputConstants.KEY_PAGEUP,
-                InputConstants.KEY_PAGEDOWN, InputConstants.KEY_HOME, InputConstants.KEY_END -> true;
+            case InputConstants.KEY_SPACE, InputConstants.KEY_PAGEUP, InputConstants.KEY_PAGEDOWN,
+                InputConstants.KEY_HOME, InputConstants.KEY_END -> true;
             default -> false;
         }) return true;
         if (!(this.getFocused() instanceof NativeInput) && (event.key() == InputConstants.KEY_PAGEUP || event.key() == InputConstants.KEY_PAGEDOWN
@@ -711,6 +710,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
             case InputConstants.KEY_DOWN -> ScreenDirection.DOWN;
             case InputConstants.KEY_LEFT -> ScreenDirection.LEFT;
             case InputConstants.KEY_RIGHT -> ScreenDirection.RIGHT;
+            case InputConstants.KEY_TAB -> this.controller.inputs() == null ? ScreenDirection.RIGHT : null;
             default -> null;
         };
         if (direction != null) {
