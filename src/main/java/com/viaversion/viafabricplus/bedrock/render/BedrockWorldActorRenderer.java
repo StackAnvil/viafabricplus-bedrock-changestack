@@ -88,7 +88,6 @@ import com.viaversion.viafabricplus.bedrock.render.BedrockDynamicTexture;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.Avatar;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.equine.Llama;
 import net.minecraft.world.entity.decoration.ArmorStand;
@@ -165,7 +164,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         if (!nativeMobs && !(entity instanceof ArmorStand)) return false;
         final var snapshot = BedrockActorState.state(entity.getUUID());
         if (accepted == null || snapshot == null || !entity.isAlive() || entity.isInvisible()
-                || entity instanceof Avatar) return false;
+                || entity instanceof Player) return false;
         // The tripod has no Java model. Its armor stand only carries the actor's position and interactions.
         if (!nativeMobs && !"minecraft:tripod_camera".equals(snapshot.identifier())) return false;
         if (entity instanceof LivingEntity living) {
