@@ -84,8 +84,8 @@ public final class BedrockPlayerModes {
         if (!matches(player, message) || latest != null && message.sequence() <= latest.sequence()) return;
         latest = message;
         applyAbilities(player, message.state());
+        applyUpdateEffects(player, message);
         if (message.change()) {
-            applyModeEffects(player, message.state().eventMode());
             BedrockPhysicalReplay.mode(message);
         } else {
             BedrockPhysicalReplay.modeSnapshot(message);
@@ -133,7 +133,17 @@ public final class BedrockPlayerModes {
 
     public static void restoreUpdate(final LocalPlayer player, final PlayerModeMessage message) {
         restoreSnapshot(player, message.state());
-        if (message.change()) applyModeEffects(player, message.state().eventMode());
+        applyUpdateEffects(player, message);
+    }
+
+    private static void applyUpdateEffects(final LocalPlayer player, final PlayerModeMessage message) {
+        if (message.change()) {
+            applyModeEffects(player, message.state().eventMode());
+        } else if (player.getAbilities().flying && player.getAbilities().mayfly && player.onGround() && javaMode(message.state()).isCreative()) {
+            // A server grant starts a hover. Java would treat the previous floor contact as a landing.
+            player.setOnGround(false);
+            clearVerticalContact(player);
+        }
     }
 
     public static void applyEvent(final LocalPlayer player, final PlayerModeMessage message) {
@@ -207,9 +217,13 @@ public final class BedrockPlayerModes {
         if (mode != 6) return;
         player.setOnGround(false);
         player.horizontalCollision = false;
+        player.minorHorizontalCollision = false;
+        clearVerticalContact(player);
+    }
+
+    private static void clearVerticalContact(final LocalPlayer player) {
         player.verticalCollision = false;
         player.verticalCollisionBelow = false;
-        player.minorHorizontalCollision = false;
         final Vec3 motion = player.getDeltaMovement();
         if (motion.y < 0 && motion.y > -.0801F) player.setDeltaMovement(motion.x, 0, motion.z);
     }

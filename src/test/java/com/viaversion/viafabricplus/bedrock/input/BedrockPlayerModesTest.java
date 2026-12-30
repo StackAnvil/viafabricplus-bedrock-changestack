@@ -164,6 +164,32 @@ class BedrockPlayerModesTest {
     }
 
     @Test
+    void creativeFlightGrantClearsFloorContactWithoutCancelingHorizontalMotion() {
+        final var player = mock(LocalPlayer.class);
+        final var abilities = new Abilities();
+        when(player.getAbilities()).thenReturn(abilities);
+        when(player.onGround()).thenReturn(true);
+        when(player.getDeltaMovement()).thenReturn(new Vec3(.4, -.0784, .7));
+        player.horizontalCollision = player.verticalCollision = player.verticalCollisionBelow = true;
+        final var incoming = new PlayerAbilities(10, (byte) 1, (byte) 0);
+        final var base = incoming.getOrCreateLayer(SerializedAbilitiesData_SerializedAbilitiesLayer.Base);
+        base.setAbility(AbilitiesIndex.Flying, true);
+        final var uuid = UUID.randomUUID();
+        try (var ignored = PhysicalReplayContext.enter(null, null, Set.of(player))) {
+            BedrockPlayerModes.restoreUpdate(player, new PlayerModeMessage(10, uuid, uuid, 1,
+                    PlayerModeMessage.State.capture(1, 0, 0, incoming), false, null));
+            verify(player, never()).setOnGround(false);
+            base.setAbility(AbilitiesIndex.MayFly, true);
+            BedrockPlayerModes.restoreUpdate(player, new PlayerModeMessage(10, uuid, uuid, 2,
+                    PlayerModeMessage.State.capture(1, 0, 0, incoming), false, null));
+            verify(player).setOnGround(false);
+            verify(player).setDeltaMovement(.4, 0, .7);
+            assertTrue(abilities.flying && player.horizontalCollision);
+            assertFalse(player.verticalCollision || player.verticalCollisionBelow);
+        }
+    }
+
+    @Test
     void spectatorClearsCollisionFlagsAndOnlyClampsSmallNegativeVerticalMotion() {
         final var player = mock(LocalPlayer.class);
         for (double y : new double[]{-.2, -.0801F, Math.nextUp((double) -.0801F), -.01, -0.0, .01}) {
