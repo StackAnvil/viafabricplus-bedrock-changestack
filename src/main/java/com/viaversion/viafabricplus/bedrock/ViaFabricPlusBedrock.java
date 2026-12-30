@@ -136,6 +136,7 @@ import net.raphimc.viabedrock.protocol.provider.StoreOfferProvider;
 import net.raphimc.viabedrock.protocol.provider.ResourcePackDownloadProvider;
 import com.viaversion.viafabricplus.bedrock.appearance.ViaFabricPlusEmoteProvider;
 import com.viaversion.viafabricplus.bedrock.screen.BedrockStoreOfferScreen;
+import com.viaversion.viafabricplus.bedrock.features.friends.BedrockRichPresence;
 import com.viaversion.viafabricplus.bedrock.input.BedrockRenderedRotation;
 import com.viaversion.viafabricplus.bedrock.resourcepack.ViaFabricPlusResourcePackDownloadProvider;
 import org.apache.logging.log4j.LogManager;
@@ -421,6 +422,7 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         providers.use(StoreOfferProvider.class, new BedrockStoreOfferScreen.Provider(providers.get(StoreOfferProvider.class)));
         Via.getManager().getProviders().use(CameraRotationProvider.class, new BedrockRenderedRotation());
         ClientTickEvents.END_CLIENT_TICK.register(BedrockRenderedRotation::tick);
+        ClientTickEvents.END_CLIENT_TICK.register(new BedrockRichPresence()::tick);
         Via.getManager().getProviders().use(ResourcePackDownloadProvider.class, new ViaFabricPlusResourcePackDownloadProvider());
     }
 

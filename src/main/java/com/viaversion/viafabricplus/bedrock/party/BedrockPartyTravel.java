@@ -70,6 +70,10 @@ public final class BedrockPartyTravel {
 
     private BedrockPartyTravel() {}
 
+    public static boolean inRealm() {
+        return connected != null && connected.type() == BedrockPartyDestination.Type.Realm;
+    }
+
     public static boolean following() {
         return follow;
     }

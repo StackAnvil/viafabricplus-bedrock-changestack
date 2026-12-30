@@ -53,8 +53,8 @@ public final class BedrockFriendsService {
 
     private static final URI DIRECTORY = URI.create("https://sessiondirectory.xboxlive.com/");
     private static final URI RTA = URI.create("wss://rta.xboxlive.com/connect");
-    private static final String SCID = "4fc10100-5f7a-4470-899b-280835760c07";
-    private static final HttpClient HTTP =
+    static final String SCID = "4fc10100-5f7a-4470-899b-280835760c07";
+    static final HttpClient HTTP =
             HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
     private static final AtomicReference<JoinedWorld> CURRENT_WORLD = new AtomicReference<>();
 

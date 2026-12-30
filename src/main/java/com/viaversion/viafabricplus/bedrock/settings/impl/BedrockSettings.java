@@ -61,6 +61,7 @@ public final class BedrockSettings {
 
     private final BooleanSetting replaceDefaultPort;
     private final BooleanSetting muteEmoteChat;
+    private final BooleanSetting shareServerPresence;
     private final BooleanSetting alwaysUseJavaHand;
     private final BooleanSetting nativeLighting;
     private final BooleanSetting allowCameraShake;
@@ -95,6 +96,7 @@ public final class BedrockSettings {
         this.replaceDefaultPort = group.registerBoolean("replace_default_port", true);
         this.resourcePackDownloads = group.registerEnum("resource_pack_downloads", ResourcePackDownloads.ASK);
         this.muteEmoteChat = group.registerBoolean("mute_emote_chat", false);
+        this.shareServerPresence = group.registerBoolean("share_server_presence", false);
         this.alwaysUseJavaHand = group.registerBoolean("always_use_java_hand", false);
         this.nativeLighting = group.registerBoolean("native_lighting", true);
         this.allowCameraShake = group.registerBoolean("allow_camera_shake", true);
@@ -211,6 +213,10 @@ public final class BedrockSettings {
 
     public BooleanSetting alwaysUseJavaHand() {
         return this.alwaysUseJavaHand;
+    }
+
+    public BooleanSetting shareServerPresence() {
+        return this.shareServerPresence;
     }
 
     public BooleanSetting muteEmoteChat() {
