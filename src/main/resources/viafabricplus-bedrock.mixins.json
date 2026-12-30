@@ -336,6 +336,7 @@
     "features.inventory.MixinBedrockCommandMinecartScreen",
     "features.block.MixinBedrockMovingPistonBlock",
     "features.block.MixinBedrockPistonMovingBlockEntity",
+    "features.block.MixinBedrockGatewayRenderer",
     "features.block.MixinBedrockEndGateway",
     "features.block.MixinBedrockSpawner",
     "features.sound.MixinBedrockChannelAccess",
