@@ -23,8 +23,7 @@ package com.viaversion.viafabricplus.bedrock.render;
 
 import com.google.common.collect.MapMaker;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
-import java.util.Collections;
-import java.util.Set;
+import java.util.Map;
 import java.util.UUID;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -46,7 +45,28 @@ public record BlockSeatPayload(UUID uuid) implements CustomPacketPayload {
             buffer -> new BlockSeatPayload(buffer.readUUID()));
 
     // Bind the pose to this spawn. A returning player can reuse the same UUID.
-    private static final Set<Avatar> RIDERS = Collections.newSetFromMap(new MapMaker().weakKeys().makeMap());
+    private static final Map<Avatar, Boolean> SEATS = new MapMaker().weakKeys().makeMap();
+
+    record SeatState(UUID uuid, byte emote) implements CustomPacketPayload {
+        private static final Type<SeatState> TYPE = new Type<>(Identifier.parse("viabedrock:block_seat_state"));
+        static final StreamCodec<RegistryFriendlyByteBuf, SeatState> CODEC = CustomPacketPayload.codec(
+                (payload, buffer) -> buffer.writeUUID(payload.uuid).writeByte(payload.emote),
+                buffer -> new SeatState(buffer.readUUID(), buffer.readByte()));
+
+        void apply(final Entity actor) {
+            if (!(actor instanceof Avatar player) || !this.uuid.equals(player.getUUID()) || player.isRemoved()) return;
+            switch (this.emote) {
+                case -1 -> SEATS.remove(player);
+                case 0, 2 -> SEATS.put(player, false);
+                case 1 -> SEATS.put(player, true);
+            }
+        }
+
+        @Override
+        public Type<SeatState> type() {
+            return TYPE;
+        }
+    }
 
     record Posture(UUID uuid, boolean riding) implements CustomPacketPayload {
         private static final Type<Posture> TYPE = new Type<>(Identifier.parse("viabedrock:block_seat_pose"));
@@ -55,9 +75,7 @@ public record BlockSeatPayload(UUID uuid) implements CustomPacketPayload {
                 buffer -> new Posture(buffer.readUUID(), buffer.readBoolean()));
 
         void apply(final Entity actor) {
-            if (!(actor instanceof Avatar player) || !this.uuid.equals(player.getUUID()) || player.isRemoved()) return;
-            if (this.riding) RIDERS.add(player);
-            else RIDERS.remove(player);
+            new SeatState(this.uuid, (byte) (this.riding ? 1 : -1)).apply(actor);
         }
 
         @Override
@@ -67,15 +85,26 @@ public record BlockSeatPayload(UUID uuid) implements CustomPacketPayload {
     }
 
     public static void mounted(final Entity actor) {
-        if (actor instanceof Avatar player) RIDERS.remove(player);
+        if (actor instanceof Avatar player) SEATS.remove(player);
+    }
+
+    public static boolean seated(final Avatar player) {
+        if (player.isPassenger() || player.isRemoved()) SEATS.remove(player);
+        return SEATS.containsKey(player);
     }
 
     public static boolean riding(final Avatar player) {
-        if (player.isPassenger() || player.isRemoved()) RIDERS.remove(player);
-        return RIDERS.contains(player);
+        return seated(player) && Boolean.TRUE.equals(SEATS.get(player));
     }
 
     public static void register() {
+        PayloadTypeRegistry.clientboundPlay().register(SeatState.TYPE, SeatState.CODEC);
+        ClientPlayConnectionEvents.INIT.register((listener, client) ->
+                ClientPlayNetworking.registerReceiver(SeatState.TYPE, (payload, context) -> {
+                    if (client.getConnection() == listener && client.level != null && BedrockInputPermissions.isBedrockConnection()) {
+                        payload.apply(client.level.getEntity(payload.uuid));
+                    }
+                }));
         PayloadTypeRegistry.clientboundPlay().register(Posture.TYPE, Posture.CODEC);
         ClientPlayConnectionEvents.INIT.register((listener, client) ->
                 ClientPlayNetworking.registerReceiver(Posture.TYPE, (payload, context) -> {

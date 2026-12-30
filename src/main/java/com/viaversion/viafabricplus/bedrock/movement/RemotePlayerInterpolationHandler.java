@@ -77,12 +77,14 @@ public final class RemotePlayerInterpolationHandler implements InterpolationHand
             this.releaseNative();
             return false;
         }
+        // The paired Java head packet arrives first. Calling lerpHeadTo again schedules
+        // three more Java turns, overwriting the final Bedrock head angle in aiStep.
+        this.player.lerpHeadSteps = 0;
         if (movement.riding()) {
             // A resolved vehicle owns seat placement. MovePlayer writes the rider angles directly.
             this.cancel();
             this.applyRotation(movement.rotation().x(), movement.rotation().y());
             this.player.setYHeadRot(movement.rotation().z());
-            this.player.lerpHeadTo(movement.rotation().z());
             return true;
         }
         final boolean continuing = this.validContext() && movement.lifetime().equals(this.lifetime);
@@ -107,8 +109,6 @@ public final class RemotePlayerInterpolationHandler implements InterpolationHand
                     movement.position().y() - this.previousEye.y(), movement.position().z() - this.previousEye.z()));
         }
         this.nativeInterpolation.receive(movement);
-        // Every legacy head packet for these sources precedes its paired position packet.
-        this.player.lerpHeadTo(this.player.getYHeadRot());
         if (movement.mode() == 1 || movement.mode() == 2 || movement.mode() == 3) {
             this.applyRotation(movement.rotation().x(), movement.mode() == 3 ? this.player.getYRot() : movement.rotation().y());
         }

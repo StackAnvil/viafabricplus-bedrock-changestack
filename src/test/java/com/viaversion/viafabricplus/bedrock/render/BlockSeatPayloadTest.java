@@ -48,6 +48,25 @@ final class BlockSeatPayloadTest {
     }
 
     @Test
+    void uprightSeatRetainsBodyControlUntilTheSeatIsRemoved() {
+        final Avatar player = mock(Avatar.class);
+        final UUID id = UUID.randomUUID();
+        when(player.getUUID()).thenReturn(id);
+        final var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
+        try {
+            buffer.writeUUID(id).writeByte(0);
+            BlockSeatPayload.SeatState.CODEC.decode(buffer).apply(player);
+            assertTrue(BlockSeatPayload.seated(player));
+            assertFalse(BlockSeatPayload.riding(player));
+            buffer.writeUUID(id).writeByte(-1);
+            BlockSeatPayload.SeatState.CODEC.decode(buffer).apply(player);
+            assertFalse(BlockSeatPayload.seated(player));
+        } finally {
+            buffer.release();
+        }
+    }
+
+    @Test
     void poseEndsOnDismountReplacementOrARealRide() {
         final UUID id = UUID.randomUUID();
         final Avatar player = mock(Avatar.class);

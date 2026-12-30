@@ -125,6 +125,7 @@ class RemotePlayerInterpolationHandlerTest {
             final var head = new RemotePlayerMovement(17, f.uuid, f.lifetime, 3, false,
                     new Position3f(37, 123, 19), new Position3f(-22.75F, 135, -135.25F), 1.62001F, (short) 0, 0, false,
                     new RemotePlayerMovement.JavaTarget(false, 0, 0, 0, 0, -22.5F, false));
+            f.player.lerpHeadSteps = 3;
             assertTrue(f.handler.receive(head));
             assertEquals(-22.75F, f.player.getXRot());
             verify(f.player).setYRot(0F);
@@ -136,7 +137,7 @@ class RemotePlayerInterpolationHandlerTest {
             assertEquals(1.5D, f.position.get().x);
             assertFalse(f.handler.hasActiveInterpolation());
             verify(f.host, never()).interpolateTo(any(), anyFloat(), anyFloat(), anyBoolean());
-            verify(f.player).lerpHeadTo(0F);
+            assertEquals(0, f.player.lerpHeadSteps);
         }
     }
 

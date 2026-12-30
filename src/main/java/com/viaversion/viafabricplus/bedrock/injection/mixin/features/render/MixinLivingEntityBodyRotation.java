@@ -23,6 +23,7 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
 import com.viaversion.viafabricplus.bedrock.movement.RemotePlayerInterpolationHandler;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
+import com.viaversion.viafabricplus.bedrock.render.BlockSeatPayload;
 import com.viaversion.viafabricplus.bedrock.render.SpawnBodyYawPayload;
 import net.pistonmaster.stackanvil.actors.BedrockPlayerBodyRotation;
 import net.minecraft.client.player.RemotePlayer;
@@ -58,7 +59,7 @@ public abstract class MixinLivingEntityBodyRotation implements SpawnBodyYawPaylo
             player.yBodyRot = BedrockPlayerBodyRotation.tick(body, player.getYRot(),
                     displacement == null ? (float) player.getX() - (float) player.xo : displacement.x(),
                     displacement == null ? (float) player.getZ() - (float) player.zo : displacement.z(),
-                    player.getSwingAnimation(1F) > 0F, player.isPassenger());
+                    player.getSwingAnimation(1F) > 0F, player.isPassenger() || BlockSeatPayload.seated(player));
             if (interpolation != null) interpolation.finishBodyTick();
             ci.cancel();
         }
