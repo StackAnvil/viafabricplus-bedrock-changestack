@@ -39,6 +39,12 @@ public final class BedrockRidingAnchors implements StorableObject {
 
     public static void update(final UserConnection connection, final Entity passenger) {
         BedrockRidingAnchors store = connection.get(BedrockRidingAnchors.class);
+        // Translation can run a tick ahead of Java's passenger list. Keep the old seat until removeVehicle.
+        if (passenger.mountEntityRuntimeId() == -1) {
+            if (store != null) store.anchors.computeIfPresent(passenger.javaId(),
+                    (_, anchor) -> anchor.passenger().equals(passenger.javaUuid()) ? anchor.detach() : anchor);
+            return;
+        }
         final EntityTracker tracker = connection.get(EntityTracker.class);
         final Entity vehicle = tracker == null ? null : tracker.getEntityByRid(passenger.mountEntityRuntimeId());
         final Position3f seat = passenger.riderSeatPosition().orElse(null);
@@ -52,7 +58,13 @@ public final class BedrockRidingAnchors implements StorableObject {
         }
         store.anchors.put(passenger.javaId(), new Anchor(passenger.javaUuid(), vehicle.javaUuid(),
                 new Vec3(seat.x(), seat.y(), seat.z()), passenger.eyeOffset(), vehicle.eyeOffset(),
-                vehicle.rotation().y() - vehicle.javaRotation().y()));
+                vehicle.rotation().y() - vehicle.javaRotation().y(), false));
+    }
+
+    public static void finishDismount(final UserConnection connection, final int passengerId, final UUID passenger, final UUID vehicle) {
+        final BedrockRidingAnchors store = connection.get(BedrockRidingAnchors.class);
+        if (store != null) store.anchors.computeIfPresent(passengerId, (_, anchor) ->
+                anchor.detaching() && anchor.passenger().equals(passenger) && anchor.vehicle().equals(vehicle) ? null : anchor);
     }
 
     public static void remove(final UserConnection connection, final Entity passenger) {
@@ -75,7 +87,12 @@ public final class BedrockRidingAnchors implements StorableObject {
     }
 
     private record Anchor(UUID passenger, UUID vehicle, Vec3 seat, float passengerEyeOffset, float vehicleEyeOffset,
-                          float nativeYawOffset) {
+                          float nativeYawOffset, boolean detaching) {
+        Anchor detach() {
+            return this.detaching ? this : new Anchor(this.passenger, this.vehicle, this.seat, this.passengerEyeOffset,
+                    this.vehicleEyeOffset, this.nativeYawOffset, true);
+        }
+
         Vec3 position(final Vec3 vehiclePosition, final float vehicleYaw, final Vec3 passengerAttachment) {
             final double radians = Math.toRadians(-(vehicleYaw + this.nativeYawOffset));
             final double cos = Math.cos(radians);

@@ -31,6 +31,7 @@ import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(Entity.class)
@@ -40,6 +41,15 @@ public abstract class MixinBedrockRidingPosition {
     private void leaveBlockSeatOnMount(final Entity vehicle, final boolean force, final boolean broadcast,
                                        final CallbackInfoReturnable<Boolean> cir) {
         if (cir.getReturnValueZ()) BlockSeatPayload.mounted((Entity) (Object) this);
+    }
+
+    @Inject(method = "removeVehicle", at = @At("HEAD"))
+    private void finishBedrockDismount(final CallbackInfo ci) {
+        final Entity passenger = (Entity) (Object) this;
+        final Entity vehicle = passenger.getVehicle();
+        if (vehicle == null) return;
+        final var connection = ViaFabricPlus.api().userConnection();
+        if (connection != null) BedrockRidingAnchors.finishDismount(connection, passenger.getId(), passenger.getUUID(), vehicle.getUUID());
     }
 
     @WrapOperation(method = "positionRider(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/entity/Entity$MoveFunction;)V",

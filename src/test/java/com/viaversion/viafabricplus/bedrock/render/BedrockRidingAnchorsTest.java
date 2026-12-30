@@ -96,7 +96,7 @@ final class BedrockRidingAnchorsTest {
     }
 
     @Test
-    void fallsBackForAbsentInvalidOrStaleAnchorsAndClearsDismounts() {
+    void fallsBackForAbsentInvalidOrStaleAnchorsAndClearsRemovedActors() {
         final Fixture fixture = new Fixture();
         fixture.mount();
         assertNull(fixture.position());
@@ -111,12 +111,33 @@ final class BedrockRidingAnchorsTest {
         fixture.seat(new Position3f(0, Float.POSITIVE_INFINITY, 0));
         assertNull(fixture.position());
         fixture.seat(Position3f.ZERO);
-        fixture.passenger.setMountEntityRuntimeId(-1);
-        BedrockRidingAnchors.update(fixture.user, fixture.passenger);
-        assertNull(fixture.position());
-        fixture.mount();
         BedrockRidingAnchors.remove(fixture.user, fixture.passenger);
         assertNull(fixture.position());
+    }
+
+    @Test
+    void keepsTheLastSeatUntilJavaDetachesTheRider() {
+        final Fixture fixture = new Fixture();
+        fixture.mount();
+        fixture.seat(Position3f.ZERO);
+        fixture.passenger.setMountEntityRuntimeId(-1);
+        BedrockRidingAnchors.update(fixture.user, fixture.passenger);
+        assertPosition(new Vec3(0, -fixture.passenger.eyeOffset(), 0), fixture.position(), 0.000001);
+        BedrockRidingAnchors.finishDismount(fixture.user, fixture.passenger.javaId(), fixture.passenger.javaUuid(), fixture.vehicle.javaUuid());
+        assertNull(fixture.position());
+    }
+
+    @Test
+    void delayedDismountCannotRemoveTheNextRideOnTheSameVehicle() {
+        final Fixture fixture = new Fixture();
+        fixture.mount();
+        fixture.seat(Position3f.ZERO);
+        fixture.passenger.setMountEntityRuntimeId(-1);
+        BedrockRidingAnchors.update(fixture.user, fixture.passenger);
+        fixture.mount();
+        fixture.seat(new Position3f(0, 2, 0));
+        BedrockRidingAnchors.finishDismount(fixture.user, fixture.passenger.javaId(), fixture.passenger.javaUuid(), fixture.vehicle.javaUuid());
+        assertPosition(new Vec3(0, 2 - fixture.passenger.eyeOffset(), 0), fixture.position(), 0.000001);
     }
 
     private static void assertPosition(final Vec3 expected, final Vec3 actual, final double tolerance) {
