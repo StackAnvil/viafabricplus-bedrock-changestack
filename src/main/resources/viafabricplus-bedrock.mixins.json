@@ -145,6 +145,7 @@
     "features.misc.MixinMinecraft",
     "features.misc.MixinPlayerMenuItem",
     "features.misc.MixinSocialInteractionsPlayerList",
+    "features.misc.MixinSocialInteractionsScreen",
     "features.render.MixinActorVibration",
     "features.render.MixinNativeActorAttack",
     "features.render.MixinNativeActorPickingEntity",

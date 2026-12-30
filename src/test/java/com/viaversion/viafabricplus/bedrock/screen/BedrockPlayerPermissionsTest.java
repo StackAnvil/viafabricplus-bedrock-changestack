@@ -1,0 +1,105 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2021-2026 the original authors
+ *                         - Florian Reuth <git@florianreuth.de>
+ *                         - RK_01/RaphiMC
+ * Copyright (C) 2023-2026 ViaVersion and contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+package com.viaversion.viafabricplus.bedrock.screen;
+
+import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
+import io.netty.buffer.Unpooled;
+import java.util.HexFormat;
+import java.util.Set;
+import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerPermissionLevel;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.SerializedAbilitiesData_SerializedAbilitiesLayer;
+import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+final class BedrockPlayerPermissionsTest {
+    @Test
+    void customLayersOverrideMemberDefaultsWithoutChangingPreviousFrames() {
+        final var abilities = new PlayerAbilities(41, (byte) 3, (byte) 0);
+        final var before = BedrockPlayerPermissions.snapshot(abilities);
+        final var layer = abilities.getOrCreateLayer(SerializedAbilitiesData_SerializedAbilitiesLayer.Spectator);
+        layer.setAbility(AbilitiesIndex.Mine, false);
+        layer.setAbility(AbilitiesIndex.Teleport, true);
+        layer.setAbility(AbilitiesIndex.Flying, true);
+        final var after = BedrockPlayerPermissions.snapshot(abilities);
+        assertEquals(PlayerPermissionLevel.Custom, after.level());
+        assertTrue(before.enabled().contains(AbilitiesIndex.Mine));
+        assertEquals(Set.of(AbilitiesIndex.Build, AbilitiesIndex.DoorsAndSwitches, AbilitiesIndex.OpenContainers,
+                AbilitiesIndex.AttackPlayers, AbilitiesIndex.AttackMobs, AbilitiesIndex.Teleport), after.enabled());
+    }
+
+    @Test
+    void unknownPermissionDoesNotDisplayMemberAccess() {
+        assertNull(BedrockPlayerPermissions.snapshot(new PlayerAbilities(42, (byte) 99, (byte) 0)));
+    }
+
+    @Test
+    void closingAfterTwoTogglesSendsTheNativeCustomMaskAndPresets() throws Exception {
+        final var player = operator();
+        final var initial = BedrockPlayerPermissions.snapshot(player);
+        final var edited = initial.toggle(AbilitiesIndex.Teleport).toggle(AbilitiesIndex.Mine);
+        assertRequest(player, edited, "067d00");
+        assertRequest(player, initial.select(PlayerPermissionLevel.Member), "023f00");
+        assertRequest(player, initial.select(PlayerPermissionLevel.Visitor), "000000");
+        assertTrue(player.getBooleanValue(AbilitiesIndex.Mine));
+        assertTrue(player.getBooleanValue(AbilitiesIndex.Teleport));
+    }
+
+    @Test
+    void unchangedReplacedAndReadOnlyPlayersNeverSubmitEdits() {
+        final var actor = operator();
+        final var original = BedrockPlayerPermissions.snapshot(actor);
+        final var edited = original.select(PlayerPermissionLevel.Member);
+        final var request = new PacketWrapperImpl(ServerboundBedrockPackets.REQUEST_PERMISSIONS, null, null);
+        assertFalse(original.writeChange(request, actor, actor));
+        assertFalse(edited.writeChange(request, actor, operator()));
+        final var member = new PlayerAbilities(41, (byte) 1, (byte) 0);
+        assertFalse(original.writeChange(request, member, member));
+        actor.getOrCreateLayer(SerializedAbilitiesData_SerializedAbilitiesLayer.Base).setAbility(AbilitiesIndex.OperatorCommands, false);
+        assertFalse(edited.writeChange(request, actor, actor));
+    }
+
+    private static PlayerAbilities operator() {
+        final var player = new PlayerAbilities(-8589934591L, (byte) 2, (byte) 1);
+        final var layer = player.getOrCreateLayer(SerializedAbilitiesData_SerializedAbilitiesLayer.Base);
+        layer.setAbility(AbilitiesIndex.OperatorCommands, true);
+        layer.setAbility(AbilitiesIndex.Teleport, true);
+        return player;
+    }
+
+    private static void assertRequest(final PlayerAbilities actor, final BedrockPlayerPermissions edited, final String suffix) throws Exception {
+        final var request = new PacketWrapperImpl(ServerboundBedrockPackets.REQUEST_PERMISSIONS, null, null);
+        assertTrue(edited.writeChange(request, actor, actor));
+        final var buffer = Unpooled.buffer();
+        try {
+            request.writeToBuffer(buffer);
+            final var bytes = new byte[buffer.readableBytes()];
+            buffer.readBytes(bytes);
+            assertEquals("b90101000000feffffff" + suffix, HexFormat.of().formatHex(bytes));
+        } finally {
+            buffer.release();
+        }
+    }
+}

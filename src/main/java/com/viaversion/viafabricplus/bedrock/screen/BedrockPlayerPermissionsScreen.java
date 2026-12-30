@@ -1,0 +1,211 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2021-2026 the original authors
+ *                         - Florian Reuth <git@florianreuth.de>
+ *                         - RK_01/RaphiMC
+ * Copyright (C) 2023-2026 ViaVersion and contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+package com.viaversion.viafabricplus.bedrock.screen;
+
+import com.viaversion.viafabricplus.injection.access.core.IConnection;
+import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.ConfirmScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.CommonComponents;
+import net.minecraft.network.chat.Component;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerPermissionLevel;
+import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
+import net.raphimc.viabedrock.protocol.storage.EntityTracker;
+import org.jetbrains.annotations.Nullable;
+
+/** Apply local edits together on close. Only a server update changes gameplay abilities. */
+public final class BedrockPlayerPermissionsScreen extends Screen {
+
+    private static final String PREFIX = "permissions.viafabricplus.";
+    private final Screen parent;
+    private final UserConnection owner;
+    private final List<Button> levels = new ArrayList<>();
+    private final List<Button> switches = new ArrayList<>();
+    private volatile @Nullable Snapshot latest;
+    private @Nullable Snapshot original;
+    private @Nullable BedrockPlayerPermissions selection;
+    private int refreshTicks;
+
+    private BedrockPlayerPermissionsScreen(final Screen parent, final UserConnection owner) {
+        super(Component.translatable(PREFIX + "title"));
+        this.parent = parent;
+        this.owner = owner;
+    }
+
+    private static @Nullable UserConnection connection() {
+        final var listener = Minecraft.getInstance().getConnection();
+        if (listener == null || !(listener.getConnection() instanceof IConnection connection)) return null;
+        return connection.viaFabricPlus$getUserConnection();
+    }
+
+    public static void open(final Screen parent) {
+        final var user = connection();
+        if (user != null) Minecraft.getInstance().gui.setScreen(new BedrockPlayerPermissionsScreen(parent, user));
+    }
+
+    @Override
+    protected void init() {
+        this.addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, _ -> this.onClose())
+                .bounds((this.width - 150) / 2, this.height - 26, 150, 20).build());
+        this.levels.clear();
+        this.switches.clear();
+        final int width = Math.min(320, this.width - 16);
+        final int left = (this.width - width) / 2;
+        final int cell = width / 4;
+        for (final var level : PlayerPermissionLevel.values()) {
+            final int x = left + this.levels.size() * cell;
+            this.levels.add(this.addRenderableWidget(Button.builder(label(level),
+                    _ -> this.change(this.selection.select(level))).bounds(x, 24, cell - 1, 18).build()));
+        }
+        final int rowHeight = Math.min(24, (this.height - 78) / BedrockPlayerPermissions.ROWS.size());
+        int y = (this.height + 16 - rowHeight * BedrockPlayerPermissions.ROWS.size()) / 2;
+        for (final var ability : BedrockPlayerPermissions.ROWS) {
+            this.switches.add(this.addRenderableWidget(Button.builder(Component.empty(),
+                    _ -> this.change(this.selection.toggle(ability))).bounds(left, y, width, rowHeight - 1).build()));
+            y += rowHeight;
+        }
+        this.updateControls();
+        this.refreshTicks = 0;
+    }
+
+    private static Component label(final Enum<?> key) {
+        return Component.translatable(PREFIX + key.name().toLowerCase(Locale.ROOT));
+    }
+
+    private void updateControls() {
+        final boolean edit = this.original != null && this.original.settings.canEditSelf();
+        for (int i = 0; i < this.levels.size(); i++) {
+            final var button = this.levels.get(i);
+            final var level = PlayerPermissionLevel.values()[i];
+            button.setVisible(this.selection != null);
+            button.active = edit && this.selection.level() != level;
+            button.setMessage(this.selection != null && this.selection.level() == level
+                    ? Component.translatable(PREFIX + "selected", label(level)) : label(level));
+        }
+        for (int i = 0; i < this.switches.size(); i++) {
+            final var button = this.switches.get(i);
+            button.setVisible(this.selection != null);
+            button.active = edit;
+            if (this.selection == null) continue;
+            final var ability = BedrockPlayerPermissions.ROWS.get(i);
+            final var value = this.selection.enabled().contains(ability) ? CommonComponents.OPTION_ON : CommonComponents.OPTION_OFF;
+            button.setMessage(Component.translatable(PREFIX + "setting", label(ability), value));
+        }
+    }
+
+    private void change(final BedrockPlayerPermissions next) {
+        if (this.selection.level() == PlayerPermissionLevel.Operator && next.level() != PlayerPermissionLevel.Operator) {
+            final var expected = this.original;
+            this.minecraft.gui.setScreen(new ConfirmScreen(confirmed -> {
+                if (connection() != this.owner) {
+                    this.minecraft.gui.setScreen(null);
+                    return;
+                }
+                if (confirmed && this.latest == expected) this.selection = next;
+                this.minecraft.gui.setScreen(this);
+            }, Component.translatable(PREFIX + "confirm"), Component.translatable(PREFIX + "warning"),
+                    Component.translatable(PREFIX + "remove"), CommonComponents.GUI_BACK));
+        } else {
+            this.selection = next;
+            this.updateControls();
+        }
+    }
+
+    @Override
+    public void tick() {
+        if (connection() != this.owner || !this.owner.getChannel().isActive()) {
+            this.minecraft.gui.setScreen(null);
+            return;
+        }
+        final Snapshot snapshot = this.latest;
+        if (this.original != snapshot) {
+            this.original = snapshot;
+            this.selection = snapshot == null ? null : snapshot.settings;
+            this.updateControls();
+        }
+        if (this.refreshTicks-- > 0) return;
+        this.refreshTicks = 4;
+        this.owner.getChannel().eventLoop().execute(() -> {
+            final var abilities = this.abilities();
+            final var settings = abilities == null ? null : BedrockPlayerPermissions.snapshot(abilities);
+            if (settings == null) {
+                this.latest = null;
+            } else if (this.latest == null || this.latest.source != abilities || !this.latest.settings.equals(settings)) {
+                this.latest = new Snapshot(abilities, settings);
+            }
+        });
+    }
+
+    // Only the network thread reads the mutable ability layers.
+    private @Nullable PlayerAbilities abilities() {
+        final var tracker = this.owner.get(EntityTracker.class);
+        final var player = tracker == null ? null : tracker.getClientPlayer();
+        return player == null ? null : player.abilities();
+    }
+
+    @Override
+    public void extractRenderState(final GuiGraphicsExtractor graphics) {
+        super.extractRenderState(graphics);
+        graphics.centeredText(this.font, this.title, this.width / 2, 9, -1);
+        if (this.selection == null) {
+            graphics.centeredText(this.font, Component.translatable(PREFIX + "unavailable"), this.width / 2, 30, -1);
+        }
+    }
+
+    @Override
+    public void onClose() {
+        if (connection() != this.owner) {
+            this.minecraft.gui.setScreen(null);
+            return;
+        }
+        final var initial = this.original;
+        final var edited = this.selection;
+        this.selection = null;
+        if (initial != null && edited != null && !initial.settings.equals(edited)) {
+            this.owner.getChannel().eventLoop().execute(() -> {
+                if (!this.owner.getChannel().isActive() || this.latest != initial) return;
+                final var current = this.abilities();
+                if (current == null || !initial.settings.equals(BedrockPlayerPermissions.snapshot(current))) return;
+                final var packet = PacketWrapper.create(ServerboundBedrockPackets.REQUEST_PERMISSIONS, this.owner);
+                if (edited.writeChange(packet, initial.source, current)) packet.sendToServer(BedrockProtocol.class);
+            });
+        }
+        this.minecraft.gui.setScreen(this.parent);
+    }
+
+    @Override
+    public boolean isPauseScreen() {
+        return false;
+    }
+
+    private record Snapshot(PlayerAbilities source, BedrockPlayerPermissions settings) {
+    }
+}
