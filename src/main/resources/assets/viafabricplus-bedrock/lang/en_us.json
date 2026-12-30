@@ -1,6 +1,8 @@
 {
   "permissions.viafabricplus.button": "Permissions",
   "permissions.viafabricplus.title": "Your player permissions",
+  "permissions.viafabricplus.empty": "Nothing to see here",
+  "permissions.viafabricplus.operators": "Only server operators can edit player permissions",
   "permissions.viafabricplus.unavailable": "Permissions unavailable",
   "permissions.viafabricplus.selected": "✓ %s",
   "permissions.viafabricplus.setting": "%s  %s",

@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.screen;
 
+import com.viaversion.viafabricplus.bedrock.features.global.BedrockPlayerNames;
 import com.viaversion.viafabricplus.bedrock.screen.BedrockPlayerPermissions.View;
 import com.viaversion.viafabricplus.injection.access.core.IConnection;
 import com.viaversion.viaversion.api.connection.UserConnection;
@@ -28,6 +29,7 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
@@ -55,6 +57,10 @@ public final class BedrockPlayerPermissionsScreen extends Screen {
     private @Nullable View original;
     private @Nullable BedrockPlayerPermissions selection;
     private int refreshTicks;
+    private List<UUID> peers = List.of();
+    private @Nullable UUID peer;
+    private Button previous;
+    private Button next;
 
     private BedrockPlayerPermissionsScreen(final Screen parent, final UserConnection owner, final Object panel) {
         super(Component.translatable(PREFIX + "title"));
@@ -82,6 +88,10 @@ public final class BedrockPlayerPermissionsScreen extends Screen {
         this.switches.clear();
         final int width = Math.min(320, this.width - 16);
         final int left = (this.width - width) / 2;
+        this.previous = this.addRenderableWidget(Button.builder(Component.literal("<"), _ -> this.cycle(-1))
+                .bounds(left, 3, 20, 18).build());
+        this.next = this.addRenderableWidget(Button.builder(Component.literal(">"), _ -> this.cycle(1))
+                .bounds(left + width - 20, 3, 20, 18).build());
         final int cell = width / 4;
         for (final var level : PlayerPermissionLevel.values()) {
             final int x = left + this.levels.size() * cell;
@@ -103,19 +113,40 @@ public final class BedrockPlayerPermissionsScreen extends Screen {
         return Component.translatable(PREFIX + key.name().toLowerCase(Locale.ROOT));
     }
 
+    private void cycle(final int step) {
+        final int index = this.peer == null ? 0 : this.peers.indexOf(this.peer) + 1;
+        final int target = Math.floorMod(index + step, this.peers.size() + 1);
+        this.peer = target == 0 ? null : this.peers.get(target - 1);
+        this.updateControls();
+    }
+
+    private void refreshRoster() {
+        final var listener = this.minecraft.getConnection();
+        if (listener == null || this.minecraft.player == null) return;
+        final UUID local = this.minecraft.player.getUUID();
+        final var roster = listener.getOnlinePlayerIds().stream().filter(id -> !id.equals(local)).sorted().toList();
+        if (this.peers.equals(roster)) return;
+        this.peers = roster;
+        if (this.peer != null && !roster.contains(this.peer)) this.peer = null;
+        this.updateControls();
+    }
+
     private void updateControls() {
-        final boolean edit = this.original != null && this.original.editable(this.panel);
+        this.previous.setVisible(!this.peers.isEmpty());
+        this.next.setVisible(!this.peers.isEmpty());
+        final boolean local = this.peer == null && this.selection != null;
+        final boolean edit = local && this.original != null && this.original.editable(this.panel);
         for (int i = 0; i < this.levels.size(); i++) {
             final var button = this.levels.get(i);
             final var level = PlayerPermissionLevel.values()[i];
-            button.setVisible(this.selection != null);
+            button.setVisible(local);
             button.active = edit && this.selection.level() != level;
             button.setMessage(this.selection != null && this.selection.level() == level
                     ? Component.translatable(PREFIX + "selected", label(level)) : label(level));
         }
         for (int i = 0; i < this.switches.size(); i++) {
             final var button = this.switches.get(i);
-            button.setVisible(this.selection != null);
+            button.setVisible(local);
             button.active = edit;
             if (this.selection == null) continue;
             final var ability = BedrockPlayerPermissions.ROWS.get(i);
@@ -156,6 +187,7 @@ public final class BedrockPlayerPermissionsScreen extends Screen {
         }
         if (this.refreshTicks-- > 0) return;
         this.refreshTicks = 4;
+        this.refreshRoster();
         this.owner.getChannel().eventLoop().execute(() -> {
             final var abilities = this.abilities();
             final var pending = this.owner.get(View.class);
@@ -177,6 +209,17 @@ public final class BedrockPlayerPermissionsScreen extends Screen {
     @Override
     public void extractRenderState(final GuiGraphicsExtractor graphics) {
         super.extractRenderState(graphics);
+        if (this.peer != null) {
+            final var listener = this.minecraft.getConnection();
+            final var info = listener == null ? null : listener.getPlayerInfo(this.peer);
+            if (info != null) {
+                final String name = BedrockPlayerNames.visibleName(info.getProfile());
+                graphics.centeredText(this.font, this.font.plainSubstrByWidth(name, Math.min(272, this.width - 64)), this.width / 2, 9, -1);
+            }
+            graphics.centeredText(this.font, Component.translatable(PREFIX + "empty"), this.width / 2, this.height / 2 - 14, -1);
+            graphics.centeredText(this.font, Component.translatable(PREFIX + "operators"), this.width / 2, this.height / 2 + 4, -1);
+            return;
+        }
         graphics.centeredText(this.font, this.title, this.width / 2, 9, -1);
         if (this.selection == null) {
             graphics.centeredText(this.font, Component.translatable(PREFIX + "unavailable"), this.width / 2, 30, -1);
