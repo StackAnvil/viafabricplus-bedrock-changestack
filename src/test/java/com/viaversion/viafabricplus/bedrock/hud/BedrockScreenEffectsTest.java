@@ -28,6 +28,13 @@ import static org.junit.jupiter.api.Assertions.*;
 final class BedrockScreenEffectsTest {
 
     @Test
+    void bothPoisonEffectsUseTheSameResourcePackIcon() {
+        assertEquals("textures/ui/poison_effect", BedrockScreenEffects.texture("minecraft:poison"));
+        assertEquals("textures/ui/poison_effect", BedrockScreenEffects.texture("minecraft:fatal_poison"));
+        assertEquals("textures/ui/raid_omen_effect", BedrockScreenEffects.texture("minecraft:raid_omen"));
+    }
+
+    @Test
     void laterArrivalsDoNotRestartTheCurrentAnimationOrSkipUnknownEffects() {
         final var effects = new BedrockScreenEffects();
         effects.enqueue(29);
@@ -53,9 +60,13 @@ final class BedrockScreenEffectsTest {
 
     @Test
     void iconGrowsFromFiftyGuiUnitsAndTurnsThroughItsBackFace() {
-        assertEquals(50, BedrockScreenEffects.projection(0, 854, 480).m00(), 0.5);
-        assertTrue(BedrockScreenEffects.projection(0.025F, 854, 480).determinant() < 0);
-        assertTrue(BedrockScreenEffects.projection(0.5F, 854, 480).m00() > 220);
+        assertEquals(-50, BedrockScreenEffects.projection(0, 854, 480).m00(), 0.5);
+        assertTrue(BedrockScreenEffects.projection(0.025F, 854, 480).determinant() > 0);
+        final var face = BedrockScreenEffects.projection(0.5F, 640, 360);
+        // The 1280 by 720 native checkerboard spans 345 to 346 pixels vertically near its peak.
+        assertTrue(face.m00() < -220);
+        assertEquals(345, face.m11() * 2, 2);
+        assertEquals(394, face.m21() * 2, 1);
     }
 
     @Test
@@ -65,7 +76,8 @@ final class BedrockScreenEffectsTest {
             for (float x : new float[]{-0.5F, 0.5F}) {
                 for (float y : new float[]{-0.75F, 0.25F}) {
                     assertTrue(Math.abs(pose.m00() * x + pose.m10() * y) <= 160);
-                    assertTrue(Math.abs(pose.m01() * x + pose.m11() * y) <= 120);
+                    final float screenY = pose.m21() + pose.m01() * x + pose.m11() * y;
+                    assertTrue(screenY >= 0 && screenY <= 240);
                 }
             }
         }

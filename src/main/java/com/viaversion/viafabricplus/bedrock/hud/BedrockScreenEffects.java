@@ -60,21 +60,42 @@ public final class BedrockScreenEffects {
     public void draw(final GuiGraphicsExtractor graphics) {
         final Integer id = this.current();
         if (id == null) return;
-        final String effect = BedrockProtocol.MAPPINGS.getBedrockEffects().inverse().get(id);
+        // ID zero is registered as empty in Bedrock but omitted from the effect mapping.
+        final String effect = id == 0 ? "minecraft:empty" : BedrockProtocol.MAPPINGS.getBedrockEffects().inverse().get(id);
         if (effect == null) return;
-        final var image = BedrockLocatorBar.IMAGES.image("textures/ui/" + effect.substring(effect.indexOf(':') + 1) + "_effect");
-        if (image == null) return;
+        final var image = BedrockLocatorBar.IMAGES.image(texture(effect));
 
         final float progress = (this.age + graphics.deltaTracker().getGameTimeDeltaPartialTick(false)) / DURATION;
         final var pose = graphics.pose();
         pose.pushMatrix();
         try {
-            pose.translate(graphics.guiWidth() * 0.5F, graphics.guiHeight() * 0.5F);
-            pose.mul(projection(progress, graphics.guiWidth(), graphics.guiHeight()));
-            image.draw(graphics, -0.5F, -0.75F, 1, 1, -1);
+            final var transform = projection(progress, graphics.guiWidth(), graphics.guiHeight());
+            // The GUI pipeline culls reversed faces. Reverse U instead of the vertex order.
+            final boolean reverse = transform.determinant() < 0;
+            if (reverse) transform.scale(-1F, 1F);
+            pose.mul(transform);
+            pose.translate(-0.5F, -0.75F);
+            if (image != null) {
+                graphics.blit(image.id(), 0, 0, 1, 1, reverse ? 1F : 0F, reverse ? 0F : 1F, 0F, 1F);
+            } else {
+                // A registered effect with no image spins the missing texture in the same quad.
+                pose.scale(0.5F, 0.5F);
+                final int left = reverse ? 0xFF000000 : 0xFFD300D5;
+                final int right = reverse ? 0xFFD300D5 : 0xFF000000;
+                graphics.fill(0, 0, 1, 1, left);
+                graphics.fill(1, 0, 2, 1, right);
+                graphics.fill(0, 1, 1, 2, right);
+                graphics.fill(1, 1, 2, 2, left);
+            }
         } finally {
             pose.popMatrix();
         }
+    }
+
+    static String texture(final String effect) {
+        // Bedrock registers poison as the icon override for fatal poison.
+        final String icon = effect.equals("minecraft:fatal_poison") ? "poison" : effect.substring(effect.indexOf(':') + 1);
+        return "textures/ui/" + icon + "_effect";
     }
 
     static Matrix3x2f projection(final float t, final int width, final int height) {
@@ -82,13 +103,15 @@ public final class BedrockScreenEffects {
         final float cube = square * t;
         final float phase = 10.25F * cube * square - 24.95F * square * square + 25.5F * cube - 13.8F * square + 4 * t;
         final float wave = Mth.sin(phase * Mth.PI);
-        // The native pivot is three quarters down the icon. Fit its tilted top corners
-        // inside small Java viewports without changing the relative size during a spin.
-        final float fit = Math.min(1F, Math.min(width, height) / (225F * 1.62F));
+        // The vertical projection spans 0.65 screen heights versus 0.5 horizontally.
+        final float verticalScale = 0.5F / 0.65F;
+        final float fit = Math.min(1F, Math.min(width, height / verticalScale) / (225F * 1.62F));
         final float size = fit * (50 + 175 * wave);
         final float tilt = Mth.cos(t * 8) * 6 * Mth.DEG_TO_RAD;
         final var rotation = new Matrix3f().rotationY(Math.abs(wave) * 720 * Mth.DEG_TO_RAD).rotateX(tilt).rotateZ(tilt);
-        // Project the rotating quad onto the GUI plane, with positive Y pointing down.
-        return new Matrix3x2f(rotation.m00(), -rotation.m01(), -rotation.m10(), rotation.m11(), 0, 0).scale(size);
+        // Native U starts at the positive X edge. Apply the viewport scale after the rotation.
+        // Five native frames at 1280 by 720 put the pivot at y = 394.
+        return new Matrix3x2f(-rotation.m00(), rotation.m01() * verticalScale,
+                -rotation.m10(), rotation.m11() * verticalScale, width * 0.5F, height * (394F / 720F)).scale(size);
     }
 }
