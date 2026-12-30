@@ -534,6 +534,7 @@ class NativeCookingScreenTest {
     void pressingACursorStackOnAnotherItemClicksTheSlotInsteadOfEndingAnEmptyDrag(final int button) throws Exception {
         try (final var f = new Fixture()) {
             f.networking.when(() -> ClientPlayNetworking.canSend(NativeInventoryDragPayload.TYPE)).thenReturn(true);
+            f.networking.when(() -> ClientPlayNetworking.canSend(CursorPressPayload.TYPE)).thenReturn(true);
             when(f.player.getInventory()).thenReturn(f.inventory);
             f.menu.setCarried(new ItemStack(Items.IRON_INGOT, 9));
             // Different components make the slot stack another item that the drag cannot admit.
@@ -543,7 +544,10 @@ class NativeCookingScreenTest {
             ScreenFixtures.position(f.menu.getSlot(31), 118, 210);
             final var press = pointer(button, 127, 219);
             assertTrue(f.screen.mouseClicked(press, false));
+            final byte menu = (byte) f.menu.containerId;
+            assertEquals(List.of(new CursorPressPayload(menu, true)), f.presses);
             assertTrue(f.screen.mouseReleased(press));
+            assertEquals(List.of(new CursorPressPayload(menu, true), new CursorPressPayload(menu, false)), f.presses);
             // No drag packet: the vanilla click lets core swap the cursor with the slot.
             verify(f.owner, never()).send(any(ServerboundContainerClickPacket.class));
             verify(f.game.gameMode).handleContainerInput(eq(f.menu.containerId), eq(31), eq(button),
@@ -2180,6 +2184,7 @@ class NativeCookingScreenTest {
         final AbstractContainerScreen<FurnaceMenu> ordinary = mock(AbstractContainerScreen.class);
         final AtomicReference<Screen> displayed = new AtomicReference<>();
         final List<NativeCookingAction> sent = new ArrayList<>();
+        final List<CursorPressPayload> presses = new ArrayList<>();
         final List<FurnaceOptions> preferences = new ArrayList<>();
         final AtomicLong clock = new AtomicLong();
         final NativeCookingPresentationController<
@@ -2447,6 +2452,8 @@ class NativeCookingScreenTest {
                                     else if (payload
                                             instanceof NativeFurnaceOptionsPayload preference)
                                         this.preferences.add(preference.options());
+                                    else if (payload instanceof CursorPressPayload press)
+                                        this.presses.add(press);
                                     else fail("Unexpected payload");
                                     return null;
                                 });

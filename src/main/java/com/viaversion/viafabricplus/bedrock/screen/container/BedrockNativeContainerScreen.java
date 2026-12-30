@@ -2117,6 +2117,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             if (ClientPlayNetworking.canSend(NativeInventoryDragPayload.TYPE)
                     && !this.menu.getCarried().has(DataComponents.BUNDLE_CONTENTS)) {
                 this.dragInput = new DragInput(event.button(), this.menu.getCarried().copy());
+                CursorPressPayload.send(this.menu.containerId, true);
                 this.isQuickCrafting = false;
                 this.quickCraftSlots.clear();
                 this.visitDragSlot(event.x(), event.y());
@@ -2159,7 +2160,10 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         if (drag == null) return;
         this.dragInput = null;
         this.consumedReleases.add(drag.button);
-        if (this.current() && !drag.slots.isEmpty()) this.sendDragInput(-999, drag.mode() << 2 | 2);
+        if (this.current()) {
+            if (!drag.slots.isEmpty()) this.sendDragInput(-999, drag.mode() << 2 | 2);
+            CursorPressPayload.send(this.menu.containerId, false);
+        }
     }
 
     /**
@@ -2169,10 +2173,14 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     private void releaseDragInput(final double x, final double y) {
         final var drag = this.dragInput;
         if (drag == null) return;
-        this.finishDragInput();
-        if (!drag.slots.isEmpty() || !this.current()) return;
-        final Slot slot = this.nativeHoveredSlot(x, y);
-        if (slot != null) this.slotClicked(slot, slot.index, drag.button, ContainerInput.PICKUP);
+        try {
+            if (drag.slots.isEmpty() && this.current()) {
+                final Slot slot = this.nativeHoveredSlot(x, y);
+                if (slot != null) this.slotClicked(slot, slot.index, drag.button, ContainerInput.PICKUP);
+            }
+        } finally {
+            this.finishDragInput();
+        }
     }
 
     private static final class DragInput {

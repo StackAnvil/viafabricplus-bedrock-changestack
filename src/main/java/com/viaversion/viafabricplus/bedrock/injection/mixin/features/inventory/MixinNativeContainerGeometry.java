@@ -21,18 +21,52 @@
 
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.inventory;
 
+import com.viaversion.viafabricplus.ViaFabricPlus;
+import com.viaversion.viafabricplus.bedrock.screen.container.BedrockNativeContainerScreen;
 import com.viaversion.viafabricplus.bedrock.screen.container.BedrockNativeContainers;
+import com.viaversion.viafabricplus.bedrock.screen.container.CursorPressPayload;
+import net.minecraft.client.gui.components.inventory.SlotWidget;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.resources.Identifier;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.raphimc.viabedrock.api.BedrockProtocolVersion;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(AbstractContainerScreen.class)
 public abstract class MixinNativeContainerGeometry {
+    @Shadow private SlotWidget lastClickSlotWidget;
+    @Unique private boolean bedrockCursorPressed;
+
+    @Inject(method = "setupQuickCrafting", at = @At("TAIL"))
+    private void beginCursorPress(final boolean left, final boolean right, final boolean clone,
+                                  final int button, final CallbackInfo ci) {
+        final var screen = (AbstractContainerScreen<?>) (Object) this;
+        if (screen instanceof BedrockNativeContainerScreen || this.lastClickSlotWidget == null || clone
+                || !left && !right || !ViaFabricPlus.api().targetVersion().equals(BedrockProtocolVersion.BEDROCK_LATEST)) return;
+        CursorPressPayload.send(screen.getMenu().containerId, true);
+        this.bedrockCursorPressed = true;
+    }
+
+    @Inject(method = "mouseReleased", at = @At("RETURN"))
+    private void endCursorPress(final MouseButtonEvent event, final CallbackInfoReturnable<Boolean> cir) {
+        this.releaseBedrockCursor();
+    }
+
+    @Unique
+    private void releaseBedrockCursor() {
+        if (!this.bedrockCursorPressed) return;
+        this.bedrockCursorPressed = false;
+        CursorPressPayload.send(((AbstractContainerScreen<?>) (Object) this).getMenu().containerId, false);
+    }
+
     @Inject(method = "removed", at = @At("HEAD"), cancellable = true)
     private void retainPresentedMenu(final CallbackInfo ci) {
+        this.releaseBedrockCursor();
         if (BedrockNativeContainers.replacing(((AbstractContainerScreen<?>) (Object) this).getMenu())) ci.cancel();
     }
 }

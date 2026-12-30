@@ -87,6 +87,10 @@ public final class BedrockNativeContainers {
         PayloadTypeRegistry.serverboundPlay().register(NativeInventoryDragPayload.TYPE, NativeInventoryDragPayload.CODEC);
         FeelFeature.NATIVE_INVENTORY_SCREENS.onInit((listener, client) ->
                 ClientPlayNetworking.registerReceiver(NativeInventoryDragPayload.TYPE, (payload, context) -> {}));
+        PayloadTypeRegistry.clientboundPlay().register(CursorPressPayload.TYPE, CursorPressPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(CursorPressPayload.TYPE, CursorPressPayload.CODEC);
+        ClientPlayConnectionEvents.INIT.register((listener, client) ->
+                ClientPlayNetworking.registerReceiver(CursorPressPayload.TYPE, (payload, context) -> {}));
         BedrockNativeCooking.register();
         BedrockPlayerInventory.register();
         BedrockNativePlayerInventory.register();
