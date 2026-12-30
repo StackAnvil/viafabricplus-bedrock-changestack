@@ -810,9 +810,7 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         if (state.item != null || state.movingBlock != null) {
             if (state.item != null) submitItem(state, poses, nodes);
             else {
-                // The native falling block renderer (REA: 0x145987bb0) tessellates the block like terrain at the
-                // interpolated actor position, centered horizontally on it. StackAnvil draws terrain blocks with their
-                // Java block models, so the falling block uses the same block model and level lighting.
+                // The actor origin is at the bottom center. The terrain model starts at a block corner.
                 poses.pushPose();
                 poses.translate(-.5F, 0F, -.5F);
                 nodes.submitMovingBlock(poses, state.movingBlock, state.outlineColor);
