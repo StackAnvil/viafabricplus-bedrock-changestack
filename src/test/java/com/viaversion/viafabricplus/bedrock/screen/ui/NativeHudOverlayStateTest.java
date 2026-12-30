@@ -35,6 +35,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 import java.nio.charset.StandardCharsets;
 import net.raphimc.viabedrock.api.resourcepack.ui.HudChatUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.HudPopupUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.ScoreboardUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.api.model.NativeHudMessage;
@@ -43,6 +44,28 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class NativeHudOverlayStateTest {
+
+    @Test
+    void pickedItemAnchorsToTheHostAndReadsItsOffsetOnlyWhenBound() {
+        final var program = new JsonUiProgram(List.of(Map.of("ui/hud_screen.json", """
+                {"namespace":"hud","root_panel":{"type":"panel","controls":[
+                  {"item_text_factory":{"type":"factory","size":[230,80],"offset":[-80,-50],
+                    "control_ids":{"item_text":"@hud.bound","jukebox_text":"@hud.authored"}}}]},
+                 "authored":{"type":"label","text":"Test","size":[40,10],"offset":[0,-34],
+                    "anchor_from":"bottom_middle","anchor_to":"bottom_middle"},
+                 "bound@hud.authored":{"bindings":[{"binding_name":"#item_name_text_offset","binding_name_override":"#offset"}]}}
+                """.getBytes(StandardCharsets.UTF_8))));
+        for (final boolean jukebox : List.of(false, true)) {
+            final var state = new NativeHudOverlayState(true);
+            final var scene = new HudPopupUi("Test", jukebox, true).resolve(program);
+            assertNotNull(scene);
+            assertTrue(state.accept(new NativeHudMessage(scene.toString(), true, 50)));
+            var box = state.layout(node -> new NativeUiLayout.Size(40, 10), 640, 360, 0);
+            while (!box.children().isEmpty()) box = box.children().getFirst();
+            assertEquals(300F, box.bounds().x());
+            assertEquals(jukebox ? 316F : 336F, box.bounds().y());
+        }
+    }
     @Test
     void leavingThePickedSlotRetiresItsPopupBeforeTheNextLabel() {
         final var popup = new NativeHudOverlayState();
