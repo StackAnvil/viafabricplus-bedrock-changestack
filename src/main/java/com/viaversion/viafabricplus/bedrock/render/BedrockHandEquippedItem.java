@@ -33,21 +33,10 @@ import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix4f;
 
 /**
- * Holds swords and tools on native players like the native third-person item renderer.
- *
- * <p>The native renderer attaches the item to the rightItem bone, not to the arm. The traced hand-equipped chain
- * ({@code 0x14597e432}) rotates 180 degrees around Y, moves by (0.1, 0.265, 0), scales by 0.625 and rotates
- * 80 degrees around X and 45 degrees around Y. The native item space keeps Bedrock's X axis, so in Java model space,
- * which flips X and Y, the rotations around X and Y change sign and the mesh turns 180 degrees around Z.</p>
- *
- * <p>The last 45 degrees around Y and the half-icon origin offset are fitted from paired captures, not traced. They
- * stand the icon in the arm's forward plane with the hilt at the hand, so the blade rises 55 degrees above the bone's
- * forward direction. The traced native mesh prep ({@code 0x145323340}) instead scales a sword by 1.5, rotates it
- * 50 degrees around Y and 335 degrees around Z, moves it by (0.075, -0.245, -0.1), then turns the one pixel deep
- * pixel-unit icon mesh into item space. With the traced bone chain alone that gives a nearly level blade, while native
- * blades rise about 47 to 51 degrees with the flat face visible from the front. The native rightItem bone frame behind
- * that difference is not captured, so the traced prep is not used.</p>
-  */
+ * Places a centered Java tool icon on the native rightItem bone. Six views of a stationary
+ * Bedrock 1.26.70.3 player constrain the offset and pitch in Java model space. The scale
+ * combines the hand transform with the icon enlargement before mesh submission.
+ */
 public final class BedrockHandEquippedItem {
     private static boolean placing;
 
@@ -83,15 +72,10 @@ public final class BedrockHandEquippedItem {
     /** The native hand-equipped transform in Java model space, from the item bone to the centered item mesh. */
     static Matrix4f transform() {
         return new Matrix4f()
-                .rotate(Axis.YP.rotationDegrees(180F))
-                .translate(-.1F, -.265F, 0F)
-                .scale(.625F)
-                .rotate(Axis.XP.rotationDegrees(-80F))
-                .rotate(Axis.YP.rotationDegrees(-45F))
-                // Fitted from captures: the icon orientation and the hilt origin.
-                .rotate(Axis.YP.rotationDegrees(-45F))
-                .rotate(Axis.ZP.rotationDegrees(180F))
-                .translate(-.5F, .5F, 0F);
+                .translate(0F, 0F, -.5F)
+                .rotate(Axis.XP.rotationDegrees(-53F))
+                .rotate(Axis.YP.rotationDegrees(90F))
+                .scale(.625F * 1.5F);
     }
 
     private static boolean handEquipped(final ItemStack stack) {

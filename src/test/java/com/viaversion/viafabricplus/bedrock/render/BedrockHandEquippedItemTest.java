@@ -27,30 +27,18 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 class BedrockHandEquippedItemTest {
-    /**
-     * A sword icon runs from the hilt in its lower left corner to the tip in its upper right corner. In Java model
-     * space, X points from the right arm toward the chest, Y points down and Z points backward. The rise is what the
-     * capture-fitted transform produces relative to the item bone, not a native measurement.
-     */
     @Test
-    void fittedSwordTransformKeepsTheBladeInTheArmsForwardPlane() {
+    void diamondSwordReachesTheObservedTipAndGuardFromTheRightHand() {
+        // Approximate extremes of the colored blade in the centered Java icon. The reference
+        // positions come from six Bedrock 1.26.70.3 views transformed into the hand frame.
         final var transform = BedrockHandEquippedItem.transform();
-        final Vector3f hilt = transform.transformPosition(new Vector3f(-.5F, -.5F, 0F));
-        final Vector3f tip = transform.transformPosition(new Vector3f(.5F, .5F, 0F));
-        final Vector3f blade = tip.sub(hilt, new Vector3f());
-
-        assertEquals(.625F * (float) Math.sqrt(2), blade.length(), 1E-5F);
-        blade.normalize();
-        assertEquals(0F, blade.x, 1E-5F);
-        assertEquals(55F, (float) Math.toDegrees(Math.atan2(-blade.y, -blade.z)), 1E-3F);
-        // The fitted icon faces sideways, so a front view shows only its edge.
-        final Vector3f normal = transform.transformDirection(new Vector3f(0F, 0F, 1F)).normalize();
-        assertEquals(1F, Math.abs(normal.x), 1E-5F);
-
-        // The icon center sits level with the item bone, 0.1 block toward the chest and 0.36 block forward.
-        final Vector3f center = transform.transformPosition(new Vector3f());
-        assertEquals(.1F, center.x, 1E-5F);
-        assertEquals(-.0115F, center.y, 1E-4F);
-        assertEquals(-.362F, center.z, 1E-3F);
+        final Vector3f tip = transform.transformPosition(new Vector3f(.45F, .46F, 0F));
+        final Vector3f guard = transform.transformPosition(new Vector3f(-.27F, -.08F, 0F));
+        assertEquals(-.037F, tip.x, .05F);
+        assertEquals(-.073F, tip.y, .05F);
+        assertEquals(-1.094F, tip.z, .05F);
+        assertEquals(.015F, guard.x, .05F);
+        assertEquals(.155F, guard.y, .05F);
+        assertEquals(-.293F, guard.z, .05F);
     }
 }
