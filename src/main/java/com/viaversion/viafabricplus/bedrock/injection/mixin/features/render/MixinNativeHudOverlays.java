@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
+import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import com.viaversion.viafabricplus.bedrock.hud.BedrockHudVisibility;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.HudElement;
@@ -33,13 +34,35 @@ import com.viaversion.viafabricplus.bedrock.screen.ui.NativeHudPayload.Kind;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
+import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Hud.class)
 public abstract class MixinNativeHudOverlays {
+    @Shadow private ItemStack lastToolHighlight;
+    @Unique private int bedrockPreviousSlot = -1;
+
+    @Inject(method = "tick()V", at = @At("HEAD"))
+    private void refreshSelectedItemName(final CallbackInfo ci) {
+        final var player = Minecraft.getInstance().player;
+        if (player == null || !BedrockInputPermissions.isBedrockConnection()) {
+            this.bedrockPreviousSlot = -1;
+            return;
+        }
+        final int slot = player.getInventory().getSelectedSlot();
+        // Java compares the item and name. Bedrock also starts a fresh label on a slot change.
+        if (this.bedrockPreviousSlot >= 0 && this.bedrockPreviousSlot != slot) {
+            this.lastToolHighlight = ItemStack.EMPTY;
+        }
+        this.bedrockPreviousSlot = slot;
+    }
+
+
     @Inject(method = "extractRenderState", at = @At("HEAD"), cancellable = true, require = 1)
     private void underlyingHud(final GuiGraphicsExtractor graphics, final CallbackInfo ci) {
         if (Minecraft.getInstance().gui.screen() instanceof NativeUiHudPolicy screen && !screen.renderHud()) ci.cancel();
