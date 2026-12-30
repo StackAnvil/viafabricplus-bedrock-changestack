@@ -21,6 +21,11 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.SharedConstants;
+import net.minecraft.server.Bootstrap;
+import com.viaversion.viafabricplus.bedrock.render.BedrockSpawnerPreview;
+import org.joml.Vector3f;
 import com.google.gson.JsonParser;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -41,6 +46,39 @@ import org.mockito.Mockito;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class BedrockEntityResourcesTest {
+    @Test
+    void spawnerFitsVisibleModelBoundsBeforeApplyingTheServerScale() throws Exception {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        final var pack = layer(Map.of(
+                "entity/test.json", bytes("""
+                        {"format_version":"1.10.0","minecraft:client_entity":{"description":{
+                          "identifier":"test:actor","geometry":{"default":"geometry.sample"}}}}
+                        """),
+                "models/entity/test.geo.json", bytes("""
+                        {"format_version":"1.12.0","minecraft:geometry":[{"description":{
+                          "identifier":"geometry.sample","visible_bounds_width":4,"visible_bounds_height":2,
+                          "texture_width":16,"texture_height":16},"bones":[{"name":"root"}]}]}
+                        """)));
+        final var definition = BedrockEntityResources.merge(BedrockResourceLibrary.empty(BaseGameVersion.CURRENT),
+                List.of(pack), "test:actor");
+        final var preview = new BedrockSpawnerPreview();
+        preview.fit(definition.packs(), "test:actor", 1.5F);
+        assertEquals(0.375F, preview.scale);
+        final var pose = new PoseStack();
+        preview.transform(pose);
+        final var feet = pose.last().pose().transformPosition(new Vector3f());
+        assertEquals(0.15359F, feet.y(), 0.00001F);
+        assertEquals(0.7F, feet.z(), 0.00001F);
+
+        preview.fit(definition.packs(), "test:actor", Float.NaN);
+        assertEquals(0.25F, preview.scale);
+        preview.scale = 0.3F;
+        preview.fit(null, "test:actor", 2F);
+        assertFalse(preview.hasModelBounds());
+        assertEquals(0.6F, preview.scale);
+    }
+
     @Test
     void keepsConditionalAndSharedControllerFilesAndSkipsUnrelatedActors() throws Exception {
         final var pack = layer(Map.of(
