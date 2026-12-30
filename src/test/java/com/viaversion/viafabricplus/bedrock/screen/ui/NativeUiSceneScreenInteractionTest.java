@@ -332,6 +332,38 @@ final class NativeUiSceneScreenInteractionTest {
     }
 
     @Test
+    void serverDialogClearWaitsForTheAuthoredExitAndIgnoresInputDuringIt() throws Exception {
+        final var controller = new Controller(NativeUiController.Activation.STAY);
+        controller.dialog = true;
+        final var track = new JsonObject();
+        track.addProperty("anim_type", "alpha");
+        track.addProperty("from", 1);
+        track.addProperty("to", 0);
+        track.addProperty("duration", .4);
+        track.addProperty("play_event", "screen.exit_pop");
+        track.addProperty("end_event", "screen.exit_end");
+        final var tracks = new JsonArray();
+        tracks.add(track);
+        AnimationPrograms.attach(controller.root().properties(), tracks, false);
+        final long[] now = {0};
+        withScreen(controller, () -> now[0], (game, screen) -> {
+            when(game.gui.screen()).thenReturn(screen);
+            screen.clearDialog();
+            now[0] = 250_000_000L;
+            screen.tick();
+            screen.clearDialog();
+            assertTrue(screen.mouseClicked(event(10, 40), false));
+            screen.onClose();
+            verify(game.gui, never()).setScreen(any());
+            assertTrue(controller.responses.isEmpty());
+            assertEquals(0, controller.cancels);
+            now[0] = 401_000_000L;
+            screen.tick();
+            verify(game.gui).setScreen(null);
+        });
+    }
+
+    @Test
     void serverDialogClearClosesOnlyAnAdmittedDialogWithoutSendingCancellation() throws Exception {
         for (final boolean dialog : new boolean[]{false, true}) {
             final var controller = new Controller(NativeUiController.Activation.STAY);

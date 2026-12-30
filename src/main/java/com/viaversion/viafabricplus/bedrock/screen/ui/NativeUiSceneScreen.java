@@ -427,6 +427,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
     }
 
     private boolean guarded(final BooleanSupplier input, final boolean wheel) {
+        if (this.lifecycle.exiting()) return true;
         try {
             if (!wheel) this.finishWheel();
             return input.getAsBoolean();
@@ -764,7 +765,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
 
     @Override
     public void onClose() {
-        if (!this.controller.current()) return;
+        if (this.lifecycle.exiting() || !this.controller.current()) return;
         switch (this.controller.dismiss()) {
             case CLOSE -> this.minecraft.gui.setScreen(null);
             case STAY -> this.refreshScene();
@@ -773,7 +774,8 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
     }
 
     public void clearDialog() {
-        if (this.controller.current() && this.controller.clearDialog()) this.minecraft.gui.setScreen(null);
+        if (this.lifecycle.exiting() || !this.controller.current() || !this.controller.clearDialog()) return;
+        if (!this.lifecycle.requestExit(this.animationTime())) this.minecraft.gui.setScreen(null);
     }
 
     @Override
@@ -784,7 +786,10 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
     @Override
     public void tick() {
         if (!this.controller.current()) this.minecraft.gui.setScreen(null);
-        else if (this.imageRevision != this.images.revision()) {
+        else if (this.lifecycle.exiting()) {
+            this.lifecycle.advance(this.animationTime());
+            if (this.lifecycle.exitComplete() && this.minecraft.gui.screen() == this) this.minecraft.gui.setScreen(null);
+        } else if (this.imageRevision != this.images.revision()) {
             this.imageRevision = this.images.revision();
             try { this.layout(); }
             catch (final RuntimeException error) {
