@@ -37,4 +37,15 @@ public record NativeFormPayload(NativeFormMessage message) implements CustomPack
     public Type<NativeFormPayload> type() {
         return TYPE;
     }
+
+    public record Close(int token) implements CustomPacketPayload {
+        public static final Type<Close> TYPE = new Type<>(Identifier.parse(NativeFormMessage.CLOSE_CHANNEL));
+        public static final StreamCodec<RegistryFriendlyByteBuf, Close> CODEC = CustomPacketPayload.codec(
+            (payload, buffer) -> buffer.writeInt(payload.token), buffer -> new Close(buffer.readInt()));
+
+        @Override
+        public Type<Close> type() {
+            return TYPE;
+        }
+    }
 }

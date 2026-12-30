@@ -54,9 +54,13 @@ public final class BedrockNativeForms {
 
     public static void register() {
         PayloadTypeRegistry.clientboundPlay().register(NativeFormPayload.TYPE, NativeFormPayload.CODEC);
-        ClientPlayConnectionEvents.INIT.register((listener, client) ->
+        PayloadTypeRegistry.clientboundPlay().register(NativeFormPayload.Close.TYPE, NativeFormPayload.Close.CODEC);
+        ClientPlayConnectionEvents.INIT.register((listener, client) -> {
             ClientPlayNetworking.registerReceiver(NativeFormPayload.TYPE,
-                (payload, context) -> accept(listener, payload.message())));
+                (payload, context) -> accept(listener, payload.message()));
+            ClientPlayNetworking.registerReceiver(NativeFormPayload.Close.TYPE,
+                (payload, context) -> client.execute(() -> closeForm(listener, payload.token())));
+        });
     }
 
     /**
@@ -137,6 +141,17 @@ public final class BedrockNativeForms {
         if (screen instanceof NativeUiSceneScreen authored) authored.clearDialog();
         else if (screen instanceof BedrockFallbackFormScreen fallback && fallback.clearDialog(owner))
             client.gui.setScreen(null);
+    }
+
+    static void closeForm(final ClientPacketListener owner, final int token) {
+        if (!current(owner)) return;
+        clears++;
+        final Runnable done = () -> respond(owner, "form_closed/" + token, new CompoundTag());
+        final Minecraft client = Minecraft.getInstance();
+        final var screen = client.gui.screen();
+        if (screen instanceof NativeUiSceneScreen authored && authored.clearDialog(done)) return;
+        if (screen instanceof BedrockFallbackFormScreen fallback && fallback.clearDialog(owner)) client.gui.setScreen(null);
+        done.run();
     }
 
     static void fallback(final ClientPacketListener owner, final int formId) {

@@ -366,6 +366,42 @@ final class NativeUiSceneScreenInteractionTest {
     }
 
     @Test
+    void completedRenderFrameClosesTheDialogWithoutWaitingForATick() throws Exception {
+        final var controller = new Controller(NativeUiController.Activation.CLOSE);
+        attachDialogExit(controller);
+        final long[] now = {0};
+        withScreen(controller, () -> now[0], (game, screen) -> {
+            when(game.gui.screen()).thenReturn(screen);
+            final List<Runnable> tasks = new ArrayList<>();
+            doAnswer(call -> {
+                tasks.add(call.getArgument(0));
+                return null;
+            }).when(game).schedule(any(Runnable.class));
+            screen.onClose();
+            now[0] = 401_000_000L;
+            screen.extractRenderState(mock(GuiGraphicsExtractor.class));
+            verify(game.gui, never()).setScreen(any());
+            tasks.getFirst().run();
+            verify(game.gui).setScreen(null);
+            assertEquals(1, controller.finished);
+        });
+    }
+
+    @Test
+    void serverCloseAcknowledgesRemovalOnceEvenWhenTheScreenIsReplaced() throws Exception {
+        final var controller = new Controller(NativeUiController.Activation.STAY);
+        controller.dialog = true;
+        attachDialogExit(controller);
+        final var acknowledgements = new ArrayList<Integer>();
+        withScreen(controller, (game, screen) -> {
+            assertTrue(screen.clearDialog(() -> acknowledgements.add(1)));
+            assertTrue(acknowledgements.isEmpty());
+            screen.removed();
+        });
+        assertEquals(List.of(1), acknowledgements);
+    }
+
+    @Test
     void serverDialogClearWaitsForTheAuthoredExitAndIgnoresInputDuringIt() throws Exception {
         final var controller = new Controller(NativeUiController.Activation.STAY);
         controller.dialog = true;

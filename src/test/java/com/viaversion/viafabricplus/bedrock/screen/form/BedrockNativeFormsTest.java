@@ -169,6 +169,25 @@ final class BedrockNativeFormsTest {
     }
 
     @Test
+    void closeAcknowledgementUsesTheNegotiatedIdentifierEvenWhenTheFormNeverOpened() throws Exception {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        final var game = mock(Minecraft.class);
+        MinecraftFixture.attachGui(game, mock(Gui.class));
+        final var owner = mock(ClientPacketListener.class);
+        final var transport = mock(Connection.class);
+        when(owner.getConnection()).thenReturn(transport);
+        when(transport.isConnected()).thenReturn(true);
+        when(game.getConnection()).thenReturn(owner);
+        try (final var singleton = MinecraftFixture.use(game)) {
+            BedrockNativeForms.closeForm(owner, 17);
+            final var response = ArgumentCaptor.forClass(ServerboundCustomClickActionPacket.class);
+            verify(owner).send(response.capture());
+            assertEquals(NativeFormMessage.CLOSE_PREFIX + 17, response.getValue().id().toString());
+        }
+    }
+
+    @Test
     void serverClearReachesAuthoredFormsAndRetiresFallbacksOnlyOnTheCurrentConnection() throws Exception {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();

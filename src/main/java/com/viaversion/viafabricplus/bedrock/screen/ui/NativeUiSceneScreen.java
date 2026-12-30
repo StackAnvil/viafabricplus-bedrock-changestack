@@ -97,6 +97,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
     private long imageRevision;
     private double pointerX = -1;
     private double pointerY = -1;
+    private Runnable onDialogRemoved;
     private boolean initialFocus;
     private boolean pointerMoved;
 
@@ -296,6 +297,11 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
             if (NativeUiPresentation.updateStateControls(this.scene, this::controlHovered, this::sliderSelected))
                 this.layout();
             final List<NativeUiPresentation.Draw> draws = this.draws(mouseX, mouseY);
+            if (this.lifecycle.exiting() && this.lifecycle.exitComplete()) {
+                // Commit after extraction instead of holding a finished fade until the next game tick.
+                this.minecraft.schedule(this::finishExitIfCurrent);
+                return;
+            }
             this.synchronize(draws);
             final NativeUiScene.Node tooltip = NativeUiPresentation.hoverText(draws);
             final List<InputDraw> pendingInputs = this.inputDraws(draws);
@@ -779,13 +785,24 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
     }
 
     public void clearDialog() {
-        if (!this.controller.current() || !this.controller.clearDialog() || this.lifecycle.exiting()) return;
-        if (!this.lifecycle.requestExit(this.animationTime())) this.minecraft.gui.setScreen(null);
+        this.clearDialog(null);
+    }
+
+    /** Returns false if this screen does not own a server dialog. */
+    public boolean clearDialog(final Runnable onRemoved) {
+        if (!this.controller.current() || !this.controller.clearDialog()) return false;
+        if (onRemoved != null) this.onDialogRemoved = onRemoved;
+        if (!this.lifecycle.exiting() && !this.lifecycle.requestExit(this.animationTime())) this.minecraft.gui.setScreen(null);
+        return true;
     }
 
     private void closeScene() {
         if (this.controller instanceof AnimatedDialog && this.lifecycle.requestExit(this.animationTime())) return;
         this.finishClose();
+    }
+
+    private void finishExitIfCurrent() {
+        if (this.minecraft.gui.screen() == this && this.controller.current()) this.finishClose();
     }
 
     private void finishClose() {
@@ -803,7 +820,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
         if (!this.controller.current()) this.minecraft.gui.setScreen(null);
         else if (this.lifecycle.exiting()) {
             this.lifecycle.advance(this.animationTime());
-            if (this.lifecycle.exitComplete() && this.minecraft.gui.screen() == this) this.finishClose();
+            if (this.lifecycle.exitComplete()) this.finishExitIfCurrent();
         } else if (this.imageRevision != this.images.revision()) {
             this.imageRevision = this.images.revision();
             try { this.layout(); }
@@ -817,6 +834,9 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
     public void removed() {
         if (this.renderer != null) this.renderer.close();
         this.images.close();
+        final Runnable removed = this.onDialogRemoved;
+        this.onDialogRemoved = null;
+        if (removed != null) removed.run();
     }
 
     private static int inputIndex(final NativeUiScene.Node node) {
