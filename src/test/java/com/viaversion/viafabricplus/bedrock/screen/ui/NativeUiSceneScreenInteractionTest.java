@@ -76,6 +76,38 @@ final class NativeUiSceneScreenInteractionTest {
     }
 
     @Test
+    void aSecondEditorContinuesTheSameSearchValue() throws Exception {
+        final var panel = control("panel", 200, 100, 0);
+        final var editors = new JsonArray();
+        for (int y : new int[]{0, 30}) {
+            final var editor = control("edit_box", 100, 20, y);
+            editor.addProperty("focus_enabled", true);
+            final var input = new JsonObject();
+            input.addProperty("index", 0);
+            input.addProperty("type", "input");
+            editor.add("input", input);
+            editors.add(editor);
+        }
+        panel.add("children", editors);
+        final var envelope = new JsonObject();
+        envelope.addProperty("format", 1);
+        envelope.add("root", panel);
+        final var controller = new Controller(NativeUiController.Activation.STAY,
+            NativeUiScene.parse(envelope.toString(), Set.of()).root());
+        controller.values = mock(NativeUiController.Inputs.class);
+        when(controller.values.maxLength(0)).thenReturn(40);
+        when(controller.values.placeholder(0)).thenReturn("");
+        when(controller.values.text(0)).thenReturn("");
+        withScreen(controller, (game, screen) -> {
+            assertTrue(screen.mouseClicked(event(10, 10), false));
+            assertTrue(screen.charTyped(new CharacterEvent('r')));
+            assertTrue(screen.mouseClicked(event(85, 40), false));
+            assertTrue(screen.charTyped(new CharacterEvent('x')));
+            verify(controller.values).setText(0, "rx");
+        });
+    }
+
+    @Test
     void selectedEditorKeepsTabInputAndLeavesEditingBeforeClosing() throws Exception {
         for (final InputType previousInput : List.of(InputType.MOUSE, InputType.KEYBOARD_TAB)) {
             final var panel = control("panel", 200, 100, 0);

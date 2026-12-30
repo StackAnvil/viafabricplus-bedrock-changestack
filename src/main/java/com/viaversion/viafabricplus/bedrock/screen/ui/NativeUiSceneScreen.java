@@ -983,6 +983,7 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
     private final class SingleLineInput extends EditBox implements NativeInput {
         private NativeUiScene.Node node;
         private NativeUiLayout.Box box;
+        private boolean mirroring;
         private boolean editing;
         private Component normalHint;
         private Component hoverHint;
@@ -996,8 +997,23 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
             this.place(box);
             this.setValue(NativeUiSceneScreen.this.controller.inputs().text(index));
             this.setResponder(value -> {
+                if (this.mirroring) return;
                 NativeUiSceneScreen.this.refreshPending |= NativeUiSceneScreen.this.controller.inputs().setText(index, value);
+                for (final var input : NativeUiSceneScreen.this.inputs.values()) {
+                    if (input instanceof SingleLineInput peer && peer != this && inputIndex(peer.node) == index) {
+                        peer.mirror(value);
+                    }
+                }
             });
+        }
+
+        private void mirror(final String value) {
+            this.mirroring = true;
+            try {
+                this.setValue(value);
+            } finally {
+                this.mirroring = false;
+            }
         }
 
         @Override
