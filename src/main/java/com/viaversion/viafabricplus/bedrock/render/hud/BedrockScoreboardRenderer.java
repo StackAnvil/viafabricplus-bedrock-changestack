@@ -43,6 +43,13 @@ public final class BedrockScoreboardRenderer {
     private BedrockScoreboardRenderer() {
     }
 
+    static Comparator<PlayerScoreEntry> sidebarOrder(final Comparator<PlayerScoreEntry> javaOrder) {
+        // ViaBedrock encodes the sort direction in the score and uses opaque row IDs as owners.
+        return (left, right) -> left.value() == right.value()
+                ? left.ownerName().getString().compareTo(right.ownerName().getString())
+                : javaOrder.compare(left, right);
+    }
+
     /**
      * Native 1.26.60.5 draws the vanilla sidebar body at 0.48 and a 0.6 title layer over it, from the default
      * 0.6 HUD text background opacity. Over a uniform sky the body passes 0.52 of the background and the title
@@ -57,7 +64,7 @@ public final class BedrockScoreboardRenderer {
         final var image = BedrockScoreboardImages.image(objective.getDisplayName());
         final var scoreboard = objective.getScoreboard();
         final var format = objective.numberFormatOrDefault(StyledFormat.SIDEBAR_DEFAULT);
-        final var entries = scoreboard.listPlayerScores(objective).stream().filter(entry -> !entry.isHidden()).sorted(order).limit(15)
+        final var entries = scoreboard.listPlayerScores(objective).stream().filter(entry -> !entry.isHidden()).sorted(sidebarOrder(order)).limit(15)
             .map(entry -> new Entry(PlayerTeam.formatNameForTeam(scoreboard.getPlayersTeam(entry.owner()), entry.ownerName()), entry.formatValue(format)))
             .toList();
         if (image == null) {

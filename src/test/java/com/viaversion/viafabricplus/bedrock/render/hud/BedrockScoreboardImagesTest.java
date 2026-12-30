@@ -32,6 +32,7 @@ import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.repository.PackSource;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.world.scores.PlayerScoreEntry;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -39,6 +40,7 @@ import org.junit.jupiter.api.Test;
 import java.io.ByteArrayInputStream;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -52,6 +54,17 @@ class BedrockScoreboardImagesTest {
     @AfterEach
     void clear() {
         BedrockScoreboardImages.clear();
+    }
+
+    @Test
+    void tiedScoresUseCaseSensitiveDisplayNamesInsteadOfRowIds() {
+        final var high = new PlayerScoreEntry("row:4", Integer.MAX_VALUE, Component.literal("Top"), null);
+        final var lower = new PlayerScoreEntry("row:1", 10, Component.literal("lime"), null);
+        final var upper = new PlayerScoreEntry("row:2", 10, Component.literal("Zulu"), null);
+        final var first = new PlayerScoreEntry("row:3", 10, Component.literal("Apple"), null);
+        final var order = Comparator.comparingInt(PlayerScoreEntry::value).reversed().thenComparing(PlayerScoreEntry::owner);
+        assertEquals(List.of(high, first, upper, lower), List.of(lower, upper, first, high).stream()
+                .sorted(BedrockScoreboardRenderer.sidebarOrder(order)).toList());
     }
 
     @Test
