@@ -127,6 +127,14 @@ final class NativeUiSceneScreenInteractionTest {
             withScreen(controller, (game, screen) -> {
                 when(game.getLastInputType()).thenReturn(previousInput);
                 screen.setInitialFocus();
+                assertArrayEquals(new String[]{null, null}, values);
+                assertTrue(screen.mouseClicked(event(10, 10), false));
+                assertArrayEquals(new String[]{"", null}, values);
+            });
+            values[0] = null;
+            withScreen(controller, (game, screen) -> {
+                when(game.getLastInputType()).thenReturn(previousInput);
+                screen.setInitialFocus();
                 final var selected = screen.getFocused();
                 assertNotNull(selected);
                 assertNotNull(selected.getCurrentFocusPath());

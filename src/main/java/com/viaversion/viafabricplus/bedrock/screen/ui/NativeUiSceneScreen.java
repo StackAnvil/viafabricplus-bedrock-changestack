@@ -1098,6 +1098,8 @@ public final class NativeUiSceneScreen extends Screen implements NativeUiScreen,
 
         @Override
         public void onClick(final MouseButtonEvent event, final boolean doubleClick) {
+            // The initially selected editor gets no focus change on its first click.
+            if (super.isFocused() && !this.editing) this.setFocused(true);
             this.editing = true;
             super.onClick(event, doubleClick);
         }
