@@ -62,6 +62,10 @@ public final class BedrockWorldActorAppearance {
     public Playback playback() { return new Playback(); }
 
     public final class Playback {
+        public boolean enablesAttachables() {
+            return Boolean.TRUE.equals(definition.options().enableAttachables());
+        }
+
         private final BedrockActorAnimation.Playback animation = graph.playback();
         private final BedrockPlayerControllers controllers = new BedrockPlayerControllers(definition,
                 packs.getRenderControllers().renderControllers(), Map.of(), graph.controllerColors());

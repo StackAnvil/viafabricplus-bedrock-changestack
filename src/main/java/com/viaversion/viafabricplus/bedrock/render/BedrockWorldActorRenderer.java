@@ -25,6 +25,7 @@ import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorAnimation;
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockAttachableBindings;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockActorQueries;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockBoneAnimation;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockEntityResources;
@@ -363,6 +364,9 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         state.item = null;
         state.movingBlock = null;
         state.cartLoad = null;
+        state.attachments = List.of();
+        state.ownerBones = Map.of();
+        state.held = List.of();
         final var original = this.nativeItems.get(entity);
         if (original != null) {
             // The native shadows of these renderers are untraced, so they keep the Java renderer's shadow radius.
@@ -424,10 +428,17 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         state.draws = List.copyOf(draws);
         final List<HeldItem> held = new ArrayList<>();
         if (entity instanceof LivingEntity living) {
+            final var attachments = actor.playback.enablesAttachables()
+                    ? BedrockPlayerAttachables.worldHands(living, state, partial, actor.queries) : List.<BedrockPlayerAttachables.Surface>of();
+            if (!living.getMainHandItem().isEmpty() || !living.getOffhandItem().isEmpty()) {
+                state.ownerBones = this.boneMatrices(actor);
+                state.attachments = attachments.stream().filter(surface -> hasOwnerBinding(surface.bindings(), state.ownerBones)).toList();
+            }
             for (final HumanoidArm arm : ARMS) {
-                final ItemStack stack = arm == living.getMainArm() ? living.getMainHandItem() : living.getOffhandItem();
-                if (stack.isEmpty()) continue;
-                final Matrix4f matrix = heldItemPose(this.boneMatrices(actor), arm, living.isBaby());
+                final var slot = arm == living.getMainArm() ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND;
+                final ItemStack stack = living.getItemBySlot(slot);
+                if (stack.isEmpty() || state.attachments.stream().anyMatch(surface -> surface.slot() == slot)) continue;
+                final Matrix4f matrix = heldItemPose(state.ownerBones, arm, living.isBaby());
                 if (matrix == null) continue;
                 final var item = new ItemStackRenderState();
                 Minecraft.getInstance().getItemModelResolver().updateForLiving(item, stack,
@@ -475,6 +486,11 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
             model.boneMatrices().forEach((name, matrix) -> bones.putIfAbsent(name.toLowerCase(Locale.ROOT), matrix));
         }
         return Map.copyOf(bones);
+    }
+
+    static boolean hasOwnerBinding(final BedrockAttachableBindings.Resolved bindings, final Map<String, Matrix4f> bones) {
+        return !bindings.targets().isEmpty() && bindings.targets().values().stream()
+                .allMatch(name -> bones.containsKey(BedrockAnimatedModel.normalize(name)));
     }
 
     static Matrix4f heldItemPose(final Map<String, Matrix4f> bones, final HumanoidArm arm, final boolean baby) {
@@ -859,6 +875,12 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
                                 : EquipmentClientInfo.LayerType.HUMANOID, equippable.assetId().get(), model,
                         state.armorPose, worn.stack(), poses, nodes, state.lightCoords, state.outlineColor);
             }
+            for (final var surface : state.attachments) {
+                nodes.order(state.draws.size()).submitModel(surface.model(),
+                        new BedrockPlayerAttachables.Draw(Map.of(), state.ownerBones, surface.bindings(), surface.selection(), surface.pose()),
+                        poses, surface.renderType(), BedrockActorRenderTypes.lightCoords(state.lightCoords, surface.selection().ignoreLighting()),
+                        OverlayTexture.NO_OVERLAY, state.outlineColor);
+            }
             for (final HeldItem held : state.held) {
                 poses.pushPose();
                 poses.mulPose(held.pose());
@@ -889,6 +911,8 @@ public final class BedrockWorldActorRenderer extends EntityRenderer<Entity, Bedr
         private BedrockBoneAnimation.Vector scriptScale;
         private List<Draw> draws = List.of();
         private List<HeldItem> held = List.of();
+        private List<BedrockPlayerAttachables.Surface> attachments = List.of();
+        private Map<String, Matrix4f> ownerBones = Map.of();
         private List<WornArmor> armor = List.of();
         private BedrockNativeArmorModel.Pose armorPose;
         @Override public Map<String, BedrockBoneAnimation.Transform> pose() { return this.pose; }

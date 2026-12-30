@@ -48,6 +48,7 @@ import java.util.WeakHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import com.viaversion.viafabricplus.bedrock.render.BedrockDynamicTexture;
@@ -57,6 +58,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Avatar;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -75,14 +77,14 @@ public final class BedrockPlayerAttachables {
     private static final List<EquipmentSlot> HANDS = List.of(EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND);
     private static final Set<String> ARMOR_ITEMS = armorItems();
     private static final String TRANSPARENT_TAG = "transparentattachable";
-    private static final Map<Avatar, BedrockEquipmentCache<Equipped>> EQUIPPED = new WeakHashMap<>();
-    private static final Map<Avatar, BedrockAttachableSelection> SELECTORS = new WeakHashMap<>();
+    private static final Map<LivingEntity, BedrockEquipmentCache<Equipped>> EQUIPPED = new WeakHashMap<>();
+    private static final Map<LivingEntity, BedrockAttachableSelection> SELECTORS = new WeakHashMap<>();
     private static final Map<String, Optional<Resource>> RESOURCES = new HashMap<>();
     private static final Map<String, Identifier> TEXTURES = new HashMap<>();
     private static final Set<String> FAILED_SELECTIONS = new HashSet<>();
     private static final Map<String, BedrockAttachableBindings> BINDINGS = new HashMap<>();
     private static final Map<String, JsonObject> TEXTURE_MESHES = new HashMap<>();
-    private static final Map<Avatar, BedrockEquipmentCache<Equipped>> FIRST_PERSON = new WeakHashMap<>();
+    private static final Map<LivingEntity, BedrockEquipmentCache<Equipped>> FIRST_PERSON = new WeakHashMap<>();
     private static final Map<Avatar, Value> OWNER_VARIABLES = new WeakHashMap<>();
     private static final Map<MaterialKey, RenderType> RENDER_TYPES = new LinkedHashMap<>(16, 0.75F, true) {
         @Override
@@ -113,7 +115,7 @@ public final class BedrockPlayerAttachables {
         return extract(entity, state, partialTick, true, main, off, input, ownerVariables);
     }
 
-    private static ResourcePackStorage resources(final Avatar entity) {
+    private static ResourcePackStorage resources(final LivingEntity entity) {
         if (!FeelFeature.NATIVE_ATTACHABLES.enabled()) return null;
         final ResourcePackStorage packs;
         try {
@@ -142,7 +144,7 @@ public final class BedrockPlayerAttachables {
         final var packs = resources(entity);
         if (packs == null) return List.of();
         final var gui = BedrockGuiActorContext.current();
-        final Map<Avatar, BedrockAttachableSelection> selectors = gui == null ? SELECTORS
+        final Map<LivingEntity, BedrockAttachableSelection> selectors = gui == null ? SELECTORS
                 : gui.resource(packs, "attachable_selectors", WeakHashMap::new);
         final List<BedrockActorAnimation.ParentSetup> result = new ArrayList<>();
         final Map<String, Object> ownerQueries = new HashMap<>(BedrockAttachableBindings.queries(entity.level().getGameTime()));
@@ -179,31 +181,53 @@ public final class BedrockPlayerAttachables {
         return List.copyOf(result);
     }
 
-    private static List<Surface> extract(final Avatar entity, final AvatarRenderState state, final float partialTick,
+    /** World actors supply their own geometry queries and draw armor in a separate layer. */
+    static List<Surface> worldHands(final LivingEntity entity, final EntityRenderState state, final float partialTick,
+                                    final Map<String, Object> queries) {
+        if (entity.getMainHandItem().isEmpty() && entity.getOffhandItem().isEmpty()) {
+            EQUIPPED.remove(entity);
+            SELECTORS.remove(entity);
+            return List.of();
+        }
+        return extract(entity, state, partialTick, false, null, null, new BedrockActorAnimation.Frame(queries, Map.of()), null);
+    }
+
+    private static List<Surface> extract(final LivingEntity entity, final EntityRenderState state, final float partialTick,
                                           final boolean firstPerson, final ItemStack main, final ItemStack off,
                                           final BedrockActorAnimation.Frame input, final Value ownerVariables) {
         final ResourcePackStorage packs = resources(entity);
         if (packs == null) return List.of();
         final var glintFrame = BedrockActorGlintFrames.current();
         final var gui = BedrockGuiActorContext.current();
-        final Map<Avatar, BedrockEquipmentCache<Equipped>> equipmentCache = firstPerson ? FIRST_PERSON : gui == null ? EQUIPPED
+        final Map<LivingEntity, BedrockEquipmentCache<Equipped>> equipmentCache = firstPerson ? FIRST_PERSON : gui == null ? EQUIPPED
                 : gui.resource(packs, "attachable_equipment", WeakHashMap::new);
-        final Map<Avatar, BedrockAttachableSelection> selectors = gui == null ? SELECTORS
+        final Map<LivingEntity, BedrockAttachableSelection> selectors = gui == null ? SELECTORS
                 : gui.resource(packs, "attachable_selectors", WeakHashMap::new);
         final BedrockEquipmentCache<Equipped> equipment = equipmentCache.computeIfAbsent(entity, _ -> new BedrockEquipmentCache<>());
         final List<Surface> result = new ArrayList<>();
-        final Map<String, Object> ownerQueries = new HashMap<>(BedrockPlayerSkins.geometryQueries(state));
-        ownerQueries.put("is_invisible", state.isInvisible);
-        ownerQueries.putAll(BedrockAttachableBindings.queries(entity.level().getGameTime()));
-        if (gui != null) ownerQueries.put("is_in_ui", true);
-        ownerQueries.put("owner_identifier", "minecraft:player");
-        ownerQueries.put("is_owner_identifier_any", (BedrockActorAnimation.Query) names -> names.contains("minecraft:player"));
-        final Map<String, Object> queries = BedrockQueryLayer.of(
-                input == null ? BedrockPlayerSkins.actorQueries(entity, state, partialTick) : input.queries(), ownerQueries);
         final var actor = BedrockActorState.state(entity.getUUID());
         final Map<String, Object> properties = actor == null ? Map.of() : actor.properties();
-        final var rendering = BedrockPlayerSkins.options(state.skin).rendering();
-        for (final EquipmentSlot slot : firstPerson ? HANDS : SLOTS) {
+        final Map<String, Object> ownerQueries = new HashMap<>(BedrockAttachableBindings.queries(entity.level().getGameTime()));
+        final Map<String, Boolean> rendering;
+        final Map<String, Object> baseQueries;
+        final String identifier;
+        if (entity instanceof Avatar player && state instanceof AvatarRenderState avatar) {
+            identifier = "minecraft:player";
+            rendering = BedrockPlayerSkins.options(avatar.skin).rendering();
+            ownerQueries.putAll(BedrockPlayerSkins.geometryQueries(avatar));
+            baseQueries = input == null ? BedrockPlayerSkins.actorQueries(player, avatar, partialTick) : input.queries();
+        } else {
+            if (actor == null) return List.of();
+            identifier = actor.identifier();
+            rendering = Map.of();
+            baseQueries = input.queries();
+        }
+        ownerQueries.put("is_invisible", state.isInvisible);
+        if (gui != null) ownerQueries.put("is_in_ui", true);
+        ownerQueries.put("owner_identifier", identifier);
+        ownerQueries.put("is_owner_identifier_any", (BedrockActorAnimation.Query) names -> names.contains(identifier));
+        final Map<String, Object> queries = BedrockQueryLayer.of(baseQueries, ownerQueries);
+        for (final EquipmentSlot slot : firstPerson || !(entity instanceof Avatar) ? HANDS : SLOTS) {
             final ItemStack stack = firstPerson ? slot == EquipmentSlot.MAINHAND ? main : off : entity.getItemBySlot(slot);
             if (!admits(entity, slot, stack, firstPerson, rendering)) continue;
             final boolean hand = slot == EquipmentSlot.MAINHAND || slot == EquipmentSlot.OFFHAND;
@@ -315,18 +339,18 @@ public final class BedrockPlayerAttachables {
                 equipped.failed = true;
             }
         }
-        if (!firstPerson) for (final Surface surface : result) {
+        if (!firstPerson && state instanceof AvatarRenderState avatar) for (final Surface surface : result) {
             switch (surface.slot()) {
                 case HEAD -> {
-                    state.headItem.clear();
-                    state.headEquipment = ItemStack.EMPTY;
+                    avatar.headItem.clear();
+                    avatar.headEquipment = ItemStack.EMPTY;
                 }
-                case CHEST -> state.chestEquipment = ItemStack.EMPTY;
-                case LEGS -> state.legsEquipment = ItemStack.EMPTY;
-                case FEET -> state.feetEquipment = ItemStack.EMPTY;
+                case CHEST -> avatar.chestEquipment = ItemStack.EMPTY;
+                case LEGS -> avatar.legsEquipment = ItemStack.EMPTY;
+                case FEET -> avatar.feetEquipment = ItemStack.EMPTY;
                 case MAINHAND, OFFHAND -> {
                     final boolean right = (surface.slot() == EquipmentSlot.MAINHAND) == (entity.getMainArm() == HumanoidArm.RIGHT);
-                    if (right) state.rightHandItemState.clear(); else state.leftHandItemState.clear();
+                    if (right) avatar.rightHandItemState.clear(); else avatar.leftHandItemState.clear();
                 }
                 default -> throw new IllegalStateException("Unsupported equipped attachable slot: " + surface.slot());
             }
@@ -399,12 +423,12 @@ public final class BedrockPlayerAttachables {
                 && (identifier == null || !identifier.endsWith("_head") && !identifier.endsWith("_skull"));
     }
 
-    private static boolean admits(final Avatar entity, final EquipmentSlot slot, final ItemStack stack, final boolean firstPerson,
+    private static boolean admits(final LivingEntity entity, final EquipmentSlot slot, final ItemStack stack, final boolean firstPerson,
                                   final Map<String, Boolean> rendering) {
         final var item = BedrockItemMetadata.get(stack == null ? null : stack.get(DataComponents.CUSTOM_DATA));
         final List<String> tags = item.animation().tags();
         final boolean armor = armor(item.identifier(), tags, item.animation().wearableArmor());
-        if (hiddenEquipment(armor, item.identifier(), slot) && armorHidden(entity)) return false;
+        if (hiddenEquipment(armor, item.identifier(), slot) && entity instanceof Avatar player && armorHidden(player)) return false;
         return admits(slot, armor, tags.contains(TRANSPARENT_TAG), firstPerson, entity.isSpectator(), rendering);
     }
 

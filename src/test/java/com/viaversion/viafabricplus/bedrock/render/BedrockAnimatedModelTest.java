@@ -60,6 +60,15 @@ final class BedrockAnimatedModelTest {
     }
 
     @Test
+    void offhandAttachmentRequiresTheOwnersLeftItemBoneBeforeReplacingTheHeldItem() {
+        final var binding = new BedrockAttachableBindings.Resolved(Set.of("shield"), Map.of("shield", "leftItem"));
+        final var bones = Map.of("leftitem", new Matrix4f());
+        assertTrue(BedrockWorldActorRenderer.hasOwnerBinding(binding, bones));
+        assertFalse(BedrockWorldActorRenderer.hasOwnerBinding(binding, Map.of("rightitem", new Matrix4f())));
+        assertFalse(BedrockWorldActorRenderer.hasOwnerBinding(BedrockAttachableBindings.Resolved.EMPTY, bones));
+    }
+
+    @Test
     void retainsTheAuthoredLocalOriginWhenReparentingAnExplicitBinding() {
         final var geometry = BedrockGeometryModel.fromJson("""
             {"minecraft:geometry":[{"description":{"identifier":"geometry.item","texture_width":16,"texture_height":16},
