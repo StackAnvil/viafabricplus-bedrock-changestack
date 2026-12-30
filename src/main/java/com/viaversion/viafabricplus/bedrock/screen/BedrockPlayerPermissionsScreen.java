@@ -33,6 +33,7 @@ import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
@@ -42,6 +43,8 @@ import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerPermissionLevel;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
+import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.jetbrains.annotations.Nullable;
 
 /** Apply local edits together on close. Only a server update changes gameplay abilities. */
@@ -59,6 +62,10 @@ public final class BedrockPlayerPermissionsScreen extends Screen {
     private int refreshTicks;
     private List<UUID> peers = List.of();
     private @Nullable UUID peer;
+    private volatile @Nullable BedrockWorldSettings latestWorld;
+    private @Nullable BedrockWorldSettings world;
+    private Button done;
+    private Button settings;
     private Button previous;
     private Button next;
 
@@ -82,7 +89,9 @@ public final class BedrockPlayerPermissionsScreen extends Screen {
 
     @Override
     protected void init() {
-        this.addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, _ -> this.onClose())
+        this.settings = this.addRenderableWidget(Button.builder(Component.empty(), _ -> this.confirmSetting())
+                .bounds(this.width / 2 + 2, this.height - 26, 150, 20).build());
+        this.done = this.addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, _ -> this.onClose())
                 .bounds((this.width - 150) / 2, this.height - 26, 150, 20).build());
         this.levels.clear();
         this.switches.clear();
@@ -135,7 +144,16 @@ public final class BedrockPlayerPermissionsScreen extends Screen {
         this.previous.setVisible(!this.peers.isEmpty());
         this.next.setVisible(!this.peers.isEmpty());
         final boolean local = this.peer == null && this.selection != null;
-        final boolean edit = local && this.original != null && this.original.editable(this.panel);
+        final boolean locked = this.world != null && this.world.locked();
+        final boolean showSettings = local && this.world != null && (this.world.host() || locked);
+        this.settings.setVisible(showSettings);
+        this.done.setX(showSettings ? this.width / 2 - 152 : (this.width - 150) / 2);
+        if (showSettings) {
+            this.settings.active = this.world.host();
+            this.settings.setMessage(Component.translatable(PREFIX + this.world.actionLabel()));
+            this.settings.setTooltip(locked ? Tooltip.create(this.text("options.unlockTemplateWorldOptions.permissionsWarning")) : null);
+        }
+        final boolean edit = local && this.world != null && !locked && this.original != null && this.original.editable(this.panel);
         for (int i = 0; i < this.levels.size(); i++) {
             final var button = this.levels.get(i);
             final var level = PlayerPermissionLevel.values()[i];
@@ -153,6 +171,37 @@ public final class BedrockPlayerPermissionsScreen extends Screen {
             final var value = this.selection.enabled().contains(ability) ? CommonComponents.OPTION_ON : CommonComponents.OPTION_OFF;
             button.setMessage(Component.translatable(PREFIX + "setting", label(ability), value));
         }
+    }
+
+    private Component text(final String key) {
+        return Component.literal(this.owner.get(ResourcePackStorage.class).getTexts().translate(key));
+    }
+
+    private void confirmSetting() {
+        final var expected = this.world;
+        if (expected == null || !expected.host() || connection() != this.owner) return;
+        final boolean unlock = expected.locked();
+        final String key = "options.unlockTemplateWorldOptions";
+        this.minecraft.gui.setScreen(new ConfirmScreen(confirmed -> {
+            if (connection() != this.owner) {
+                this.minecraft.gui.setScreen(null);
+                return;
+            }
+            if (confirmed) {
+                this.owner.getChannel().eventLoop().execute(() -> {
+                    if (!this.owner.getChannel().isActive()) return;
+                    final var packet = PacketWrapper.create(ServerboundBedrockPackets.SIMPLE_EVENT, this.owner);
+                    if (expected.writeRequest(packet, this.owner.get(GameSessionStorage.class), this.abilities())) {
+                        packet.sendToServer(BedrockProtocol.class);
+                    }
+                });
+            }
+            this.minecraft.gui.setScreen(this);
+        }, unlock ? this.text(key) : this.settings.getMessage(),
+                unlock ? this.text(key + ".message") : expected.commands() ? Component.translatable(PREFIX + "disable_warning")
+                        : this.text("options.turnOffAchievements.message"),
+                unlock ? this.text(key + ".ok") : CommonComponents.GUI_YES,
+                unlock ? this.text(key + ".cancel") : CommonComponents.GUI_CANCEL));
     }
 
     private void change(final BedrockPlayerPermissions next) {
@@ -180,6 +229,12 @@ public final class BedrockPlayerPermissionsScreen extends Screen {
             return;
         }
         final View snapshot = this.latest;
+        final var settings = this.latestWorld;
+        if (this.world != settings) {
+            this.world = settings;
+            if (settings != null && settings.locked()) this.selection = snapshot == null ? null : snapshot.displayed();
+            this.updateControls();
+        }
         if (this.original != snapshot) {
             this.original = snapshot;
             this.selection = snapshot == null ? null : snapshot.displayed();
@@ -190,6 +245,9 @@ public final class BedrockPlayerPermissionsScreen extends Screen {
         this.refreshRoster();
         this.owner.getChannel().eventLoop().execute(() -> {
             final var abilities = this.abilities();
+            final var settingsSnapshot = BedrockWorldSettings.read(this.owner.get(GameSessionStorage.class), abilities);
+            if (settingsSnapshot == null || this.latestWorld == null || this.latestWorld.source() != abilities
+                    || !this.latestWorld.equals(settingsSnapshot)) this.latestWorld = settingsSnapshot;
             final var pending = this.owner.get(View.class);
             final var view = View.read(abilities, pending);
             if (pending != null && pending != view) this.owner.remove(View.class);
@@ -239,7 +297,8 @@ public final class BedrockPlayerPermissionsScreen extends Screen {
             this.owner.getChannel().eventLoop().execute(() -> {
                 if (!this.owner.getChannel().isActive() || this.latest != initial) return;
                 final var current = this.abilities();
-                if (current == null) return;
+                final var session = this.owner.get(GameSessionStorage.class);
+                if (current == null || session == null || session.isWorldTemplateOptionLocked()) return;
                 final var packet = PacketWrapper.create(ServerboundBedrockPackets.REQUEST_PERMISSIONS, this.owner);
                 if (edited.writeChange(packet, initial, current, this.panel)) {
                     packet.sendToServer(BedrockProtocol.class);

@@ -1,4 +1,9 @@
 {
+  "permissions.viafabricplus.unlock": "Unlock World Settings",
+  "permissions.viafabricplus.locked": "Settings Locked",
+  "permissions.viafabricplus.enable": "Activate Cheats",
+  "permissions.viafabricplus.disable": "Deactivate Cheats",
+  "permissions.viafabricplus.disable_warning": "Players will lose access to commands that require cheats.",
   "permissions.viafabricplus.button": "Permissions",
   "permissions.viafabricplus.title": "Your player permissions",
   "permissions.viafabricplus.empty": "Nothing to see here",
