@@ -47,6 +47,7 @@ public final class BedrockPlayerPermissionsScreen extends Screen {
 
     private static final String PREFIX = "permissions.viafabricplus.";
     private final Screen parent;
+    private final Object panel;
     private final UserConnection owner;
     private final List<Button> levels = new ArrayList<>();
     private final List<Button> switches = new ArrayList<>();
@@ -55,9 +56,10 @@ public final class BedrockPlayerPermissionsScreen extends Screen {
     private @Nullable BedrockPlayerPermissions selection;
     private int refreshTicks;
 
-    private BedrockPlayerPermissionsScreen(final Screen parent, final UserConnection owner) {
+    private BedrockPlayerPermissionsScreen(final Screen parent, final UserConnection owner, final Object panel) {
         super(Component.translatable(PREFIX + "title"));
         this.parent = parent;
+        this.panel = panel;
         this.owner = owner;
     }
 
@@ -67,9 +69,9 @@ public final class BedrockPlayerPermissionsScreen extends Screen {
         return connection.viaFabricPlus$getUserConnection();
     }
 
-    public static void open(final Screen parent) {
+    public static void open(final Screen parent, final Object panel) {
         final var user = connection();
-        if (user != null) Minecraft.getInstance().gui.setScreen(new BedrockPlayerPermissionsScreen(parent, user));
+        if (user != null) Minecraft.getInstance().gui.setScreen(new BedrockPlayerPermissionsScreen(parent, user, panel));
     }
 
     @Override
@@ -102,7 +104,7 @@ public final class BedrockPlayerPermissionsScreen extends Screen {
     }
 
     private void updateControls() {
-        final boolean edit = this.original != null && this.original.editable();
+        final boolean edit = this.original != null && this.original.editable(this.panel);
         for (int i = 0; i < this.levels.size(); i++) {
             final var button = this.levels.get(i);
             final var level = PlayerPermissionLevel.values()[i];
@@ -196,9 +198,9 @@ public final class BedrockPlayerPermissionsScreen extends Screen {
                 final var current = this.abilities();
                 if (current == null) return;
                 final var packet = PacketWrapper.create(ServerboundBedrockPackets.REQUEST_PERMISSIONS, this.owner);
-                if (edited.writeChange(packet, initial, current)) {
+                if (edited.writeChange(packet, initial, current, this.panel)) {
                     packet.sendToServer(BedrockProtocol.class);
-                    this.owner.put(new View(current, initial.server(), edited));
+                    this.owner.put(new View(current, initial.server(), edited, this.panel));
                 }
             });
         }

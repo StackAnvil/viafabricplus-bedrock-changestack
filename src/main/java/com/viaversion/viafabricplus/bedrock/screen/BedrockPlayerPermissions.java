@@ -70,22 +70,23 @@ record BedrockPlayerPermissions(PlayerPermissionLevel level, Set<AbilitiesIndex>
     }
 
     // Keep an unacknowledged choice in the menu only, until the server replaces or changes the abilities.
-    record View(PlayerAbilities source, BedrockPlayerPermissions server, BedrockPlayerPermissions displayed) implements StorableObject {
+    record View(PlayerAbilities source, BedrockPlayerPermissions server, BedrockPlayerPermissions displayed,
+                @Nullable Object submittingPanel) implements StorableObject {
         static @Nullable View read(final @Nullable PlayerAbilities current, final @Nullable View pending) {
             final var settings = current == null ? null : snapshot(current);
             if (settings == null) return null;
             if (pending != null && pending.source == current && pending.server.equals(settings)) return pending;
-            return new View(current, settings, settings);
+            return new View(current, settings, settings, null);
         }
 
-        boolean editable() {
-            return this.server.canEditSelf() && this.displayed.canEditSelf();
+        boolean editable(final Object panel) {
+            return this.server.canEditSelf() && (this.displayed.canEditSelf() || this.submittingPanel == panel);
         }
     }
 
-    boolean writeChange(final PacketWrapper packet, final View expected, final PlayerAbilities current) {
+    boolean writeChange(final PacketWrapper packet, final View expected, final PlayerAbilities current, final Object panel) {
         if (current != expected.source || current.entityUniqueId() == -1) return false;
-        if (!expected.editable() || expected.displayed.equals(this) || !expected.server.equals(snapshot(current))) return false;
+        if (!expected.editable(panel) || expected.displayed.equals(this) || !expected.server.equals(snapshot(current))) return false;
         int flags = 0;
         for (final var ability : ROWS) {
             if (this.enabled.contains(ability)) flags |= 1 << ability.getValue();

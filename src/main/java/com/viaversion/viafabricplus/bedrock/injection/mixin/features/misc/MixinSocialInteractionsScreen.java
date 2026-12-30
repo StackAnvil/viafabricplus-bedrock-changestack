@@ -40,6 +40,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class MixinSocialInteractionsScreen extends Screen {
 
     @Shadow @Final private StringWidget titleWidget;
+    // Identify this panel across reinitialization without retaining the screen on the connection.
+    @Unique private final Object bedrockPermissionPanel = new Object();
     @Unique private Button bedrockPermissions;
 
     protected MixinSocialInteractionsScreen(final Component title) {
@@ -51,7 +53,7 @@ public abstract class MixinSocialInteractionsScreen extends Screen {
         if (!BedrockPlayerNames.isBedrockConnection() || this.minecraft.getConnection() == null) return;
         this.bedrockPermissions = this.addRenderableWidget(Button.builder(
                 Component.translatable("permissions.viafabricplus.button"),
-                _ -> BedrockPlayerPermissionsScreen.open(this)).bounds(this.width - 84, 2, 80, 17).build());
+                _ -> BedrockPlayerPermissionsScreen.open(this, this.bedrockPermissionPanel)).bounds(this.width - 84, 2, 80, 17).build());
     }
 
     @Inject(method = "repositionElements", at = @At("HEAD"))
