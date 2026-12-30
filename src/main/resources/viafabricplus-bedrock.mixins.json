@@ -137,6 +137,7 @@
     "features.inventory.MixinCartographyPacketListener",
     "features.inventory.MixinBedrockCartographyScreen",
     "features.inventory.MixinBedrockCartographySlot",
+    "features.inventory.MixinStonecutterMenu",
     "features.misc.MixinBedrockProtocol",
     "features.misc.MixinClientSuggestionContext",
     "features.misc.MixinBedrockMining",
