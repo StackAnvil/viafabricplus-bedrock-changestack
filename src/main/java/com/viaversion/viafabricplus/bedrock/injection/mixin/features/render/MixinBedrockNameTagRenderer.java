@@ -67,6 +67,11 @@ public abstract class MixinBedrockNameTagRenderer {
                     entity instanceof ArmorStand armorStand && armorStand.isMarker(),
                     entity.getBbHeight(), state.nameTagAttachment);
         }
+        if (entity instanceof Player && state.scoreText != null && state.nameTag != null) {
+            // Share the multiline background and keep the name's formatting out of the score.
+            state.nameTag = Component.empty().append(state.nameTag).append("\n").append(state.scoreText);
+            state.scoreText = null;
+        }
     }
 
     @WrapOperation(method = "submitNameDisplay(Lnet/minecraft/client/renderer/entity/state/EntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;I)V",
