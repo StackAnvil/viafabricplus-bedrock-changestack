@@ -23,6 +23,7 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
 import com.viaversion.viafabricplus.bedrock.movement.RemotePlayerInterpolationHandler;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
+import com.viaversion.viafabricplus.bedrock.render.SpawnBodyYawPayload;
 import net.pistonmaster.stackanvil.actors.BedrockPlayerBodyRotation;
 import net.minecraft.client.player.RemotePlayer;
 import net.minecraft.world.entity.LivingEntity;
@@ -33,16 +34,23 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(LivingEntity.class)
-public abstract class MixinLivingEntityBodyRotation {
+public abstract class MixinLivingEntityBodyRotation implements SpawnBodyYawPayload.BodyControl {
     @Unique
     private BedrockPlayerBodyRotation nativeBodyRotation;
+    @Unique
+    private boolean explicitBodyYaw;
+
+    @Override
+    public void viaFabricPlusBedrock$initializeBodyYaw() {
+        this.explicitBodyYaw = true;
+    }
 
     @Inject(method = "tickHeadTurn", at = @At("HEAD"), cancellable = true)
     private void nativePlayerBodyRotation(final float javaTarget, final CallbackInfo ci) {
         if (!((Object) this instanceof RemotePlayer player)) return;
         if (this.nativeBodyRotation == null) this.nativeBodyRotation = new BedrockPlayerBodyRotation();
         final boolean nativeActor = BedrockActorState.state(player.getUUID()) != null;
-        final float body = this.nativeBodyRotation.beginTick(nativeActor, player.yBodyRot);
+        final float body = this.nativeBodyRotation.beginTick(nativeActor && !this.explicitBodyYaw, player.yBodyRot);
         if (nativeActor) {
             final var interpolation = player.getInterpolation() instanceof RemotePlayerInterpolationHandler handler ? handler : null;
             final var displacement = interpolation == null ? null : interpolation.bodyDisplacement();

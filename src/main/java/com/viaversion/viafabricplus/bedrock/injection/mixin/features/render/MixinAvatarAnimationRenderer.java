@@ -28,6 +28,7 @@ import com.viaversion.viafabricplus.bedrock.render.BedrockGuiActorContext;
 import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerAnimationState;
 import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerAttachables;
 import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerSkins;
+import com.viaversion.viafabricplus.bedrock.render.BlockSeatPayload;
 import com.viaversion.viafabricplus.bedrock.render.BedrockShoulderParrots;
 
 import net.minecraft.client.model.player.PlayerModel;
@@ -71,6 +72,7 @@ public abstract class MixinAvatarAnimationRenderer extends LivingEntityRenderer<
         }
         // Client skin mods can override getSkin() after this add-on. Restore the installed Bedrock skin by UUID
         // so the renderer, first-person hand and texture lookups all read the same identity.
+        if (BlockSeatPayload.riding(entity)) state.isPassenger = true;
         state.skin = BedrockPlayerSkins.skin(entity.getUUID(), state.skin);
         ((BedrockPlayerAttachables.State) state).bedrockArmorHidden(BedrockPlayerAttachables.armorHidden(entity));
         BedrockShoulderParrots.extract(entity, state);

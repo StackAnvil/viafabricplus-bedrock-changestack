@@ -28,6 +28,7 @@ import net.minecraft.core.PositionAndRotation;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.server.Bootstrap;
+import net.minecraft.world.entity.Avatar;
 import net.minecraft.world.entity.Interaction;
 import net.minecraft.world.entity.InterpolationHandler;
 import net.minecraft.world.entity.LivingEntity;
@@ -44,6 +45,25 @@ final class BlockSeatPayloadTest {
     static void initializeGame() {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
+    }
+
+    @Test
+    void poseEndsOnDismountReplacementOrARealRide() {
+        final UUID id = UUID.randomUUID();
+        final Avatar player = mock(Avatar.class);
+        final Avatar returning = mock(Avatar.class);
+        when(player.getUUID()).thenReturn(id);
+        when(returning.getUUID()).thenReturn(id);
+        final var seated = new BlockSeatPayload.Posture(id, true);
+        seated.apply(player);
+        assertTrue(BlockSeatPayload.riding(player));
+        assertFalse(BlockSeatPayload.riding(returning));
+        new BlockSeatPayload.Posture(id, false).apply(player);
+        assertFalse(BlockSeatPayload.riding(player));
+        seated.apply(player);
+        when(player.isPassenger()).thenReturn(true, false);
+        assertFalse(BlockSeatPayload.riding(player));
+        assertFalse(BlockSeatPayload.riding(player));
     }
 
     @Test

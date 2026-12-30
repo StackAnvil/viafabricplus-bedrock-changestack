@@ -65,6 +65,7 @@ public record SpawnBodyYawPayload(UUID uuid, float yaw) implements CustomPacketP
         if (entity instanceof LivingEntity living) {
             living.yBodyRot = this.yaw;
             living.yBodyRotO = this.yaw;
+            if (living instanceof BodyControl control) control.viaFabricPlusBedrock$initializeBodyYaw();
         } else if (entity instanceof Interaction proxy && proxy.getYRot() != this.yaw) {
             CUSTOM.put(proxy, new InitialYaw(proxy.getYRot(), this.yaw));
         }
@@ -89,5 +90,9 @@ public record SpawnBodyYawPayload(UUID uuid, float yaw) implements CustomPacketP
     }
 
     private record InitialYaw(float facing, float body) {
+    }
+
+    public interface BodyControl {
+        void viaFabricPlusBedrock$initializeBodyYaw();
     }
 }

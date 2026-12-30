@@ -21,7 +21,10 @@
 
 package com.viaversion.viafabricplus.bedrock.render;
 
+import com.google.common.collect.MapMaker;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
+import java.util.Collections;
+import java.util.Set;
 import java.util.UUID;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -30,6 +33,7 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.Avatar;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Interaction;
 import net.minecraft.world.entity.LivingEntity;
@@ -41,7 +45,40 @@ public record BlockSeatPayload(UUID uuid) implements CustomPacketPayload {
             (payload, buffer) -> buffer.writeUUID(payload.uuid),
             buffer -> new BlockSeatPayload(buffer.readUUID()));
 
+    // Bind the pose to this spawn. A returning player can reuse the same UUID.
+    private static final Set<Avatar> RIDERS = Collections.newSetFromMap(new MapMaker().weakKeys().makeMap());
+
+    record Posture(UUID uuid, boolean riding) implements CustomPacketPayload {
+        private static final Type<Posture> TYPE = new Type<>(Identifier.parse("viabedrock:block_seat_pose"));
+        static final StreamCodec<RegistryFriendlyByteBuf, Posture> CODEC = CustomPacketPayload.codec(
+                (payload, buffer) -> buffer.writeUUID(payload.uuid).writeBoolean(payload.riding),
+                buffer -> new Posture(buffer.readUUID(), buffer.readBoolean()));
+
+        void apply(final Entity actor) {
+            if (!(actor instanceof Avatar player) || !this.uuid.equals(player.getUUID()) || player.isRemoved()) return;
+            if (this.riding) RIDERS.add(player);
+            else RIDERS.remove(player);
+        }
+
+        @Override
+        public Type<Posture> type() {
+            return TYPE;
+        }
+    }
+
+    public static boolean riding(final Avatar player) {
+        if (player.isPassenger() || player.isRemoved()) RIDERS.remove(player);
+        return RIDERS.contains(player);
+    }
+
     public static void register() {
+        PayloadTypeRegistry.clientboundPlay().register(Posture.TYPE, Posture.CODEC);
+        ClientPlayConnectionEvents.INIT.register((listener, client) ->
+                ClientPlayNetworking.registerReceiver(Posture.TYPE, (payload, context) -> {
+                    if (client.getConnection() == listener && client.level != null && BedrockInputPermissions.isBedrockConnection()) {
+                        payload.apply(client.level.getEntity(payload.uuid));
+                    }
+                }));
         PayloadTypeRegistry.clientboundPlay().register(TYPE, CODEC);
         ClientPlayConnectionEvents.INIT.register((listener, client) ->
                 ClientPlayNetworking.registerReceiver(TYPE, (payload, context) -> {
