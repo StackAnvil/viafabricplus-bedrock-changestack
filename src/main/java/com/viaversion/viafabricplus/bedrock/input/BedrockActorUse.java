@@ -21,7 +21,6 @@
 
 package com.viaversion.viafabricplus.bedrock.input;
 
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -44,7 +43,7 @@ import net.raphimc.viabedrock.api.model.HoveredActor;
  */
 public final class BedrockActorUse {
     private static final String FISHING_TEXT = "action.interact.fishing";
-    private static int reported = HoveredActor.NONE.javaEntityId();
+    private static HoveredActor reported = HoveredActor.NONE;
     // The server sends the text only when it changes, so a session starts without one.
     private static String interactText = "";
 
@@ -54,13 +53,12 @@ public final class BedrockActorUse {
         PayloadTypeRegistry.serverboundPlay().register(HoveredActorPayload.TYPE, HoveredActorPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(InteractTextPayload.TYPE, InteractTextPayload.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(InteractTextPayload.TYPE, (payload, context) -> interactText = payload.text());
-        ClientTickEvents.END_CLIENT_TICK.register(BedrockActorUse::reportHoveredActor);
         ClientPlayConnectionEvents.INIT.register((listener, client) -> reset());
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> reset());
     }
 
     private static void reset() {
-        reported = HoveredActor.NONE.javaEntityId();
+        reported = HoveredActor.NONE;
         interactText = "";
     }
 
@@ -71,8 +69,8 @@ public final class BedrockActorUse {
             return;
         }
         final HoveredActor hovered = client.hitResult instanceof EntityHitResult hit ? hovered(hit) : HoveredActor.NONE;
-        if (hovered.javaEntityId() != reported) {
-            reported = hovered.javaEntityId();
+        if (!hovered.equals(reported)) {
+            reported = hovered;
             ClientPlayNetworking.send(new HoveredActorPayload(hovered));
         }
     }

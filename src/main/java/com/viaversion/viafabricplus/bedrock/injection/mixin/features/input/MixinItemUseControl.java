@@ -107,6 +107,12 @@ public abstract class MixinItemUseControl {
         return result;
     }
 
+    @Inject(method = "tick", at = @At(value = "FIELD",
+        target = "Lnet/minecraft/network/protocol/game/ServerboundClientTickEndPacket;INSTANCE:Lnet/minecraft/network/protocol/game/ServerboundClientTickEndPacket;"))
+    private void reportHoveredActorBeforeTickEnd(final CallbackInfo ci) {
+        BedrockActorUse.reportHoveredActor((Minecraft) (Object) this);
+    }
+
     @WrapOperation(method = "startUseItem", at = @At(value = "INVOKE",
         target = "Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;interact(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/phys/EntityHitResult;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResult;"))
     private InteractionResult continueUnansweredActorUse(final MultiPlayerGameMode gameMode, final Player player, final Entity entity,
