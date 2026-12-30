@@ -45,6 +45,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(Hud.class)
 public abstract class MixinNativeHudOverlays {
     @Shadow private ItemStack lastToolHighlight;
+    @Shadow private int toolHighlightTimer;
     @Unique private int bedrockPreviousSlot = -1;
 
     @Inject(method = "tick()V", at = @At("HEAD"))
@@ -57,11 +58,16 @@ public abstract class MixinNativeHudOverlays {
         final int slot = player.getInventory().getSelectedSlot();
         // Java compares the item and name. Bedrock also starts a fresh label on a slot change.
         if (this.bedrockPreviousSlot >= 0 && this.bedrockPreviousSlot != slot) {
-            this.lastToolHighlight = ItemStack.EMPTY;
+            final ItemStack stack = player.getInventory().getSelectedItem();
+            if (BedrockHudOverlays.showSelectedItem(slot, stack)) {
+                this.lastToolHighlight = stack;
+                this.toolHighlightTimer = 0;
+            } else {
+                this.lastToolHighlight = ItemStack.EMPTY;
+            }
         }
         this.bedrockPreviousSlot = slot;
     }
-
 
     @Inject(method = "extractRenderState", at = @At("HEAD"), cancellable = true, require = 1)
     private void underlyingHud(final GuiGraphicsExtractor graphics, final CallbackInfo ci) {

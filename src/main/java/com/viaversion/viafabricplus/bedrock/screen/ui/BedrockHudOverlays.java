@@ -36,7 +36,11 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.ItemStack;
+import net.raphimc.viabedrock.api.model.NativeHudMessage;
+import net.raphimc.viabedrock.api.model.NativeItemHoverText;
+import net.raphimc.viabedrock.api.resourcepack.ui.HudPopupUi;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeHudPayload.Kind;
@@ -119,6 +123,33 @@ public final class BedrockHudOverlays {
 
     /** True while the kind's scene is on screen. */
     public static boolean shown(final Kind kind) { return states.get(kind).active(); }
+
+    public static boolean showSelectedItem(final int slot, final ItemStack stack) {
+        if (!NativeHudPayload.enabled(Kind.POPUP)) return false;
+        // A server pick may arrive before its equipment, or an ordinary popup may own this channel.
+        if (replacesItemName(slot)) return true;
+        final var popup = states.get(Kind.POPUP);
+        final var client = Minecraft.getInstance();
+        if (popup.active() || stack.isEmpty() || client.player == null || client.player.isSpectator() || client.gameMode == null) return false;
+        final var program = BedrockUiContext.currentProgram();
+        if (program == null) return false;
+
+        final var data = stack.get(DataComponents.CUSTOM_DATA);
+        if (data == null) return false;
+        final String text = data.copyTag().getStringOr(NativeItemHoverText.SELECTED_TEXT_TAG, "");
+        if (text.isEmpty() || text.length() > 32768) return false;
+        final var scene = new HudPopupUi(text, false, client.gameMode.getPlayerMode().isSurvival()).resolve(program);
+        if (scene == null) return false;
+        try {
+            if (!popup.accept(new NativeHudMessage(scene.toString(), true, NativeHudMessage.ANIMATION_LIFETIME))) return false;
+            popup.setPickedSlot(slot);
+            retainTextCaches();
+            return popup.selectItem(slot);
+        } catch (IllegalArgumentException invalid) {
+            popup.clear();
+            return false;
+        }
+    }
 
     public static boolean replacesItemName(final int slot) {
         final var popup = states.get(Kind.POPUP);
