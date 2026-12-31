@@ -33,9 +33,11 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Interaction;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 
 /** The Java spawn has no independent body angle. Apply it once after the matching spawn. */
 public record SpawnBodyYawPayload(UUID uuid, float yaw) implements CustomPacketPayload {
@@ -47,6 +49,15 @@ public record SpawnBodyYawPayload(UUID uuid, float yaw) implements CustomPacketP
     // Custom models use Interaction proxies, which have no body fields. Hand control back to
     // normal movement on the first turn, even when the actor is outside the camera frustum.
     private static final Map<Interaction, InitialYaw> CUSTOM = new WeakHashMap<>();
+
+    public static void constrainIdleBody(final Mob mob) {
+        if (mob.isPassenger() || mob.isVehicle() || mob.getMaxHeadYRot() != 75) return;
+        final double dx = mob.getX() - mob.xo, dy = mob.getY() - mob.yo, dz = mob.getZ() - mob.zo;
+        if (dx * dx + dy * dy + dz * dz > 2.500000277905201E-7D) return;
+        // Bedrock wraps body minus head. An exact half turn therefore resolves to -75, not +75.
+        final float offset = Mth.wrapDegrees(mob.yBodyRot - mob.yHeadRot);
+        if (Math.abs(offset) > 75F) mob.yBodyRot = mob.yHeadRot + Math.clamp(offset, -75F, 75F);
+    }
 
     public static void register() {
         PayloadTypeRegistry.clientboundPlay().register(TYPE, CODEC);
@@ -94,5 +105,6 @@ public record SpawnBodyYawPayload(UUID uuid, float yaw) implements CustomPacketP
 
     public interface BodyControl {
         void viaFabricPlusBedrock$initializeBodyYaw();
+        boolean viaFabricPlusBedrock$hasSpawnBodyYaw();
     }
 }

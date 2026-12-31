@@ -29,6 +29,7 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.entity.Interaction;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -41,6 +42,34 @@ final class SpawnBodyYawPayloadTest {
     static void initializeGame() {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
+    }
+
+    @Test
+    void firstIdleUpdateLimitsTheBodyWithoutMovingTheHeadOrReplacingThePreviousSample() {
+        final var actor = mock(Mob.class);
+        final var uuid = UUID.randomUUID();
+        when(actor.getUUID()).thenReturn(uuid);
+        when(actor.getMaxHeadYRot()).thenReturn(75);
+        new SpawnBodyYawPayload(uuid, 180F).apply(actor);
+        SpawnBodyYawPayload.constrainIdleBody(actor);
+        assertEquals(-75F, actor.yBodyRot);
+        assertEquals(180F, actor.yBodyRotO);
+        assertEquals(0F, actor.yHeadRot);
+
+        actor.yHeadRot = 170F;
+        actor.yBodyRot = -170F;
+        SpawnBodyYawPayload.constrainIdleBody(actor);
+        assertEquals(-170F, actor.yBodyRot);
+        actor.yHeadRot = 0F;
+        actor.yBodyRot = 90F;
+        when(actor.isPassenger()).thenReturn(true, false);
+        SpawnBodyYawPayload.constrainIdleBody(actor);
+        assertEquals(90F, actor.yBodyRot);
+        when(actor.getY()).thenReturn(1D, 0D);
+        SpawnBodyYawPayload.constrainIdleBody(actor);
+        assertEquals(90F, actor.yBodyRot);
+        SpawnBodyYawPayload.constrainIdleBody(actor);
+        assertEquals(75F, actor.yBodyRot);
     }
 
     @Test

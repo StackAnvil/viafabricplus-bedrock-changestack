@@ -46,6 +46,11 @@ public abstract class MixinLivingEntityBodyRotation implements SpawnBodyYawPaylo
         this.explicitBodyYaw = true;
     }
 
+    @Override
+    public boolean viaFabricPlusBedrock$hasSpawnBodyYaw() {
+        return this.explicitBodyYaw;
+    }
+
     @Inject(method = "tickHeadTurn", at = @At("HEAD"), cancellable = true)
     private void nativePlayerBodyRotation(final float javaTarget, final CallbackInfo ci) {
         if (!((Object) this instanceof RemotePlayer player)) return;
