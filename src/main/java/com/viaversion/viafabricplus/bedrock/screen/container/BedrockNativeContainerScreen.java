@@ -1718,7 +1718,8 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
                 ? this.workstations.hoveredEnchantRow(this.draws, mouseX, mouseY) : -1;
         if (authored != null) {
             final var lines = NativeUiText.hoverTextLines(this.font, authored, this.width);
-            if (this.renderer == null || !this.renderer.hoverText(graphics, lines, this.pointerX, this.pointerY, this.width, this.height, this.lifecycle.animations()))
+            if (this.renderer == null || !this.renderer.hoverText(graphics, lines, this.pointerX, this.pointerY,
+                    this.width, this.height, this.lifecycle.animations(), this.tooltipFocus()))
                 graphics.setTooltipForNextFrame(this.font, lines, mouseX, mouseY);
         }
         else if (option != null && !option.isEmpty())
@@ -1729,6 +1730,20 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         }
         else if (this.hoveredSlot != null && this.hoveredSlot.hasItem() && this.showItemTooltip(this.sceneIndex(this.hoveredSlot)))
             this.itemTooltip(graphics, this.hoveredSlot.getItem(), mouseX, mouseY);
+    }
+
+    private NativeUiInput.Bounds tooltipFocus() {
+        if (!(this.presentation instanceof NativePlayerPresentation)) return null;
+        final var focus = this.nativeInput.focusedForDrawing();
+        if (focus == null) return null;
+        // The focused slot panel may contain the button instead of handling input itself.
+        for (final var draw : this.draws) {
+            if (draw.box().node() == focus) {
+                final var bounds = draw.box().bounds();
+                return new NativeUiInput.Bounds(bounds.x(), bounds.y(), bounds.width(), bounds.height());
+            }
+        }
+        return null;
     }
 
     private void itemTooltip(final GuiGraphicsExtractor graphics, final ItemStack stack, final int mouseX, final int mouseY) {
@@ -2212,7 +2227,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         }
         if (this.current() && this.authoredController()) {
             final var result = this.nativeInput.pointer(x, y, this.inputMode(), this.clock.getAsLong(), this.pointerEnabled());
-            if (this.helping()) this.nativeInput.focusHovered();
+            if (this.helping() || this.presentation instanceof NativePlayerPresentation && this.inputMode() == 1) this.nativeInput.focusHovered();
             if (!this.waitingForPreference()) this.componentEvents(result);
             this.synchronizeSearchInput();
         }

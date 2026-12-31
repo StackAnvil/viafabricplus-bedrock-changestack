@@ -22,6 +22,7 @@
 package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import net.pistonmaster.stackanvil.jsonui.NativeUiFont;
+import net.pistonmaster.stackanvil.jsonui.NativeUiInput;
 import net.pistonmaster.stackanvil.jsonui.NativeUiLayout;
 import net.pistonmaster.stackanvil.jsonui.NativeUiPresentation;
 
@@ -55,6 +56,23 @@ final class NativeUiRendererTest {
     static void bootstrap() {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
+    }
+
+    @Test
+    void keyboardHoverPanelClearsTheFocusedSlotEvenWhenThePointerIsElsewhere() {
+        final var graphics = mock(GuiGraphicsExtractor.class);
+        final var images = mock(NativeUiImages.class);
+        final var font = mock(Font.class);
+        final var text = FormattedCharSequence.forward("Emerald", Style.EMPTY);
+        when(font.width(text)).thenReturn(39);
+        when(graphics.pose()).thenReturn(new Matrix3x2fStack(4));
+        when(images.image(any(NativeUiScene.Node.class))).thenReturn(new NativeUiImages.Image(null, 16, 16, null));
+        final var animations = new NativeUiAnimations();
+        final var renderer = new NativeUiRenderer(font, images);
+        assertTrue(renderer.hoverText(graphics, List.of(text), 323, 192, 640, 360, animations,
+            new NativeUiInput.Bounds(332, 183, 18, 18)));
+        verify(images).draw(eq(graphics), argThat(box -> box.bounds().equals(new NativeUiLayout.Rect(351, 202, 48, 18))),
+            eq(0xFFFFFFFF), eq(animations));
     }
 
     @Test

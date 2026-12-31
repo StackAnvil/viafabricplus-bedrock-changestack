@@ -23,6 +23,7 @@ package com.viaversion.viafabricplus.bedrock.screen.ui;
 
 import net.pistonmaster.stackanvil.jsonui.NativeUiColor;
 import net.pistonmaster.stackanvil.jsonui.NativeUiFont;
+import net.pistonmaster.stackanvil.jsonui.NativeUiInput;
 import net.pistonmaster.stackanvil.jsonui.NativeUiLayout;
 import net.pistonmaster.stackanvil.jsonui.NativeUiPresentation;
 
@@ -184,6 +185,12 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
     public boolean hoverText(final GuiGraphicsExtractor graphics, final List<FormattedCharSequence> lines,
                              final double mouseX, final double mouseY, final int screenWidth, final int screenHeight,
                              final NativeUiAnimations animations) {
+        return this.hoverText(graphics, lines, mouseX, mouseY, screenWidth, screenHeight, animations, null);
+    }
+
+    public boolean hoverText(final GuiGraphicsExtractor graphics, final List<FormattedCharSequence> lines,
+                             final double mouseX, final double mouseY, final int screenWidth, final int screenHeight,
+                             final NativeUiAnimations animations, final NativeUiInput.Bounds focus) {
         if (lines.isEmpty()) return false;
         // Java includes the last glyph's spacing in the advance. The panel ends five units after its ink.
         final int width = Math.max(0, lines.stream().mapToInt(this.font::width).max().orElseThrow() - 1) + 10;
@@ -194,12 +201,14 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
         } catch (final IllegalArgumentException invalid) {
             return false;
         }
-        double left = mouseX + 10;
-        double top = Math.min(mouseY - 10, screenHeight - height);
-        if (left + width > screenWidth) left = mouseX - 10 - width;
+        final double anchorX = focus == null ? mouseX : focus.x() + focus.width() * .5;
+        final double anchorY = focus == null ? mouseY : focus.y() + focus.height() * .5;
+        double left = anchorX + 10;
+        double top = Math.min(anchorY + (focus == null ? -10 : 10), screenHeight - height);
+        if (left + width > screenWidth) left = anchorX - 10 - width;
         if (left < 0) {
-            left = mouseX - width / 2D;
-            top = mouseY - height;
+            left = anchorX - width / 2D;
+            top = anchorY - height;
         }
         left = Math.clamp(left, 0, screenWidth - width);
         top = Math.max(top, 0);

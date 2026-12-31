@@ -1281,6 +1281,23 @@ class NativePlayerScreenTest {
     }
 
     @Test
+    void arrowNavigationStartsFromTheMostRecentlyHoveredInventorySlot() throws Exception {
+        recipeBook((screen, logger) -> {
+            final var input = (NativeContainerInput) get(screen, "nativeInput");
+            final var right = new KeyEvent(InputConstants.KEY_RIGHT, 0, 0, false);
+            for (final int slot : new int[]{9, 36, 10}) {
+                final var point = pointer(screen, draw -> draw.box().node().type().equals("button")
+                        && draw.box().node().properties().has("inventory_slot")
+                        && draw.box().node().properties().get("inventory_slot").getAsInt() == slot);
+                screen.mouseMoved(point.x(), point.y());
+                screen.keyPressed(right);
+                screen.keyReleased(right);
+                assertEquals(slot + 1, input.focused().properties().get("inventory_slot").getAsInt());
+            }
+        });
+    }
+
+    @Test
     void hoveringRecipesMovesTheSelectionImageWithoutRebuildingTheScene() throws Exception {
         recipeBook((screen, logger) -> {
             final var root = (NativeUiLayout.Box) get(screen, "root");
