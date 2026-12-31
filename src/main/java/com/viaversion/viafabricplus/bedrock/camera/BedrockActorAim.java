@@ -49,10 +49,16 @@ final class BedrockActorAim {
     private BedrockActorAim() { }
 
     record Actor(int id, UUID uuid, UUID lifetime) {
-        EntityHitResult hit(final LocalPlayer player, final Position3f point) {
+        Entity resolve(final LocalPlayer player) {
             final Entity actor = player.level().getEntity(this.id);
             if (actor == null || !this.uuid.equals(actor.getUUID()) || !this.lifetime.equals(BedrockActorState.lifetime(this.uuid))
                     || !EntitySelector.CAN_BE_PICKED.test(actor) || !actor.isAlive() || player.isPassengerOfSameVehicle(actor)) return null;
+            return actor;
+        }
+
+        EntityHitResult hit(final LocalPlayer player, final Position3f point) {
+            final Entity actor = this.resolve(player);
+            if (actor == null) return null;
             final var position = new Vec3(point.x(), point.y(), point.z());
             final double range = player.entityInteractionRange();
             final var eye = player.getEyePosition();

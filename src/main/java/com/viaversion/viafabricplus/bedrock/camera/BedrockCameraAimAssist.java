@@ -21,6 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.camera;
 
+import net.minecraft.client.Camera;
+import net.minecraft.client.renderer.state.level.ParticlesRenderState;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -81,6 +83,10 @@ public final class BedrockCameraAimAssist {
                 AIM.invalidate(STATE);
             }
         });
+    }
+
+    public static void extractHighlight(final ParticlesRenderState state, final Camera camera) {
+        AIM.extract(Minecraft.getInstance().player, state, camera);
     }
 
     public static HitResult pick(final LocalPlayer player, final HitResult original) {

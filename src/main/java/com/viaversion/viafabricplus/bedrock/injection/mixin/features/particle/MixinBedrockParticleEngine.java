@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.particle;
 
+import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraAimAssist;
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockParticlePlayback;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockImpactParticles;
@@ -71,6 +72,7 @@ public abstract class MixinBedrockParticleEngine {
     private void extractBedrockParticles(final ParticlesRenderState state, final Frustum frustum,
                                         final Camera camera, final float partialTick, final CallbackInfo ci) {
         BedrockParticlePlayback.extract(state, frustum, camera);
+        BedrockCameraAimAssist.extractHighlight(state, camera);
     }
 
     @Inject(method = "clearParticles", at = @At("HEAD"))

@@ -26,6 +26,7 @@ import net.minecraft.client.renderer.pipeline.variant.ParticleRenderPipelineVari
 import com.mojang.renderpearl.api.pipeline.BlendFactor;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.CompareOp;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import com.viaversion.viafabricplus.bedrock.render.BedrockShaderPipelines;
@@ -71,6 +72,16 @@ final class BedrockParticleRenderTypesTest {
     }
 
     @Test
+    void occludedHighlightsBlendBehindExistingGeometryWithoutReplacingItsDepth() {
+        final var hidden = BedrockParticleRenderTypes.OCCLUDED_HIGHLIGHT;
+        assertTrue(BedrockParticleRenderTypes.PIPELINES.contains(hidden));
+        assertEquals(CompareOp.LESS_THAN, hidden.getDepthStencilState().depthTest());
+        assertFalse(hidden.getDepthStencilState().writeDepth());
+        assertEquals(BedrockParticleRenderTypes.pipeline("particles_blend").getColorTargetStates().getFirst(),
+                hidden.getColorTargetStates().getFirst());
+    }
+
+    @Test
     void retainsTheTransparencyStagesTargetsAndBindingsForBothMaterials() {
         final var original = new BedrockParticleRenderTypes.Stages(RenderPipelines.particle(new RenderPipelines.ParticleParameters(ParticleRenderPipelineVariant.TRANSLUCENT, OitStage.DEPTH_BOUNDS)),
             RenderPipelines.particle(new RenderPipelines.ParticleParameters(ParticleRenderPipelineVariant.TRANSLUCENT, OitStage.TRANSMITTANCE)),
@@ -90,6 +101,6 @@ final class BedrockParticleRenderTypesTest {
                 assertTrue(BedrockParticleRenderTypes.PIPELINES.contains(stage));
             }
         }
-        assertEquals(10, BedrockParticleRenderTypes.PIPELINES.stream().map(RenderPipeline::getLocation).distinct().count());
+        assertEquals(BedrockParticleRenderTypes.PIPELINES.size(), BedrockParticleRenderTypes.PIPELINES.stream().map(RenderPipeline::getLocation).distinct().count());
     }
 }

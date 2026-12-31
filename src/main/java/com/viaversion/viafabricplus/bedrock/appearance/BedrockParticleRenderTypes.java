@@ -25,6 +25,7 @@ import net.minecraft.client.renderer.pipeline.variant.ParticleRenderPipelineVari
 import com.mojang.renderpearl.api.pipeline.BlendFactor;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.CompareOp;
 import com.mojang.renderpearl.api.pipeline.RenderPassLayout;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
@@ -42,7 +43,8 @@ import java.util.Optional;
 public final class BedrockParticleRenderTypes {
     private static final RenderPipeline OPAQUE = solid(false), ALPHA = solid(true);
     private static final Translucent BLEND = translucent(false), ADD = translucent(true);
-    public static final List<RenderPipeline> PIPELINES = List.of(OPAQUE, ALPHA,
+    static final RenderPipeline OCCLUDED_HIGHLIGHT = occludedHighlight();
+    public static final List<RenderPipeline> PIPELINES = List.of(OPAQUE, ALPHA, OCCLUDED_HIGHLIGHT,
             BLEND.forward, BLEND.oit.depthBoundsPipeline(), BLEND.oit.transmittancePipeline(), BLEND.oit.accumulatePipeline(),
             ADD.forward, ADD.oit.depthBoundsPipeline(), ADD.oit.transmittancePipeline(), ADD.oit.accumulatePipeline());
 
@@ -79,6 +81,17 @@ public final class BedrockParticleRenderTypes {
                 .withCull(true);
         if (alphaTest) builder.withShaderDefine("ALPHA_TEST");
         return BedrockShaderPipelines.register(builder.build(), vanilla(ParticleRenderPipelineVariant.OPAQUE, null));
+    }
+
+    private static RenderPipeline occludedHighlight() {
+        // Java uses reversed depth. Draw only fragments behind a nearer surface and preserve its depth.
+        final var original = vanilla(ParticleRenderPipelineVariant.OPAQUE, null);
+        final var blend = new BlendFunction(BlendFactor.SRC_ALPHA, BlendFactor.ONE_MINUS_SRC_ALPHA,
+                BlendFactor.ONE, BlendFactor.ONE_MINUS_SRC_ALPHA);
+        return BedrockShaderPipelines.register(copy(original, "occluded_highlight")
+                .withShaderDefine("TRANSLUCENT").withCull(true)
+                .withColorTargetState(new ColorTargetState(blend))
+                .withDepthStencilState(new DepthStencilState(CompareOp.LESS_THAN, false)).build(), original);
     }
 
     private static Translucent translucent(final boolean additive) {

@@ -21,6 +21,9 @@
 
 package com.viaversion.viafabricplus.bedrock.camera;
 
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockAimHighlights;
+import net.minecraft.client.Camera;
+import net.minecraft.client.renderer.state.level.ParticlesRenderState;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockItemMetadata;
 import com.viaversion.viafabricplus.bedrock.block.BedrockCustomBlocks;
 import com.viaversion.viafabricplus.injection.access.core.IConnection;
@@ -66,6 +69,21 @@ final class BedrockAimSelection {
     private volatile Target target;
 
     record Target(UserConnection user, Position3f point, BedrockActorAim.Actor actor, BlockHitResult block) { }
+
+    void extract(final LocalPlayer player, final ParticlesRenderState state, final Camera camera) {
+        final Target selected = this.target;
+        if (selected == null || this.world == null || player == null || player.level() != this.world.level
+                || !(player.connection.getConnection() instanceof IConnection connection)
+                || selected.user != connection.viaFabricPlus$getUserConnection()) return;
+        if (selected.block != null) {
+            final var block = selected.block;
+            BedrockAimHighlights.extract(state, camera, block.getLocation().relative(block.getDirection(), .002), block.getDirection());
+            return;
+        }
+        if (selected.actor.resolve(player) == null) return;
+        final var point = new Vec3(selected.point.x(), selected.point.y(), selected.point.z());
+        BedrockAimHighlights.extract(state, camera, point, null);
+    }
 
     HitResult pick(final LocalPlayer player, final HitResult original) {
         final Target selected = this.target;
