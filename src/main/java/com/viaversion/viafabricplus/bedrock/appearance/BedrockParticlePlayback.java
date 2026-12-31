@@ -73,7 +73,8 @@ public final class BedrockParticlePlayback {
     private static final int MAX_PARTICLES = 16384;
     private static final long MAX_IMAGE_BYTES = 64L * 1024 * 1024;
     private static final AtomicLong GENERATION = new AtomicLong(), IMAGE_BYTES = new AtomicLong();
-    private static final BedrockParticlePending PENDING = new BedrockParticlePending(32);
+    // Allow one full dragon breath burst to wait for its particle resource on first use.
+    private static final BedrockParticlePending PENDING = new BedrockParticlePending(48);
     private static final ExecutorService DECODER = Executors.newSingleThreadExecutor(
             Thread.ofPlatform().daemon().name("Bedrock particle decoder").factory());
     private static final Map<Key, CompletableFuture<Loaded>> ASSETS = new HashMap<>();
