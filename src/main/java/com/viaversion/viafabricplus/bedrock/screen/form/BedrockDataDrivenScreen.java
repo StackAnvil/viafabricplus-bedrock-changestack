@@ -106,7 +106,9 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
     int screen() { return this.state.screen(); }
 
     void update(final DataDrivenScreenMessage message) {
-        if (this.state.update(message)) this.syncFields();
+        if (!this.state.update(message)) return;
+        this.syncFields();
+        if (this.dragging != null) this.dragging = this.currentSlider(this.dragging.slider().binding(), this.dragging.box());
     }
 
     void closeFromBackend() {
@@ -745,7 +747,7 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
             active ? BedrockDataDrivenStyle.SECONDARY_SPECULAR_BOTTOM_HOVERED : BedrockDataDrivenStyle.SECONDARY_SPECULAR_BOTTOM);
         if (enabled) {
             final Box target = new Box(trackX, box.y(), trackWidth, box.height());
-            this.hits.add(new Hit(target, pass.clip(), () -> this.dragging = new Slider(slider, box)));
+            this.hits.add(new Hit(target, pass.clip(), () -> this.dragging = this.currentSlider(slider.binding(), box)));
             if (this.dragging != null && this.dragging.slider().binding().equals(slider.binding())) this.dragging = new Slider(slider, box);
         }
         return height;
@@ -755,9 +757,17 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
         return this.state.value(slider.binding(), slider.value()) instanceof Number number ? number.doubleValue() : slider.value();
     }
 
+    // A server update can replace the last rendered controls between pointer events.
+    private Slider currentSlider(final DataDrivenScreenUi.Binding binding, final Box box) {
+        for (final var element : this.state.form().controls()) {
+            if (element instanceof DataDrivenScreenUi.Slider slider && binding.equals(slider.binding())) return new Slider(slider, box);
+        }
+        return null;
+    }
+
     /** Dragging and clicking snap to {@code round(fraction * (stops - 1))}. */
     private void drag(final double mouseX) {
-        if (this.dragging == null) return;
+        if (this.dragging == null || this.dragging.slider().disabled()) return;
         final var slider = this.dragging.slider();
         final Box box = this.dragging.box();
         final int stops = BedrockDataDrivenStyle.stops(slider.min(), slider.max(), slider.step());
