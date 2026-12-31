@@ -46,4 +46,15 @@ class BedrockDataDrivenFieldTest {
         assertEquals(1, BedrockDataDrivenField.index("abc", 8, SIX));
         assertEquals(3, BedrockDataDrivenField.index("abc", 40, SIX));
     }
+
+    @Test
+    void supplementaryCharactersStayWholeWhenClickingAndScrolling() {
+        final String text = "a\uD83D\uDE42b";
+        final ToDoubleFunction<String> measure = value -> value.codePointCount(0, value.length()) * 6;
+        assertEquals(1, BedrockDataDrivenField.index(text, 8, measure));
+        assertEquals(3, BedrockDataDrivenField.index(text, 10, measure));
+        assertEquals(3, BedrockDataDrivenField.scroll(text, 0, 4, 6, measure));
+        // A server update can put the old scroll offset inside a new character.
+        assertEquals(1, BedrockDataDrivenField.scroll(text, 2, 4, 12, measure));
+    }
 }

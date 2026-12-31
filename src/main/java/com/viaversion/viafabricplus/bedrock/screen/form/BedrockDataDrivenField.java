@@ -48,17 +48,22 @@ final class BedrockDataDrivenField extends EditBox {
     /** The first visible character: the caret stays inside {@code width}, measured in the input face. */
     static int scroll(final String value, final int scroll, final int cursor, final float width, final ToDoubleFunction<String> measure) {
         int start = Math.clamp(scroll, 0, Math.min(cursor, value.length()));
-        while (start < cursor && measure.applyAsDouble(value.substring(start, cursor)) > width) start++;
+        if (start > 0 && start < value.length() && Character.isSurrogatePair(value.charAt(start - 1), value.charAt(start))) start--;
+        while (start < cursor && measure.applyAsDouble(value.substring(start, cursor)) > width) {
+            start = value.offsetByCodePoints(start, 1);
+        }
         return start;
     }
 
     /** The caret index in {@code visible} nearest to a point {@code x} units from its start. */
     static int index(final String visible, final double x, final ToDoubleFunction<String> measure) {
         double previous = 0;
-        for (int index = 0; index < visible.length(); index++) {
-            final double next = measure.applyAsDouble(visible.substring(0, index + 1));
+        for (int index = 0; index < visible.length();) {
+            final int end = visible.offsetByCodePoints(index, 1);
+            final double next = measure.applyAsDouble(visible.substring(0, end));
             if (x < (previous + next) / 2) return index;
             previous = next;
+            index = end;
         }
         return visible.length();
     }
