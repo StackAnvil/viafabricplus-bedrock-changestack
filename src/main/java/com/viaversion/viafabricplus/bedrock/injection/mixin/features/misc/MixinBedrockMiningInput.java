@@ -28,6 +28,8 @@ import com.viaversion.viafabricplus.bedrock.input.BedrockMiningInput;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.phys.BlockHitResult;
@@ -63,11 +65,22 @@ public abstract class MixinBedrockMiningInput {
         return started;
     }
 
-    @Inject(method = "continueAttack", at = @At("HEAD"), require = 1)
+    @Inject(method = "continueAttack", at = @At("HEAD"), cancellable = true, require = 1)
     private void reportBedrockMiningInput(final boolean attacking, final CallbackInfo ci) {
         final Minecraft client = (Minecraft) (Object) this;
         final boolean held = attacking && (this.missTime <= 0 || BedrockMiningInput.applies()) && client.player != null
                 && !client.player.isUsingItem() && client.level != null;
+        // A bucket can target a source, but holding attack on it cannot advance a block break.
+        if (held && client.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK
+                && client.player.getMainHandItem().is(Items.BUCKET) && BedrockMiningInput.applies()
+                && client.level.getBlockState(hit.getBlockPos()).getBlock() instanceof LiquidBlock
+                && client.level.getFluidState(hit.getBlockPos()).isSource()) {
+            this.viaFabricPlusBedrock$frameTarget = -1;
+            BedrockMiningInput.send(false, false);
+            client.gameMode.stopDestroyBlock();
+            ci.cancel();
+            return;
+        }
         final boolean holdingFrame = held && this.viaFabricPlusBedrock$frameTarget != -1 && client.hitResult instanceof EntityHitResult target
                 && target.getEntity().getId() == this.viaFabricPlusBedrock$frameTarget;
         if (!holdingFrame) this.viaFabricPlusBedrock$frameTarget = -1;

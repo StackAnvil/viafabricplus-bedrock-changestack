@@ -68,7 +68,7 @@ final class BedrockAimSelection {
     private Completed completed;
     private volatile Target target;
 
-    record Target(UserConnection user, Position3f point, BedrockActorAim.Actor actor, BlockHitResult block) { }
+    record Target(UserConnection user, Position3f point, BedrockActorAim.Actor actor, BlockHitResult block, boolean liquid) { }
 
     void extract(final LocalPlayer player, final ParticlesRenderState state, final Camera camera) {
         final Target selected = this.target;
@@ -111,6 +111,9 @@ final class BedrockAimSelection {
         }
         final var end = hit.getLocation().relative(hit.getDirection(), -.001);
         final var visible = this.world.level.clip(new ClipContext(eye, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player));
+        // The rendered fluid surface is lower than the face selected by Bedrock.
+        if (selected.liquid && visible.getType() == HitResult.Type.MISS
+                && this.world.level.getFluidState(hit.getBlockPos()).isSource()) return hit;
         return visible.getType() == HitResult.Type.BLOCK && visible.getBlockPos().equals(hit.getBlockPos()) ? hit : original;
     }
 
@@ -188,7 +191,7 @@ final class BedrockAimSelection {
             final var actor = CameraAimAssistTargeting.select(frustum.origin(), frustum.direction(), mode, actors);
             if (actor != null && (block == null || actor.score() < block.score())) {
                 final var pos = actor.position();
-                return new Target(user, new Position3f(pos.x(), pos.y(), pos.z()), actor.identity(), null);
+                return new Target(user, new Position3f(pos.x(), pos.y(), pos.z()), actor.identity(), null, false);
             }
             if (block == null) return null;
             final Vector point = block.position();
@@ -196,7 +199,7 @@ final class BedrockAimSelection {
             final var face = block.identity().points().stream().filter(p -> p.position().equals(point)).findFirst().orElseThrow().face();
             final var hit = new BlockHitResult(new Vec3(point.x(), point.y(), point.z()), Direction.values()[face],
                     new BlockPos(cell.x(), cell.y(), cell.z()), false);
-            return new Target(user, new Position3f(point.x(), point.y(), point.z()), null, hit);
+            return new Target(user, new Position3f(point.x(), point.y(), point.z()), null, hit, block.identity().hit().liquid());
         }
     }
 
@@ -231,7 +234,7 @@ final class BedrockAimSelection {
         }
     }
 
-    private record World(ClientLevel level, CameraAimAssistPolicies.Selection policy) implements CameraAimAssistBlocks.World {
+    record World(ClientLevel level, CameraAimAssistPolicies.Selection policy) implements CameraAimAssistBlocks.World {
         @Override
         public Block base(final int x, final int y, final int z) {
             final var pos = new BlockPos(x, y, z);
@@ -264,7 +267,7 @@ final class BedrockAimSelection {
             if (fluid.isEmpty()) return null;
             final int x = pos.getX(), y = pos.getY(), z = pos.getZ();
             return this.policy.block(BuiltInRegistries.BLOCK.getKey(fluid.createLegacyBlock().getBlock()).toString(), List.of(),
-                    new Box(x, y, z, x + 1, y + fluid.getHeight(this.level, pos), z + 1), true, fluid.isSource() ? 0 : 1);
+                    new Box(x, y, z, x + 1, y + (fluid.isSource() ? 1F : fluid.getHeight(this.level, pos)), z + 1), true, fluid.isSource() ? 0 : 1);
         }
     }
 }

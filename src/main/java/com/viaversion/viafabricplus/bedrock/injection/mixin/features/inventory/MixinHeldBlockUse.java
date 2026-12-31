@@ -23,11 +23,14 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.inventory;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.input.BedrockItemUse;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket;
@@ -60,9 +63,16 @@ public abstract class MixinHeldBlockUse {
         BedrockItemUse.beginPrediction(hit);
     }
 
-    @Inject(method = "performUseItemOn", at = @At("RETURN"))
+    @Inject(method = "performUseItemOn", at = @At("RETURN"), cancellable = true)
     private void retainLocalResult(final LocalPlayer player, final InteractionHand hand, final BlockHitResult hit,
                                   final CallbackInfoReturnable<InteractionResult> cir) {
+        // Bedrock consumes a bucket pickup on the source block. Java would retry it as an air use.
+        if (cir.getReturnValue() == InteractionResult.PASS && hand == InteractionHand.MAIN_HAND
+                && player.getMainHandItem().is(Items.BUCKET) && BedrockInputPermissions.isBedrockConnection()
+                && player.level().getBlockState(hit.getBlockPos()).getBlock() instanceof LiquidBlock
+                && player.level().getFluidState(hit.getBlockPos()).isSource()) {
+            cir.setReturnValue(InteractionResult.SUCCESS);
+        }
         BedrockItemUse.predicted(cir.getReturnValue().consumesAction());
     }
 

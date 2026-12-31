@@ -25,7 +25,13 @@ import net.pistonmaster.stackanvil.camera.CameraAimAssistBlocks;
 import net.pistonmaster.stackanvil.camera.CameraAimAssistBlocks.Block;
 import net.pistonmaster.stackanvil.camera.CameraAimAssistFrustum;
 import net.pistonmaster.stackanvil.camera.CameraPose.Vector;
+import net.minecraft.SharedConstants;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.world.level.block.Blocks;
+import net.raphimc.viabedrock.api.model.CameraAimAssistPolicies;
+import net.raphimc.viabedrock.protocol.model.CameraAimAssistData;
 import net.minecraft.core.Direction;
 import net.minecraft.world.phys.Vec3;
 import net.pistonmaster.stackanvil.camera.CameraRaycast.Box;
@@ -36,6 +42,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.Mockito.*;
 
 class BedrockAimSelectionTest {
     @Test
@@ -74,6 +81,31 @@ class BedrockAimSelectionTest {
         final var block = hits.select(true);
         assertEquals(new BlockPos(0, 109, 2), block.block().getBlockPos());
         assertEquals(Direction.UP, block.block().getDirection());
+    }
+
+    @Test
+    void bucketTargetsTheTopOfTheWaterCellAndEmptyHandIgnoresIt() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        final var level = mock(ClientLevel.class);
+        final var water = new BlockPos(0, 109, 4);
+        when(level.getBlockState(any(BlockPos.class))).thenAnswer(call ->
+                (water.equals(call.getArgument(0)) ? Blocks.WATER : Blocks.AIR).defaultBlockState());
+        when(level.getFluidState(any(BlockPos.class))).thenAnswer(call ->
+                level.getBlockState(call.getArgument(0)).getFluidState());
+        final var bucket = new CameraAimAssistData.Category("minecraft:bucket", List.of(),
+                List.of(new CameraAimAssistData.Priority("minecraft:water", 60)), List.of(), List.of(), 30, 30);
+        final var policies = new CameraAimAssistPolicies(new CameraAimAssistData.Definitions(List.of(bucket), List.of(), 0));
+        final var world = new BedrockAimSelection.World(level, policies.select("", bucket.name()));
+        final var frustum = CameraAimAssistFrustum.create(new Vector(.5F, 111.62001F, .5F),
+                new Vector(0, -.1391731F, .9902681F), 60, 40, 6);
+        final var aim = new BedrockAimSelection();
+        aim.capture(1, frustum, true, world);
+        final var hit = new BedrockAimSelection.Completed(null, frustum, aim.capture(2, frustum, true, world), List.of()).select(false);
+        assertEquals(water, hit.block().getBlockPos());
+        assertEquals(110F, hit.point().y());
+        aim.capture(3, frustum, false, world);
+        assertNull(new BedrockAimSelection.Completed(null, frustum, aim.capture(4, frustum, false, world), List.of()).select(false));
     }
 
     private static final class Floor implements CameraAimAssistBlocks.World {
