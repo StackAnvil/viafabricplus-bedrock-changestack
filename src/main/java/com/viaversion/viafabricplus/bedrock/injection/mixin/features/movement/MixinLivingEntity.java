@@ -76,6 +76,7 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
@@ -83,6 +84,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(LivingEntity.class)
 public abstract class MixinLivingEntity {
+
+    @ModifyArg(method = "setPosToBed(DLnet/minecraft/core/BlockPos;)V", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/LivingEntity;setPos(DDD)V"), index = 1, require = 1, allow = 1)
+    private double useBedSurfaceForLocalSleep(final double y, @Local(argsOnly = true) final double height,
+                                              @Local(argsOnly = true) final BlockPos bed) {
+        // Java adds clearance above the bed, which becomes a short fall in the first movement samples.
+        return (Object) this instanceof LocalPlayer && BedrockInputPermissions.isBedrockConnection() ? bed.getY() + height : y;
+    }
 
     @ModifyExpressionValue(method = "getDefaultDimensions", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/entity/EntityType;getDimensions()Lnet/minecraft/world/entity/EntityDimensions;"), require = 1, allow = 1)
