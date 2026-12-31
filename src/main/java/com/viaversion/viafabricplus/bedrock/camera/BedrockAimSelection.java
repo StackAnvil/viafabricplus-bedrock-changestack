@@ -253,7 +253,8 @@ final class BedrockAimSelection {
             if (shape.isEmpty()) return null;
             final var b = shape.bounds();
             final var bounds = new Box(x + (float) b.minX, y + (float) b.minY, z + (float) b.minZ, x + (float) b.maxX, y + (float) b.maxY, z + (float) b.maxZ);
-            return this.policy.block(BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString(), List.of(), bounds, false, 0);
+            final String id = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
+            return this.policy.block(id, BedrockAimBlockTags.of(id), bounds, false, 0);
         }
 
         @Override
@@ -266,7 +267,8 @@ final class BedrockAimSelection {
             final var fluid = this.level.getFluidState(pos);
             if (fluid.isEmpty()) return null;
             final int x = pos.getX(), y = pos.getY(), z = pos.getZ();
-            return this.policy.block(BuiltInRegistries.BLOCK.getKey(fluid.createLegacyBlock().getBlock()).toString(), List.of(),
+            final String id = BuiltInRegistries.BLOCK.getKey(fluid.createLegacyBlock().getBlock()).toString();
+            return this.policy.block(id, BedrockAimBlockTags.of(id),
                     new Box(x, y, z, x + 1, y + (fluid.isSource() ? 1F : fluid.getHeight(this.level, pos)), z + 1), true, fluid.isSource() ? 0 : 1);
         }
     }

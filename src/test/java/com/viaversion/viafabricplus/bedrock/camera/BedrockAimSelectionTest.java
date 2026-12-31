@@ -41,7 +41,9 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.*;
 
 class BedrockAimSelectionTest {
@@ -81,6 +83,26 @@ class BedrockAimSelectionTest {
         final var block = hits.select(true);
         assertEquals(new BlockPos(0, 109, 2), block.block().getBlockPos());
         assertEquals(Direction.UP, block.block().getDirection());
+    }
+
+    @Test
+    void stoneExclusionOverridesItsExplicitPriorityAndLeavesOtherPickaxeTargetsSelectable() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        final var level = mock(ClientLevel.class);
+        when(level.getBlockState(new BlockPos(0, 0, 0))).thenReturn(Blocks.STONE.defaultBlockState());
+        when(level.getBlockState(new BlockPos(0, 0, 1))).thenReturn(Blocks.IRON_BLOCK.defaultBlockState());
+        final var category = new CameraAimAssistData.Category("local:targets", List.of(),
+                List.of(new CameraAimAssistData.Priority("minecraft:stone", 60)),
+                List.of(new CameraAimAssistData.Priority("minecraft:is_pickaxe_item_destructible", 45)), List.of(), 30, 30);
+        final var preset = new CameraAimAssistData.Preset("local:tags", List.of(), List.of(), List.of("stone"),
+                List.of(), List.of(), List.of(), category.name(), category.name());
+        final var policies = new CameraAimAssistPolicies(new CameraAimAssistData.Definitions(List.of(category), List.of(preset), 0));
+        final var world = new BedrockAimSelection.World(level, policies.select(preset.name(), category.name()));
+        assertTrue(world.base(0, 0, 0).excluded());
+        final var iron = world.base(0, 0, 1);
+        assertFalse(iron.excluded());
+        assertEquals(45, iron.priority());
     }
 
     @Test
