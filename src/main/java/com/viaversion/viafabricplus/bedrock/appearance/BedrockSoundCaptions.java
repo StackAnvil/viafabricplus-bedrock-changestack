@@ -21,8 +21,8 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
-import com.mojang.blaze3d.audio.ListenerTransform;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
+import com.viaversion.viafabricplus.bedrock.injection.mixin.features.sound.MixinBedrockSoundManager;
 import com.viaversion.viafabricplus.bedrock.settings.base.CaptionPosition;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -51,16 +51,16 @@ public final class BedrockSoundCaptions {
 
     private BedrockSoundCaptions() {}
 
-    static void accept(final SoundPlaybackMessage.Play play, final ListenerTransform listener) {
+    static void accept(final SoundPlaybackMessage.Play play) {
         final var source = play.sound().positionEighths();
         submit(play.sound().name(), play.sound().volume(),
-                new Position3f(source.x() / 8F, source.y() / 8F, source.z() / 8F), listener,
+                new Position3f(source.x() / 8F, source.y() / 8F, source.z() / 8F),
                 locale -> BedrockServerSounds.caption(play, locale));
     }
 
     static void accept(final BedrockResourceLibrary resources, final BedrockResourceLibrary.LevelSound sound,
-                       final Position3f source, final ListenerTransform listener) {
-        submit(sound.name(), sound.volume(), source, listener, locale -> {
+                       final Position3f source) {
+        submit(sound.name(), sound.volume(), source, locale -> {
             final var definition = resources.soundDefinition(sound.name());
             if (definition == null || definition.subtitle().isEmpty()) return null;
             final String key = definition.subtitle();
@@ -69,16 +69,13 @@ public final class BedrockSoundCaptions {
     }
 
     private static void submit(final String event, final float volume, final Position3f source,
-                               final ListenerTransform listener, final CaptionLookup lookup) {
+                               final CaptionLookup lookup) {
         final var minecraft = Minecraft.getInstance();
         final var settings = ViaFabricPlusBedrock.impl().settings();
         if (!settings.captions().isActive() || !(volume > 0) || event.isEmpty()) return;
         final boolean hideAmbient = settings.hideAmbientCaptions().isActive();
         final int duration = settings.captionDuration().value().millis();
         final String locale = minecraft.options.languageCode;
-        final Position3f player = minecraft.player == null ? Position3f.ZERO : position(minecraft.player.position());
-        // Individual particle sound events use the native unmarked local-emitter path.
-        final var direction = SoundCaptions.direction(source, player, position(listener.forward()), position(listener.up()), false);
         final long generation = GENERATION.get();
         LOOKUP.execute(() -> {
             try {
@@ -86,7 +83,7 @@ public final class BedrockSoundCaptions {
                 if (caption == null || !SoundCaptions.admits(event, caption.key(), volume, true, hideAmbient)) return;
                 minecraft.execute(() -> {
                     if (GENERATION.get() == generation && minecraft.level != null) {
-                        STATE.refresh(caption.text(), direction, false, duration);
+                        STATE.refresh(caption.text(), source, false, duration);
                     }
                 });
             } catch (Exception error) {
@@ -117,6 +114,10 @@ public final class BedrockSoundCaptions {
         if (minecraft.level == null || minecraft.gui.hud.isHidden() || !settings.captions().isActive()) return;
         final var captions = STATE.visible(settings.hideOwnCaptions().isActive());
         if (captions.isEmpty()) return;
+        final var listener = ((MixinBedrockSoundManager) minecraft.getSoundManager()).viaFabricPlusBedrock$engine().getListenerTransform();
+        final Position3f player = minecraft.player == null ? Position3f.ZERO : position(minecraft.player.position());
+        final Position3f forward = position(listener.forward());
+        final Position3f up = position(listener.up());
         final int width = Math.max(1, (int) (graphics.guiWidth() * .3F));
         final int left = graphics.guiWidth() - width - 50;
         final int maxHeight = (int) (graphics.guiHeight() * .3F);
@@ -148,8 +149,9 @@ public final class BedrockSoundCaptions {
                 }
                 if (!row.caption.ownSound()) {
                     final int arrowY = y + (row.height - font.lineHeight) / 2;
-                    if (row.caption.direction() == SoundCaptions.Direction.LEFT) graphics.text(font, "<", left + 2, arrowY, color, true);
-                    else if (row.caption.direction() == SoundCaptions.Direction.RIGHT) graphics.text(font, ">", left + width - font.width(">") - 2, arrowY, color, true);
+                    final var direction = row.caption.direction(player, forward, up);
+                    if (direction == SoundCaptions.Direction.LEFT) graphics.text(font, "<", left + 2, arrowY, color, true);
+                    else if (direction == SoundCaptions.Direction.RIGHT) graphics.text(font, ">", left + width - font.width(">") - 2, arrowY, color, true);
                 }
             }
             y += row.height;

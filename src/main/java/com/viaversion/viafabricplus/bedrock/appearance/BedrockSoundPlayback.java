@@ -110,7 +110,7 @@ public final class BedrockSoundPlayback {
         final var source = new Position3f((float) position.x, (float) position.y, (float) position.z);
         if (!SoundListenerRange.passes(source,
                 new Position3f((float) listenerPosition.x, (float) listenerPosition.y, (float) listenerPosition.z), sound.volume())) return;
-        BedrockSoundCaptions.accept(resources, sound, source, listener);
+        BedrockSoundCaptions.accept(resources, sound, source);
         play(sound.name(), position, () -> resources.soundEvent(sound.name(),
                 bound -> ThreadLocalRandom.current().nextInt(bound), sound.volume(), sound.pitch(), false));
     }
@@ -136,7 +136,7 @@ public final class BedrockSoundPlayback {
             }
             final Vec3 listener = engine.getListenerTransform().position();
             if (!request.play.sound().passesListenerRange((float) listener.x, (float) listener.y, (float) listener.z)) return;
-            if (request.play.sound().startDelay() == null) BedrockSoundCaptions.accept(request.play, engine.getListenerTransform());
+            if (request.play.sound().startDelay() == null) BedrockSoundCaptions.accept(request.play);
         }
         final State state = STATES.computeIfAbsent(engine, _ -> new State());
         if (state.abandoned) return;
@@ -474,8 +474,7 @@ public final class BedrockSoundPlayback {
                 if (request.play.sound().startDelay() != null) {
                     final var minecraft = Minecraft.getInstance();
                     minecraft.execute(() -> {
-                        if (!request.cancelled) BedrockSoundCaptions.accept(request.play,
-                                ((MixinBedrockSoundManager) minecraft.getSoundManager()).viaFabricPlusBedrock$engine().getListenerTransform());
+                        if (!request.cancelled) BedrockSoundCaptions.accept(request.play);
                     });
                 }
             } else if (selection.sample().stream()) {
