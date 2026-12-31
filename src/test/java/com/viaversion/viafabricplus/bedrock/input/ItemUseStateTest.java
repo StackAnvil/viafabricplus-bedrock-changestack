@@ -364,9 +364,10 @@ final class ItemUseStateTest {
     @Test
     void successfulFirstPlacementSharesItsAirDeadlineButHeldPlacementDoesNotRestartIt() {
         final var input = new ItemUseState();
-        assertTrue(input.placedBlock(1_000_000_000L, true));
+        input.placedBlock(1_000_000_000L, true);
+        assertFalse(input.canAttempt(1_000_500_000L));
         input.attemptedBlock(1_001_000_000L, true);
-        assertFalse(input.placedBlock(1_350_000_000L, true));
+        input.placedBlock(1_350_000_000L, true);
         input.attemptedBlock(1_351_000_000L, true);
         input.release();
         assertTrue(input.admitLegacyAirUse(1_400_000_000L, InteractionHand.MAIN_HAND, true, false, true));
@@ -375,7 +376,7 @@ final class ItemUseStateTest {
     @Test
     void placingTheLastBlockDoesNotCreateAnAirDeadline() {
         final var input = new ItemUseState();
-        assertFalse(input.placedBlock(1_000_000_000L, false));
+        input.placedBlock(1_000_000_000L, false);
         input.attemptedBlock(1_001_000_000L, true);
         input.release();
         assertTrue(input.admitLegacyAirUse(1_050_000_000L, InteractionHand.MAIN_HAND, true, false, true));
@@ -384,10 +385,10 @@ final class ItemUseStateTest {
     @Test
     void freshSuccessfulBlockBeforeTheAirDeadlineDoesNotRefreshOrAdmitThatAirPhase() {
         final var input = new ItemUseState();
-        assertTrue(input.placedBlock(1_000_000_000L, true));
+        input.placedBlock(1_000_000_000L, true);
         input.attemptedBlock(1_001_000_000L, true);
         input.release();
-        assertFalse(input.placedBlock(1_172_000_000L, true));
+        input.placedBlock(1_172_000_000L, true);
         input.attemptedBlock(1_173_000_000L, true);
         assertFalse(input.frameReady(1_200_000_000L));
         input.release();

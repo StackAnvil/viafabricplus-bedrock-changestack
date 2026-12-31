@@ -62,7 +62,6 @@ public final class BedrockItemUse {
     private static boolean placedBlock;
     private static boolean pacedAttempt;
     private static boolean outsideHeightAttempt;
-    private static boolean airAllowed;
     private static Boolean pendingAirPredicate;
     private static boolean pendingAirItem;
     private static boolean pendingFoodUse;
@@ -418,7 +417,6 @@ public final class BedrockItemUse {
         cursor = null;
         placedBlock = false;
         predictedResult = BlockUsePrediction.Result.FAILED;
-        airAllowed = false;
     }
 
     /**
@@ -435,14 +433,15 @@ public final class BedrockItemUse {
         predictedResult = !success ? BlockUsePrediction.Result.FAILED
             : placedBlock ? BlockUsePrediction.Result.PLACED : BlockUsePrediction.Result.INTERACTED;
         if (held && predictedResult == BlockUsePrediction.Result.PLACED) {
-            airAllowed = INPUT.placedBlock(System.nanoTime(), !Minecraft.getInstance().player.getMainHandItem().isEmpty());
+            INPUT.placedBlock(System.nanoTime(), !Minecraft.getInstance().player.getMainHandItem().isEmpty());
         }
     }
 
     public static void sendPrediction(final int sequence) {
         if (cursor != null && BedrockInputPermissions.isBedrockConnection() && Minecraft.getInstance().getConnection() != null
                 && canPredict()) {
-            ClientPlayNetworking.send(new BlockUsePredictionPayload(new BlockUsePrediction(sequence, predictedResult, cursor, airAllowed),
+            // The placement consumes the click. Keep the local use deadline without requesting an air transaction.
+            ClientPlayNetworking.send(new BlockUsePredictionPayload(new BlockUsePrediction(sequence, predictedResult, cursor, false),
                 ClientPlayNetworking.canSend(BlockUsePredictionPayload.AIR_TYPE)));
         }
         clearPrediction();

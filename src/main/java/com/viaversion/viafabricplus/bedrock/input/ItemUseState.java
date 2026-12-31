@@ -123,12 +123,10 @@ public final class ItemUseState {
         return true;
     }
 
-    public boolean placedBlock(final long now, final boolean hasRemainder) {
+    public void placedBlock(final long now, final boolean hasRemainder) {
         if (!this.airActive && !this.blockActive && hasRemainder && this.canAttempt(now)) {
             this.recordAirUse(now);
-            return true;
         }
-        return false;
     }
 
     private void recordAirUse(final long now) {
