@@ -22,7 +22,6 @@
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.misc;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
-import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
@@ -30,7 +29,11 @@ import com.viaversion.viafabricplus.bedrock.input.BedrockMiningInput;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -44,6 +47,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(MultiPlayerGameMode.class)
 public abstract class MixinBedrockMining {
     @Shadow private boolean isDestroying;
+    @Shadow private float destroyProgress;
     @Shadow private BlockPos destroyBlockPos;
     @Shadow public abstract GameType getPlayerMode();
     @Unique private int viaFabricPlusBedrock$miningPause;
@@ -66,6 +70,7 @@ public abstract class MixinBedrockMining {
         this.viaFabricPlusBedrock$completedTarget = null;
         this.viaFabricPlusBedrock$miningDeadline = 0;
         BedrockMiningInput.send(false);
+        if (this.isDestroying) BedrockMiningInput.sendProgress(this.destroyBlockPos, this.destroyProgress);
     }
 
     @Inject(method = "startDestroyBlock", at = @At("HEAD"), require = 1)
@@ -118,9 +123,15 @@ public abstract class MixinBedrockMining {
         return bedrock && started && this.isDestroying && !newTarget ? mode.continueDestroyBlock(position, direction) : started;
     }
 
-    @ModifyExpressionValue(method = "continueDestroyBlock", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/world/level/block/state/BlockState;getDestroyProgress(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)F"), require = 1)
-    private float captureBedrockMiningRate(final float rate) {
+    @WrapOperation(method = {"lambda$startDestroyBlock$1", "continueDestroyBlock"}, at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/level/block/state/BlockState;getDestroyProgress(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)F"), require = 2)
+    private float captureBedrockMiningRate(final BlockState state, final Player player, final BlockGetter level,
+                                           final BlockPos position, final Operation<Float> original) {
+        float rate = original.call(state, player, level, position);
+        // Keep tool suitability, enchantments and player effects. Only the hardness divisor differs.
+        if ((state.is(Blocks.OBSIDIAN) || state.is(Blocks.CRYING_OBSIDIAN)) && BedrockMiningInput.applies()) {
+            rate *= state.getDestroySpeed(level, position) / 35F;
+        }
         this.viaFabricPlusBedrock$miningRate = rate;
         return rate;
     }

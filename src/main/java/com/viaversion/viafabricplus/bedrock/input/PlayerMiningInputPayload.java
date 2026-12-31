@@ -33,6 +33,18 @@ public record PlayerMiningInputPayload(PlayerMiningInput input) implements Custo
             (payload, buffer) -> PlayerMiningInput.TYPE.write(buffer, payload.input),
             buffer -> new PlayerMiningInputPayload(PlayerMiningInput.TYPE.read(buffer)));
 
+    public record Progress(PlayerMiningInput.Progress progress) implements CustomPacketPayload {
+        public static final Type<Progress> TYPE = new Type<>(Identifier.parse(PlayerMiningInput.Progress.CHANNEL));
+        public static final StreamCodec<RegistryFriendlyByteBuf, Progress> CODEC = CustomPacketPayload.codec(
+                (payload, buffer) -> PlayerMiningInput.Progress.TYPE.write(buffer, payload.progress),
+                buffer -> new Progress(PlayerMiningInput.Progress.TYPE.read(buffer)));
+
+        @Override
+        public Type<Progress> type() {
+            return TYPE;
+        }
+    }
+
     @Override
     public Type<PlayerMiningInputPayload> type() {
         return TYPE;

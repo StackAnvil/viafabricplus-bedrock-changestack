@@ -315,6 +315,7 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         BlockEditorOpenPayload.register();
         PayloadTypeRegistry.serverboundPlay().register(PlayerPredictionPayload.TYPE, PlayerPredictionPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(PlayerMiningInputPayload.TYPE, PlayerMiningInputPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(PlayerMiningInputPayload.Progress.TYPE, PlayerMiningInputPayload.Progress.CODEC);
         BedrockPlayerCorrections.register();
         BedrockRemotePlayerMovement.register();
         BedrockMovementEffects.register();

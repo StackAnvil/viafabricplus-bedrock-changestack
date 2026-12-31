@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.input;
 
+import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -47,6 +48,13 @@ public final class BedrockMiningInput {
         if (supported()) {
             ClientPlayNetworking.send(new PlayerMiningInputPayload(new PlayerMiningInput(continuing && applies(), false, holdingFrame && applies())));
         }
+    }
+
+    public static void sendProgress(final BlockPos position, final float progress) {
+        if (!applies() || !ClientPlayNetworking.canSend(PlayerMiningInputPayload.Progress.TYPE)) return;
+        final var block = new BlockPosition(position.getX(), position.getY(), position.getZ());
+        final int percent = Math.clamp((int) (progress * 100F), 0, 100);
+        ClientPlayNetworking.send(new PlayerMiningInputPayload.Progress(new PlayerMiningInput.Progress(block, percent)));
     }
 
     public static void sendInstantBreak() {
