@@ -27,6 +27,7 @@ import net.pistonmaster.stackanvil.camera.CameraAimAssistFrustum;
 import net.pistonmaster.stackanvil.camera.CameraPose.Vector;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.phys.Vec3;
 import net.pistonmaster.stackanvil.camera.CameraRaycast.Box;
 import org.junit.jupiter.api.Test;
 
@@ -43,17 +44,19 @@ class BedrockAimSelectionTest {
         final var frustum = CameraAimAssistFrustum.create(new Vector(.5F, 111.62001F, .5F),
                 new Vector(0, -.1391731F, .9902681F), 60, 40, 6);
         final var floor = new Floor();
-        assertNull(aim.capture(1, frustum, false, false, floor));
-        assertEquals(new Vector(.5F, 110, 4.5F), aim.capture(2, frustum, false, false, floor).position());
-        aim.capture(3, frustum, true, false, floor);
-        assertEquals(new Vector(.5F, 110, 2.5F), aim.capture(4, frustum, true, false, floor).position());
+        assertNull(aim.capture(1, frustum, false, floor));
+        final var angle = new BedrockAimSelection.Completed(null, frustum, aim.capture(2, frustum, false, floor), List.of());
+        assertEquals(new Vec3(.5, 110, 4.5), angle.select(false).block().getLocation());
+        aim.capture(3, frustum, false, floor);
+        final var distance = new BedrockAimSelection.Completed(null, frustum, aim.capture(4, frustum, false, floor), List.of());
+        assertEquals(new Vec3(.5, 110, 2.5), distance.select(true).block().getLocation());
         floor.removed = true;
-        aim.capture(5, frustum, true, false, floor);
-        assertNull(aim.capture(6, frustum, true, false, floor));
+        aim.capture(5, frustum, false, floor);
+        assertNull(new BedrockAimSelection.Completed(null, frustum, aim.capture(6, frustum, false, floor), List.of()).select(true));
     }
 
     @Test
-    void switchingFromAngleToDistanceMovesTheHitFromTheCowToTheFloor() {
+    void switchingModeMovesTheHitFromCowToFloorWhileTheNextScanIsIncomplete() {
         final var aim = new BedrockAimSelection();
         final var frustum = CameraAimAssistFrustum.create(new Vector(.5F, 111.62001F, .5F),
                 new Vector(0, -.1391731F, .9902681F), 60, 40, 6);
@@ -61,15 +64,14 @@ class BedrockAimSelectionTest {
         final var candidates = frustum.candidates(cow, List.of(), List.of(),
                 new Box(.05F, 110, 2.65F, .95F, 111.3F, 3.55F), 0, .8F);
         final var floor = new Floor();
-        aim.capture(1, frustum, false, false, floor);
-        final var angle = aim.capture(2, frustum, false, false, floor);
-        final var actor = BedrockAimSelection.select(null, frustum, false, angle, candidates);
+        aim.capture(1, frustum, false, floor);
+        final var hits = new BedrockAimSelection.Completed(null, frustum, aim.capture(2, frustum, false, floor), candidates);
+        final var actor = hits.select(false);
         assertEquals(cow, actor.actor());
         assertEquals(110.65F, actor.point().y(), .00001F);
 
-        aim.capture(3, frustum, true, false, floor);
-        final var distance = aim.capture(4, frustum, true, false, floor);
-        final var block = BedrockAimSelection.select(null, frustum, true, distance, candidates);
+        aim.capture(3, frustum, false, floor);
+        final var block = hits.select(true);
         assertEquals(new BlockPos(0, 109, 2), block.block().getBlockPos());
         assertEquals(Direction.UP, block.block().getDirection());
     }
