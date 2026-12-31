@@ -57,4 +57,14 @@ class BedrockDataDrivenFieldTest {
         // A server update can put the old scroll offset inside a new character.
         assertEquals(1, BedrockDataDrivenField.scroll(text, 2, 4, 12, measure));
     }
+
+    @Test
+    void jumpingToTheEndOfALongFieldShowsTheWidestFittingSuffix() {
+        String prefix = "A".repeat(4900);
+        String value = prefix + "W\uD83D\uDE42ii";
+        ToDoubleFunction<String> measure = text -> text.codePoints().map(c -> c == 'i' ? 2 : 8).sum();
+        assertEquals(prefix.length() + 1, BedrockDataDrivenField.scroll(value, 0, value.length(), 12, measure));
+        assertEquals(prefix.length() + 3, BedrockDataDrivenField.scroll(value, 0, value.length(), 11, measure));
+        assertEquals(value.length(), BedrockDataDrivenField.scroll(value, 0, value.length(), 1, measure));
+    }
 }

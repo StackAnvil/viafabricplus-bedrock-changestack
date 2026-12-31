@@ -49,10 +49,21 @@ final class BedrockDataDrivenField extends EditBox {
     static int scroll(final String value, final int scroll, final int cursor, final float width, final ToDoubleFunction<String> measure) {
         int start = Math.clamp(scroll, 0, Math.min(cursor, value.length()));
         if (start > 0 && start < value.length() && Character.isSurrogatePair(value.charAt(start - 1), value.charAt(start))) start--;
-        while (start < cursor && measure.applyAsDouble(value.substring(start, cursor)) > width) {
-            start = value.offsetByCodePoints(start, 1);
+        if (start == cursor || measure.applyAsDouble(value.substring(start, cursor)) <= width) return start;
+
+        // Typing one more character usually shifts the window by one.
+        start = value.offsetByCodePoints(start, 1);
+        if (start == cursor || measure.applyAsDouble(value.substring(start, cursor)) <= width) return start;
+
+        // A paste or End can skip thousands of glyphs. Find the earliest fitting suffix without shaping each one.
+        int fits = cursor;
+        while (true) {
+            final int step = value.codePointCount(start, fits) / 2;
+            if (step == 0) return fits;
+            final int middle = value.offsetByCodePoints(start, step);
+            if (measure.applyAsDouble(value.substring(middle, cursor)) <= width) fits = middle;
+            else start = middle;
         }
-        return start;
     }
 
     /** The caret index in {@code visible} nearest to a point {@code x} units from its start. */
