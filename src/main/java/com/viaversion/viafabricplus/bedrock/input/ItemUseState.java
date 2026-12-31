@@ -41,6 +41,7 @@ public final class ItemUseState {
     private boolean airAttempted;
     private long airStartedAt;
     private boolean blockActive;
+    private boolean deniedBucketPickup;
     private long blockStartedAt;
     private boolean blockDelayed;
     private long blockDelay = (long) BLOCK_DELAY_MILLIS * 1_000_000L;
@@ -195,13 +196,19 @@ public final class ItemUseState {
         this.moving = speedSquared > 0F;
     }
 
+    public void denyBucketPickup() {
+        this.deniedBucketPickup = true;
+    }
+
     public boolean frameReady(final long now) {
+        if (this.deniedBucketPickup) return false;
         return this.blockActive
             ? !this.blockDelayed || now - this.blockStartedAt > this.blockDelay
             : this.canAttempt(now) && this.airActive;
     }
 
     public void cancelPlacement() {
+        this.deniedBucketPickup = false;
         this.blockActive = false;
         this.blockDelayed = false;
     }

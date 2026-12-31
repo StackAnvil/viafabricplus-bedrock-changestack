@@ -68,10 +68,15 @@ public abstract class MixinHeldBlockUse {
                                   final CallbackInfoReturnable<InteractionResult> cir) {
         // Bedrock consumes a bucket pickup on the source block. Java would retry it as an air use.
         if (cir.getReturnValue() == InteractionResult.PASS && hand == InteractionHand.MAIN_HAND
-                && player.getMainHandItem().is(Items.BUCKET) && BedrockInputPermissions.isBedrockConnection()
+                && player.getMainHandItem().is(Items.BUCKET)
+                && BedrockInputPermissions.isBedrockConnection()
                 && player.level().getBlockState(hit.getBlockPos()).getBlock() instanceof LiquidBlock
                 && player.level().getFluidState(hit.getBlockPos()).isSource()) {
-            cir.setReturnValue(InteractionResult.SUCCESS);
+            if (player.getAbilities().mayBuild) {
+                cir.setReturnValue(InteractionResult.SUCCESS);
+            } else {
+                BedrockItemUse.denyBucketPickup();
+            }
         }
         BedrockItemUse.predicted(cir.getReturnValue().consumesAction());
     }

@@ -346,6 +346,20 @@ final class ItemUseStateTest {
     }
 
     @Test
+    void deniedBucketStillUsesAirOnceAndWaitsForReleaseBeforeAnotherAttempt() {
+        final var input = new ItemUseState();
+        input.denyBucketPickup();
+        assertTrue(input.admitAirUse(1_000_000_000L, InteractionHand.MAIN_HAND));
+        input.airResult(false, true, false, false);
+        assertTrue(input.repeatsFromFrames());
+        assertFalse(input.frameReady(1_650_000_000L));
+        input.release();
+        assertTrue(input.admitAirUse(1_700_000_000L, InteractionHand.MAIN_HAND));
+        input.airResult(false, true, false, false);
+        assertTrue(input.frameReady(1_710_000_000L));
+    }
+
+    @Test
     void rejectedBlockStartsUntimedFrameContinuationAndOnlyOneAirUse() {
         final var input = new ItemUseState();
         assertTrue(input.admitLegacyAirUse(1_000_000_000L, InteractionHand.MAIN_HAND, false, true, false));

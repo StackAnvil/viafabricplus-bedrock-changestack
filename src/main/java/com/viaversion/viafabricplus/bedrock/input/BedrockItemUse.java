@@ -428,6 +428,10 @@ public final class BedrockItemUse {
         pacedAttempt = true;
     }
 
+    public static void denyBucketPickup() {
+        INPUT.denyBucketPickup();
+    }
+
     public static void predicted(final boolean success) {
         pacedAttempt |= success;
         predictedResult = !success ? BlockUsePrediction.Result.FAILED
