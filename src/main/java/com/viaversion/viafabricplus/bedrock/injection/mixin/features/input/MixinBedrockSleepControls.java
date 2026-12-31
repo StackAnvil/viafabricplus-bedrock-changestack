@@ -22,7 +22,9 @@
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.input;
 
 import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
+import com.viaversion.viafabricplus.bedrock.screen.BedrockBedtimeNotice;
 import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.InBedChatScreen;
@@ -55,6 +57,14 @@ public abstract class MixinBedrockSleepControls extends ChatScreen {
     @Inject(method = "init", at = @At("TAIL"), require = 1)
     private void initBedrockWakeButton(final CallbackInfo ci) {
         this.updateBedrockWakeButton();
+    }
+
+    @Override
+    public void extractRenderState(final GuiGraphicsExtractor graphics) {
+        super.extractRenderState(graphics);
+        if (this.bedrockSleeper() != null) {
+            BedrockBedtimeNotice.draw(this.minecraft, graphics, this.width, this.height);
+        }
     }
 
     @Override

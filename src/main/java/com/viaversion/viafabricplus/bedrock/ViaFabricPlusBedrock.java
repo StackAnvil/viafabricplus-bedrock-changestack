@@ -131,10 +131,12 @@ import net.raphimc.viabedrock.protocol.provider.NettyPipelineProvider;
 import net.raphimc.viabedrock.protocol.provider.SkinProvider;
 import net.raphimc.viabedrock.protocol.provider.BuiltinResourcePackProvider;
 import net.raphimc.viabedrock.protocol.provider.CameraRotationProvider;
+import net.raphimc.viabedrock.protocol.provider.BedtimeProvider;
 import net.raphimc.viabedrock.protocol.provider.EmoteProvider;
 import net.raphimc.viabedrock.protocol.provider.StoreOfferProvider;
 import net.raphimc.viabedrock.protocol.provider.ResourcePackDownloadProvider;
 import com.viaversion.viafabricplus.bedrock.appearance.ViaFabricPlusEmoteProvider;
+import com.viaversion.viafabricplus.bedrock.screen.BedrockBedtimeNotice;
 import com.viaversion.viafabricplus.bedrock.screen.BedrockStoreOfferScreen;
 import com.viaversion.viafabricplus.bedrock.features.friends.BedrockRichPresence;
 import com.viaversion.viafabricplus.bedrock.input.BedrockRenderedRotation;
@@ -176,6 +178,9 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
 
     @Override
     public void onPreSettingsLoading() {
+        ClientPlayConnectionEvents.JOIN.register((listener, sender, client) -> {
+            if (BedrockInputPermissions.isBedrockConnection()) BedrockBedtimeNotice.prepare(client.options.languageCode);
+        });
         ClientPlayConnectionEvents.INIT.register((listener, client) ->
                 FeelFeature.SESSION.begin(listener.getConnection(), this.settings::configured));
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) ->
@@ -418,6 +423,7 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         Via.getManager().getProviders().use(BuiltinResourcePackProvider.class, builtinResources);
         builtinResources.prepare();
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> builtinResources.close());
+        Via.getManager().getProviders().use(BedtimeProvider.class, BedrockBedtimeNotice::enabled);
         Via.getManager().getProviders().use(EmoteProvider.class, new ViaFabricPlusEmoteProvider());
         final var providers = Via.getManager().getProviders();
         providers.use(StoreOfferProvider.class, new BedrockStoreOfferScreen.Provider(providers.get(StoreOfferProvider.class)));
