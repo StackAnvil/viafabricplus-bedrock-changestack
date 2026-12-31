@@ -28,7 +28,7 @@ import com.viaversion.viafabricplus.bedrock.screen.impl.friends.BedrockFriendPro
 import static net.pistonmaster.stackanvil.realms.BedrockRealmData.*;
 
 import com.google.gson.JsonObject;
-import net.pistonmaster.stackanvil.social.BedrockSocialService;
+import com.viaversion.viafabricplus.bedrock.features.friends.BedrockSocialService;
 import net.pistonmaster.stackanvil.realms.BedrockRealmHubService;
 
 import net.minecraft.client.Minecraft;

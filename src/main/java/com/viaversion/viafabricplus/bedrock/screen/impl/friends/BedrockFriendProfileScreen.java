@@ -29,8 +29,8 @@ import com.viaversion.viafabricplus.bedrock.screen.BedrockStatsScreen;
 
 import com.mojang.blaze3d.Blaze3D;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
-import net.pistonmaster.stackanvil.social.BedrockSocialService;
-import net.pistonmaster.stackanvil.social.BedrockSocialService.SocialUser;
+import com.viaversion.viafabricplus.bedrock.features.friends.BedrockSocialService;
+import com.viaversion.viafabricplus.bedrock.features.friends.BedrockSocialService.SocialUser;
 import com.viaversion.viafabricplus.bedrock.features.friends.BedrockXboxError;
 import com.viaversion.viafabricplus.bedrock.visual.BedrockPlayerImages;
 import com.viaversion.viafabricplus.screen.base.VFPScreen;

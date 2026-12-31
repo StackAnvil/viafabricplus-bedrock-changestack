@@ -32,7 +32,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
-import net.pistonmaster.stackanvil.social.BedrockSocialService;
+import com.viaversion.viafabricplus.bedrock.features.friends.BedrockSocialService;
 import net.pistonmaster.stackanvil.realms.BedrockRealmData;
 import net.pistonmaster.stackanvil.realms.BedrockRealmHubService;
 import net.pistonmaster.stackanvil.realms.BedrockRealmPermissions;

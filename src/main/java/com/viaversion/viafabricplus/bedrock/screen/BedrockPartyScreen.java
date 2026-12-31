@@ -23,8 +23,8 @@ package com.viaversion.viafabricplus.bedrock.screen;
 
 import com.viaversion.viafabricplus.bedrock.features.friends.ClientSocialAccount;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
-import net.pistonmaster.stackanvil.social.BedrockSocialService;
-import net.pistonmaster.stackanvil.social.BedrockSocialService.SocialUser;
+import com.viaversion.viafabricplus.bedrock.features.friends.BedrockSocialService;
+import com.viaversion.viafabricplus.bedrock.features.friends.BedrockSocialService.SocialUser;
 import com.viaversion.viafabricplus.bedrock.features.friends.BedrockXboxError;
 import net.pistonmaster.stackanvil.party.BedrockPartyChat;
 import com.viaversion.viafabricplus.bedrock.party.BedrockPartyInvites;

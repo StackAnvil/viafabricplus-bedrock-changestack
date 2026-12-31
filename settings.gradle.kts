@@ -37,7 +37,6 @@ dependencyResolutionManagement {
                 includeModule("net.pistonmaster.stackanvil", "bedrock-interactions")
                 includeModule("net.pistonmaster.stackanvil", "bedrock-animation")
                 includeModule("net.pistonmaster.stackanvil", "bedrock-chunks")
-                includeModule("net.pistonmaster.stackanvil", "bedrock-attributes")
                 includeModule("net.pistonmaster.stackanvil", "bedrock-structures")
                 includeModule("net.pistonmaster.stackanvil", "bedrock-dialogue")
                 includeModule("net.pistonmaster.stackanvil", "bedrock-shapes")

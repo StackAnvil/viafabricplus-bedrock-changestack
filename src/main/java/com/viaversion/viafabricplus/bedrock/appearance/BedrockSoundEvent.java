@@ -21,7 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
-import net.pistonmaster.stackanvil.audio.WeightedSelection;
+import net.pistonmaster.cubeconverter.resource.WeightedSelection;
 
 import net.pistonmaster.cubeconverter.resource.SoundDefinition;
 import com.viaversion.viafabricplus.bedrock.json.GsonTrees;

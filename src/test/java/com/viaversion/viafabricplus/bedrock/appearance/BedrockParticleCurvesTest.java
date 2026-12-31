@@ -40,6 +40,15 @@ import java.util.Random;
 
 final class BedrockParticleCurvesTest {
     @Test
+    void linearNodesInterpolateInsideTheAuthoredRange() throws IOException {
+        final var environment = new BedrockMolang();
+        curves(json("""
+                {"variable.size":{"type":"linear","nodes":[1,3],"input":0.5,"horizontal_range":2}}
+                """)).apply(environment);
+        assertEquals(1.5F, evaluate(environment, "v.size"));
+    }
+
+    @Test
     void samplesPastTheFirst256CurveNodes() throws IOException {
         final var definition = json("""
                 {"variable.size":{"type":"linear","nodes":[],"input":1}}

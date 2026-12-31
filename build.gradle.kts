@@ -92,7 +92,6 @@ dependencies {
     jarInJar("net.pistonmaster.stackanvil:bedrock-interactions:0.2.0") { isTransitive = false }
     jarInJar("net.pistonmaster.stackanvil:bedrock-animation:0.3.0") { isTransitive = false }
     jarInJar("net.pistonmaster.stackanvil:bedrock-chunks:0.3.0") { isTransitive = false }
-    jarInJar("net.pistonmaster.stackanvil:bedrock-attributes:0.1.0") { isTransitive = false }
     jarInJar("net.pistonmaster.stackanvil:bedrock-structures:0.1.0") { isTransitive = false }
     jarInJar("net.pistonmaster.stackanvil:bedrock-dialogue:0.1.0") { isTransitive = false }
     jarInJar("net.pistonmaster.stackanvil:bedrock-shapes:0.1.0") { isTransitive = false }

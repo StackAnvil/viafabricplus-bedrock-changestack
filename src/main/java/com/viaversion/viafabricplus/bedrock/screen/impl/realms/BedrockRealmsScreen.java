@@ -28,7 +28,7 @@ import com.viaversion.viafabricplus.bedrock.screen.BedrockRealmHubScreen;
 
 
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
-import net.pistonmaster.stackanvil.social.BedrockSocialService;
+import com.viaversion.viafabricplus.bedrock.features.friends.BedrockSocialService;
 import net.pistonmaster.stackanvil.social.BedrockPartyDestination;
 import com.viaversion.viafabricplus.bedrock.party.BedrockPartyTravel;
 import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.BedrockConnectionUtil;
