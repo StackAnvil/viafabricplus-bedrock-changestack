@@ -73,6 +73,10 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
     private Slider dragging;
     private DataDrivenScreenUi.Binding open;
     private Box openBox;
+    private float menuScroll, menuMaximum;
+    private MenuRail menuRail;
+    private boolean draggingMenu;
+    private float grabOffset;
     private Hit pressed;
     private boolean closed;
     // Use the same viewport for OreUI layout, drawing and pointer input.
@@ -211,6 +215,12 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
     /** A click target. {@code clip} is the visible region that accepts the click, or null. */
     private record Hit(Box box, Box clip, Runnable action) {
         boolean contains(final double x, final double y) { return this.box.contains(x, y) && (this.clip == null || this.clip.contains(x, y)); }
+    }
+
+    private record MenuRail(Box track, float thumbTop, float thumbHeight) {
+        float position(final double y, final float grabOffset) {
+            return Math.clamp(((float) y - grabOffset - this.track.y()) / (this.track.height() - this.thumbHeight), 0F, 1F);
+        }
     }
 
     private record Slider(DataDrivenScreenUi.Slider slider, Box box) {}
@@ -395,7 +405,7 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
         } finally {
             graphics.disableScissor();
         }
-        if (this.scrollMaximum > 0) this.scrollbar(graphics, x + width, y, visible, content);
+        if (this.scrollMaximum > 0) this.scrollbar(graphics, x + width, y, visible, content, this.scroll / this.scrollMaximum);
         return visible;
     }
 
@@ -404,16 +414,17 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
      * thumb with a black border, secondary specular, a 0.4rem bottom bevel and a shadow strip. Its minimum height is 40
      * screen pixels, or 16 for a rail of 52 or less.
      */
-    private void scrollbar(final GuiGraphicsExtractor graphics, final float right, final float top, final float visible, final float content) {
+    private MenuRail scrollbar(final GuiGraphicsExtractor graphics, final float right, final float top, final float visible,
+                               final float content, final float fraction) {
         final float scale = this.viewport.scale();
         final float margin = 4F;
         final float railX = right - 2F - 2F - 2F, railTop = top + margin, railHeight = visible - margin * 2;
-        if (railHeight <= 0) return;
+        if (railHeight <= 0) return null;
         fill(graphics, railX, railTop, railX + 2, railTop + railHeight, BedrockDataDrivenStyle.SCROLL_RAIL);
         final float screenRail = visible * scale, offset = margin * scale;
         final float thumbScreen = Math.max(screenRail > 52 ? 40 : 16, screenRail / (content * scale) * screenRail - 2 * offset);
         final float thumb = Math.min(railHeight, thumbScreen / scale);
-        final float thumbTop = railTop + Math.max(0, this.scroll / this.scrollMaximum * (railHeight - thumb));
+        final float thumbTop = railTop + Math.max(0, fraction * (railHeight - thumb));
         final float thumbX = railX + 1 - 3;
         fill(graphics, thumbX, thumbTop, thumbX + 6, thumbTop + thumb, 0xFF000000);
         fill(graphics, thumbX + 1, thumbTop + 1, thumbX + 5, thumbTop + thumb - 1, BedrockDataDrivenStyle.SCROLL_THUMB);
@@ -421,6 +432,7 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
         specular(graphics, thumbX + 1, thumbTop + 1, 4, Math.max(0, thumb - 4), BedrockDataDrivenStyle.SECONDARY_SPECULAR_TOP,
             BedrockDataDrivenStyle.SECONDARY_SPECULAR_BOTTOM);
         fill(graphics, thumbX, thumbTop + thumb, thumbX + 6, thumbTop + thumb + 1, 0x33000000);
+        return thumb >= railHeight ? null : new MenuRail(new Box(thumbX, railTop, 6, railHeight), thumbTop, thumb);
     }
 
     // Buttons ---------------------------------------------------------------------------------------------------------
@@ -791,6 +803,8 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
             this.hits.add(new Hit(control, pass.clip(), () -> {
                 this.open = binding.equals(this.open) ? null : binding;
                 this.openBox = control;
+                this.menuScroll = 0;
+                this.menuRail = null;
             }));
             if (binding.equals(this.open)) this.openBox = control;
         }
@@ -801,14 +815,18 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
         final DataDrivenScreenUi.Dropdown dropdown = this.state.form().controls().stream()
             .filter(DataDrivenScreenUi.Dropdown.class::isInstance).map(DataDrivenScreenUi.Dropdown.class::cast)
             .filter(candidate -> this.open.equals(candidate.binding()) && !candidate.disabled()).findFirst().orElse(null);
-        if (dropdown == null || this.openBox == null) {
+        this.menuRail = null;
+        if (dropdown == null || dropdown.options().isEmpty() || this.openBox == null) {
             this.open = null;
             return;
         }
         final var graphics = pass.graphics();
         final double value = this.state.value(dropdown.binding(), dropdown.value()) instanceof Number number ? number.doubleValue() : dropdown.value();
         final float item = BedrockDataDrivenStyle.DROPDOWN_ITEM;
-        final float listHeight = Math.min(BedrockDataDrivenStyle.DROPDOWN_LIST_MAXIMUM, item * dropdown.options().size() + 3);
+        final float content = item * dropdown.options().size() + 3;
+        final float listHeight = Math.min(Math.min(BedrockDataDrivenStyle.DROPDOWN_LIST_MAXIMUM, this.uiHeight), content);
+        this.menuMaximum = content - listHeight;
+        this.menuScroll = Math.clamp(this.menuScroll, 0, this.menuMaximum);
         final float x = this.openBox.x(), width = this.openBox.width();
         final float top = Math.max(0, Math.min(this.openBox.y() - 1, this.uiHeight - listHeight));
         this.hits.clear();
@@ -816,9 +834,9 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
         fill(graphics, x, top, x + width, top + listHeight, BedrockDataDrivenStyle.SECONDARY_BORDER);
         scissor(graphics, x + 1, top + 1, x + width - 1, top + listHeight - 1);
         try {
-            for (int index = 0; index < dropdown.options().size(); index++) {
+            for (int index = (int) (this.menuScroll / item); index < dropdown.options().size(); index++) {
                 final var option = dropdown.options().get(index);
-                final Box box = new Box(x + 1, top + 1 + item * index, width - 2, item);
+                final Box box = new Box(x + 1, top + 1 + item * index - this.menuScroll, width - 2, item);
                 if (box.y() > top + listHeight) break;
                 final boolean hovered = pass.hovered(box);
                 fill(graphics, box.x(), box.y(), box.x() + box.width(), box.y() + box.height(), BedrockDataDrivenStyle.NEUTRAL60_DIMMEST);
@@ -844,6 +862,9 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
             graphics.disableScissor();
         }
         fill(graphics, x + 1, top + listHeight - 2, x + width - 1, top + listHeight - 1, BedrockDataDrivenStyle.NEUTRAL60_DIMMEST);
+        if (this.menuMaximum > 0) {
+            this.menuRail = this.scrollbar(graphics, x + width, top, listHeight, content, this.menuScroll / this.menuMaximum);
+        }
         // Any other click closes the list.
         this.hits.addFirst(new Hit(new Box(0, 0, this.uiWidth, this.uiHeight), null, () -> this.open = null));
     }
@@ -923,6 +944,14 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
     public boolean mouseClicked(final MouseButtonEvent javaEvent, final boolean doubleClick) {
         if (javaEvent.button() != InputConstants.MOUSE_BUTTON_LEFT) return false;
         final MouseButtonEvent event = this.local(javaEvent);
+        if (this.open != null && this.menuRail != null && this.menuRail.track().contains(event.x(), event.y())) {
+            final float offset = (float) event.y() - this.menuRail.thumbTop();
+            final float height = this.menuRail.thumbHeight();
+            this.grabOffset = offset >= 0 && offset < height ? offset : height / 2;
+            this.draggingMenu = true;
+            this.menuScroll = this.menuRail.position(event.y(), this.grabOffset) * this.menuMaximum;
+            return true;
+        }
         for (int index = this.hits.size() - 1; index >= 0; index--) {
             final Hit hit = this.hits.get(index);
             if (!hit.contains(event.x(), event.y())) continue;
@@ -943,6 +972,10 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
 
     @Override
     public boolean mouseDragged(final MouseButtonEvent event, final double dragX, final double dragY) {
+        if (this.draggingMenu && this.open != null && this.menuRail != null) {
+            this.menuScroll = this.menuRail.position(this.local(event).y(), this.grabOffset) * this.menuMaximum;
+            return true;
+        }
         if (this.dragging != null) {
             this.drag(this.local(event).x());
             return true;
@@ -953,6 +986,7 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
 
     @Override
     public boolean mouseReleased(final MouseButtonEvent event) {
+        this.draggingMenu = false;
         this.dragging = null;
         this.pressed = null;
         return super.mouseReleased(this.local(event));
@@ -960,7 +994,11 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
 
     @Override
     public boolean mouseScrolled(final double x, final double y, final double horizontal, final double vertical) {
-        this.scroll = Math.clamp(this.scroll - (float) vertical * 18F, 0, this.scrollMaximum);
+        if (this.open != null) {
+            this.menuScroll = Math.clamp(this.menuScroll - (float) vertical * 18F, 0, this.menuMaximum);
+        } else {
+            this.scroll = Math.clamp(this.scroll - (float) vertical * 18F, 0, this.scrollMaximum);
+        }
         return true;
     }
 
