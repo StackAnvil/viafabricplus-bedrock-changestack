@@ -57,6 +57,7 @@ public final class ActionListEntry extends VFPListEntry {
                     NATIVE_ACTIONBAR, NATIVE_CHAT, NATIVE_SIDEBAR,
                     NATIVE_DEATH_SCREEN, NATIVE_INVENTORY_SCREENS, NATIVE_WORLD_ACTORS, NATIVE_FOG -> "feel_fallback";
             case NATIVE_USE_CONTROLS -> "feel_use_controls";
+            case NATIVE_SLEEP_CONTROLS -> "feel_sleep_controls";
             default -> "feel_missing";
         };
         this.hint = Component.translatable("bedrock_settings.viafabricplus." + (feature.reconnect() ? "feel_reconnect" : "feel_now"))

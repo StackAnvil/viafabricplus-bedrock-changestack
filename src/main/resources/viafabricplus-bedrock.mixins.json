@@ -276,6 +276,7 @@
     "features.input.MixinKeyboardInput",
     "features.input.MixinLocalPlayerInput",
     "features.input.MixinClientInput",
+    "features.input.MixinBedrockSleepControls",
     "features.input.MixinMouseHandler",
     "features.input.MixinInputPermissionConnection",
     "features.input.MixinMinecraftInputPermissions",

@@ -94,6 +94,8 @@
   "bedrock_settings.viafabricplus.native_particles": "Bedrock particle effects",
   "bedrock_settings.viafabricplus.native_fog": "Bedrock fog",
   "bedrock_settings.viafabricplus.native_toasts": "Bedrock notifications and recipe toasts",
+  "bedrock_settings.viafabricplus.native_sleep_controls": "Bedrock wake-up timing",
+  "bedrock_settings.viafabricplus.feel_sleep_controls": "Wait during bed entry before using Escape or Leave Bed. Turn off to wake immediately.",
   "bedrock_settings.viafabricplus.native_use_controls": "Bedrock item use timing and edge placement",
   "bedrock_settings.viafabricplus.native_camera": "Bedrock camera and field of view",
   "bedrock_settings.viafabricplus.feel_pending": "%s (reconnect)",
