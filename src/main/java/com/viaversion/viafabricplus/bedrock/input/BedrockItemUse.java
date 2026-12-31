@@ -224,8 +224,12 @@ public final class BedrockItemUse {
             return;
         }
         if (held != value) {
-            held = value;
-            ClientPlayNetworking.send(new BlockUsePayload(new PlayerBlockUse(value)));
+            // Opening the bed screen clears Java key mappings. Keep the Bedrock hold until wake.
+            final var client = Minecraft.getInstance();
+            if (value || client.player == null || !client.player.isSleeping() || client.gui.screen() == null) {
+                held = value;
+                ClientPlayNetworking.send(new BlockUsePayload(new PlayerBlockUse(value)));
+            }
         }
         if (!value) {
             PLACEMENT.clear();
