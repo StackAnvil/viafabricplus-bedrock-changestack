@@ -22,8 +22,13 @@
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.misc;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.viaversion.viafabricplus.bedrock.input.BedrockMiningInput;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.MultiPlayerGameMode;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
@@ -47,6 +52,15 @@ public abstract class MixinBedrockMiningInput {
         final Minecraft client = (Minecraft) (Object) this;
         this.viaFabricPlusBedrock$frameTarget = BedrockMiningInput.applies() && client.hitResult instanceof EntityHitResult hit
                 && hit.getEntity() instanceof ItemFrame frame && frame.getItem().isEmpty() ? frame.getId() : -1;
+    }
+
+    @WrapOperation(method = "startAttack", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;startDestroyBlock(Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction;)Z"), require = 1)
+    private boolean reportDeniedAdventureClick(final MultiPlayerGameMode mode, final BlockPos position,
+                                                final Direction direction, final Operation<Boolean> original) {
+        final boolean started = original.call(mode, position, direction);
+        if (!started) BedrockMiningInput.abortRestrictedClick(position);
+        return started;
     }
 
     @Inject(method = "continueAttack", at = @At("HEAD"), require = 1)

@@ -23,6 +23,9 @@ package com.viaversion.viafabricplus.bedrock.input;
 
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.world.level.GameType;
 import net.raphimc.viabedrock.api.model.PlayerMiningInput;
 
@@ -48,6 +51,17 @@ public final class BedrockMiningInput {
 
     public static void sendInstantBreak() {
         ClientPlayNetworking.send(new PlayerMiningInputPayload(new PlayerMiningInput(true, true)));
+    }
+
+    public static void abortRestrictedClick(final BlockPos position) {
+        final Minecraft client = Minecraft.getInstance();
+        if (!supported() || client.gameMode == null || client.gameMode.getPlayerMode() != GameType.ADVENTURE
+                || client.player == null || client.level == null
+                || !client.player.blockActionRestricted(client.level, position, GameType.ADVENTURE)) return;
+
+        // The normal punch supplies the miss. Only the initial click also closes the targeted block.
+        client.player.connection.send(new ServerboundPlayerActionPacket(
+                ServerboundPlayerActionPacket.Action.ABORT_DESTROY_BLOCK, position, Direction.DOWN));
     }
 
     private static boolean supported() {

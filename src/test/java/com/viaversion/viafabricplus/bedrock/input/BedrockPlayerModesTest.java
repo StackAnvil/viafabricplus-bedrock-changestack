@@ -164,6 +164,25 @@ class BedrockPlayerModesTest {
     }
 
     @Test
+    void adventureRestoresItemRestrictionsEvenWhenTheServerRetainsBuildPermission() {
+        final var player = mock(LocalPlayer.class);
+        final var abilities = new Abilities();
+        when(player.getAbilities()).thenReturn(abilities);
+        final var incoming = new PlayerAbilities(10, (byte) 1, (byte) 0);
+        final var base = incoming.getOrCreateLayer(SerializedAbilitiesData_SerializedAbilitiesLayer.Base);
+        base.setAbility(AbilitiesIndex.Build, true);
+        base.setAbility(AbilitiesIndex.Mine, true);
+        try (var ignored = PhysicalReplayContext.enter(null, null, Set.of(player))) {
+            BedrockPlayerModes.restoreSnapshot(player, PlayerModeMessage.State.capture(0, 0, 0, incoming));
+            assertTrue(abilities.mayBuild);
+            BedrockPlayerModes.restoreSnapshot(player, PlayerModeMessage.State.capture(2, 0, 0, incoming));
+            assertFalse(abilities.mayBuild);
+            BedrockPlayerModes.restoreSnapshot(player, PlayerModeMessage.State.capture(0, 0, 0, incoming));
+            assertTrue(abilities.mayBuild);
+        }
+    }
+
+    @Test
     void creativeFlightGrantClearsFloorContactWithoutCancelingHorizontalMotion() {
         final var player = mock(LocalPlayer.class);
         final var abilities = new Abilities();

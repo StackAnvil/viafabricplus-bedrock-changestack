@@ -207,7 +207,8 @@ public final class BedrockPlayerModes {
         abilities.mayfly = nativeAbilities.getBooleanValue(AbilitiesIndex.MayFly);
         abilities.invulnerable = nativeAbilities.getBooleanValue(AbilitiesIndex.Invulnerable);
         abilities.instabuild = nativeAbilities.getBooleanValue(AbilitiesIndex.Instabuild);
-        abilities.mayBuild = nativeAbilities.getBooleanValue(AbilitiesIndex.Build);
+        // Adventure checks CanDestroy and CanPlaceOn only when Java mayBuild is false.
+        abilities.mayBuild = javaMode(state) != GameType.ADVENTURE && nativeAbilities.getBooleanValue(AbilitiesIndex.Build);
         abilities.setFlyingSpeed(nativeAbilities.getFloatValue(AbilitiesIndex.FlySpeed));
         abilities.setWalkingSpeed(nativeAbilities.getFloatValue(AbilitiesIndex.WalkSpeed));
         player.noPhysics = nativeAbilities.getBooleanValue(AbilitiesIndex.NoClip);
