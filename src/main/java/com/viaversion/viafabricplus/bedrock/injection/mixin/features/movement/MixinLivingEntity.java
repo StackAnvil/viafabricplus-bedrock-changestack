@@ -26,6 +26,8 @@ import com.llamalad7.mixinextras.expression.Definition;
 import com.llamalad7.mixinextras.expression.Expression;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -84,6 +86,27 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(LivingEntity.class)
 public abstract class MixinLivingEntity {
+
+    @WrapWithCondition(method = "tick", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/LivingEntity;setXRot(F)V"), require = 1, allow = 1)
+    private boolean allowJavaSleepPitchReset(final LivingEntity entity, final float pitch) {
+        return !(entity instanceof LocalPlayer) || !entity.isSleeping() || !BedrockInputPermissions.isBedrockConnection();
+    }
+
+    @WrapMethod(method = "stopSleeping")
+    private void retainLocalWakeRotation(final Operation<Void> original) {
+        if (!((Object) this instanceof LocalPlayer player) || !BedrockInputPermissions.isBedrockConnection()) {
+            original.call();
+            return;
+        }
+
+        // Let Java find the exit, but keep the view instead of facing the bed.
+        final float yaw = player.getYRot();
+        final float pitch = player.getXRot();
+        original.call();
+        player.setYRot(yaw);
+        player.setXRot(pitch);
+    }
 
     @ModifyArg(method = "setPosToBed(DLnet/minecraft/core/BlockPos;)V", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/entity/LivingEntity;setPos(DDD)V"), index = 1, require = 1, allow = 1)
