@@ -773,9 +773,10 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
         final int stops = BedrockDataDrivenStyle.stops(slider.min(), slider.max(), slider.step());
         if (stops < 2 || box.width() <= 0) return;
         final double fraction = Math.clamp((mouseX - box.x()) / box.width(), 0, 1);
+        final int target = (int) Math.round(fraction * (stops - 1));
+        if (target == BedrockDataDrivenStyle.nearestStop(this.sliderValue(slider), slider.min(), slider.step(), stops)) return;
         final double step = slider.step() == 0 ? 1 : slider.step();
-        final double value = slider.min() + Math.round(fraction * (stops - 1)) * step;
-        if (value != this.sliderValue(slider)) this.set(slider.binding(), value);
+        this.set(slider.binding(), slider.min() + target * step);
     }
 
     /**

@@ -41,6 +41,13 @@ class BedrockDataDrivenStyleTest {
     }
 
     @Test
+    void sliderUsesTheLowerStopForAnEquidistantServerValue() {
+        assertEquals(4, BedrockDataDrivenStyle.nearestStop(45, 0, 10, 11));
+        assertEquals(5, BedrockDataDrivenStyle.nearestStop(Math.nextUp(45D), 0, 10, 11));
+        assertEquals(1, BedrockDataDrivenStyle.nearestStop(-1.25, -5, 2.5, 5));
+    }
+
+    @Test
     void sliderStopsStartAtTheMinimumAndDefaultAZeroStepToOne() {
         assertEquals(5, BedrockDataDrivenStyle.stops(0, 10, 2.5));
         assertEquals(11, BedrockDataDrivenStyle.stops(0, 10, 0));

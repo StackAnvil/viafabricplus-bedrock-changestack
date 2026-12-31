@@ -168,6 +168,11 @@ record BedrockDataDrivenStyle(
     /** The stop nearest the value. */
     static int nearestStop(final double value, final double min, final double step, final int stops) {
         final double size = step == 0 ? 1 : step;
-        return (int) Math.clamp(Math.round((value - min) / size), 0, stops - 1);
+        // OreUI keeps the first stop on ties. Compare the actual stop values, including fractional steps.
+        final int lower = Math.clamp((long) Math.floor((value - min) / size), 0, stops - 1);
+        if (lower == stops - 1) return lower;
+        final double left = min + lower * size;
+        final double right = min + (lower + 1) * size;
+        return Math.abs(right - value) < Math.abs(left - value) ? lower + 1 : lower;
     }
 }
