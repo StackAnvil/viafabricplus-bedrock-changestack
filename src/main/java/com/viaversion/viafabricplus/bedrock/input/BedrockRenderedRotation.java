@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.input;
 
+import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraAimAssist;
 import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraPosition;
 import com.viaversion.viaversion.api.connection.UserConnection;
 
@@ -75,6 +76,11 @@ public final class BedrockRenderedRotation extends CameraRotationProvider {
         if (pose == null) return super.cameraRotation(user, rotation);
         final var angles = pose.orientation().angles();
         return new Position2f(-angles.x() / CameraPose.DEGREES, 180F - angles.y() / CameraPose.DEGREES);
+    }
+
+    @Override
+    public Position3f assistedTarget(final UserConnection user) {
+        return BedrockCameraAimAssist.assistedTarget(user);
     }
 
     @Override

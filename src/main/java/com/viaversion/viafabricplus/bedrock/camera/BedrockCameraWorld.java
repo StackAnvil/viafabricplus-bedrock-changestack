@@ -90,7 +90,7 @@ final class BedrockCameraWorld implements CameraFollowRuntime.World, CameraRayca
         return new CameraRaycast.Block(material, true, null, null, CameraRaycast.Pick.LIQUID);
     }
 
-    private static CameraRaycast.Box envelope(final List<CustomBlockVisual.Box> boxes) {
+    static CameraRaycast.Box envelope(final List<CustomBlockVisual.Box> boxes) {
         if (boxes.isEmpty()) return null;
         float minX = Float.POSITIVE_INFINITY;
         float minY = Float.POSITIVE_INFINITY;
