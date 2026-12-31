@@ -28,6 +28,8 @@ import net.raphimc.viabedrock.api.model.CameraAimAssistActivation;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.Connection;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.phys.HitResult;
 import net.raphimc.viabedrock.api.model.CameraAimAssistClientState;
 import net.raphimc.viabedrock.api.model.CameraAimAssistMessage;
 import net.raphimc.viabedrock.api.model.CameraAimAssistView;
@@ -38,20 +40,20 @@ import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 
 import java.util.UUID;
 
-/** Connection-scoped catalog, actor bindings and block targeting. */
+/** Connection-scoped catalog, actor bindings and aim selection. */
 public final class BedrockCameraAimAssist {
     private static long sentView = -1;
     private static boolean sentAllowed;
     private static boolean sentFront;
     private static final CameraAimAssistClientState STATE = new CameraAimAssistClientState();
-    private static final BedrockBlockAim BLOCK_AIM = new BedrockBlockAim();
+    private static final BedrockAimSelection AIM = new BedrockAimSelection();
 
     private BedrockCameraAimAssist() { }
 
     public static void register() {
         PayloadTypeRegistry.serverboundPlay().register(CameraAimAssistControlPayload.TYPE, CameraAimAssistControlPayload.CODEC);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            BLOCK_AIM.update(STATE, client.player, client.level);
+            AIM.update(STATE, client.player, client.level);
             final var view = STATE.view();
             if (client.player == null || client.getConnection() == null || view == null) {
                 return;
@@ -76,13 +78,17 @@ public final class BedrockCameraAimAssist {
             if (STATE.generation() == generation && connection.isConnected()
                     && listener != null && listener.getConnection() == connection) {
                 STATE.accept(generation, message);
-                BLOCK_AIM.invalidate(STATE);
+                AIM.invalidate(STATE);
             }
         });
     }
 
+    public static HitResult pick(final LocalPlayer player, final HitResult original) {
+        return AIM.pick(player, original);
+    }
+
     public static Position3f assistedTarget(final UserConnection user) {
-        return BLOCK_AIM.target(user);
+        return AIM.target(user);
     }
 
     public static CameraAimAssistView view() {
@@ -95,7 +101,7 @@ public final class BedrockCameraAimAssist {
 
     public static void clear() {
         STATE.clear();
-        BLOCK_AIM.clear();
+        AIM.clear();
         BedrockCameraControls.resetPointer();
         sentView = -1;
         sentAllowed = false;

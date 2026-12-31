@@ -28,13 +28,20 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 import net.pistonmaster.stackanvil.camera.CameraAimAssistBlocks;
 import net.pistonmaster.stackanvil.camera.CameraAimAssistBlocks.Block;
 import net.pistonmaster.stackanvil.camera.CameraAimAssistFrustum;
 import net.pistonmaster.stackanvil.camera.CameraAimAssistTargeting;
+import net.pistonmaster.stackanvil.camera.CameraAimAssistTargeting.Candidate;
+import net.pistonmaster.stackanvil.camera.CameraAimAssistTargeting.Selection;
 import net.pistonmaster.stackanvil.camera.CameraPose.Vector;
 import net.pistonmaster.stackanvil.camera.CameraRaycast.Box;
 import net.raphimc.viabedrock.api.model.CameraAimAssistClientState;
@@ -48,17 +55,46 @@ import java.util.List;
 import java.util.Objects;
 
 /** Sample the translated world on the client thread. Only the selected point crosses to the packet thread. */
-final class BedrockBlockAim {
+final class BedrockAimSelection {
     private final CameraAimAssistBlocks blocks = new CameraAimAssistBlocks();
     private CameraAimAssistFrustum frustum;
     private CameraAimAssistFrame frame;
     private Settings settings;
     private CameraAimAssistPolicies policies;
-    private ClientLevel level;
+    private World world;
     private int tick;
     private volatile Target target;
 
-    private record Target(UserConnection user, Position3f point) { }
+    record Target(UserConnection user, Position3f point, BedrockActorAim.Actor actor, BlockHitResult block) { }
+
+    HitResult pick(final LocalPlayer player, final HitResult original) {
+        final Target selected = this.target;
+        if (this.world == null || this.world.level != player.level()) return original;
+        if (selected == null) {
+            // An excluded surface can still hide an actor. Do not retry that surface as an ordinary crosshair hit.
+            if (original instanceof BlockHitResult block && block.getType() == HitResult.Type.BLOCK) {
+                final BlockPos pos = block.getBlockPos();
+                final Block base = this.world.base(pos.getX(), pos.getY(), pos.getZ());
+                if (base != null && base.excluded()) return BlockHitResult.miss(block.getLocation(), block.getDirection(), pos);
+            }
+            return original;
+        }
+        if (!(player.connection.getConnection() instanceof IConnection connection)
+                || selected.user != connection.viaFabricPlus$getUserConnection()) return original;
+        if (selected.actor != null) {
+            final var hit = selected.actor.hit(player, selected.point);
+            return hit == null ? original : hit;
+        }
+        final var hit = selected.block;
+        final var eye = player.getEyePosition();
+        final double reach = player.blockInteractionRange();
+        if (eye.distanceToSqr(hit.getLocation()) > reach * reach) {
+            return BlockHitResult.miss(hit.getLocation(), hit.getDirection(), hit.getBlockPos());
+        }
+        final var end = hit.getLocation().relative(hit.getDirection(), -.001);
+        final var visible = this.world.level.clip(new ClipContext(eye, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player));
+        return visible.getType() == HitResult.Type.BLOCK && visible.getBlockPos().equals(hit.getBlockPos()) ? hit : original;
+    }
 
     Position3f target(final UserConnection user) {
         final Target selected = this.target;
@@ -66,13 +102,14 @@ final class BedrockBlockAim {
     }
 
     void invalidate(final CameraAimAssistClientState state) {
-        if (this.frame != state.frame() || this.policies != state.policies() || state.view() == null || !Objects.equals(this.settings, state.view().active())) this.clear();
+        if (this.frame != state.frame() || this.policies != state.policies() || state.view() == null
+                || !Objects.equals(this.settings, state.view().active())) this.clear();
     }
 
     void clear() {
         if (this.frame != null) this.blocks.reset();
         this.frame = null;
-        this.level = null;
+        this.world = null;
         this.settings = null;
         this.policies = null;
         this.target = null;
@@ -87,10 +124,9 @@ final class BedrockBlockAim {
             this.clear();
             return;
         }
-        if (this.frame != state.frame() || this.level != level || this.policies != state.policies() || !view.active().equals(this.settings)) {
+        if (this.frame != state.frame() || this.world == null || this.world.level != level || this.policies != state.policies() || !view.active().equals(this.settings)) {
             this.clear();
             this.frame = state.frame();
-            this.level = level;
             this.settings = view.active();
             this.policies = state.policies();
         }
@@ -104,20 +140,36 @@ final class BedrockBlockAim {
             final var sample = this.frame.sample();
             this.frustum = CameraAimAssistFrustum.create(sample.eye(), sample.direction(), this.settings.angleX(), this.settings.angleY(), this.settings.distance());
         }
-        final var world = new World(level, this.policies.select(this.settings.preset(), held.category()));
-        final var point = this.capture(this.tick, this.frustum, this.settings.distanceMode(), held.targetLiquids(), world);
-        if ((this.tick & 1) == 0) this.target = point == null ? null : new Target(connection.viaFabricPlus$getUserConnection(), point);
+        this.world = new World(level, this.policies.select(this.settings.preset(), held.category()));
+        final var block = this.capture(this.tick, this.frustum, this.settings.distanceMode(), held.targetLiquids(), this.world);
+        if ((this.tick & 1) != 0) return;
+        final var candidates = BedrockActorAim.candidates(player, level, view, this.frustum, this.world);
+        this.target = select(connection.viaFabricPlus$getUserConnection(), this.frustum, this.settings.distanceMode(), block, candidates);
     }
 
-    Position3f capture(final int tick, final CameraAimAssistFrustum frustum, final boolean distanceMode, final boolean liquids, final CameraAimAssistBlocks.World world) {
+    static Target select(final UserConnection user, final CameraAimAssistFrustum frustum, final boolean distanceMode,
+                         final Selection<CameraAimAssistBlocks.Target> block, final List<Candidate<BedrockActorAim.Actor>> candidates) {
+        final var actor = CameraAimAssistTargeting.select(frustum.origin(), frustum.direction(), distanceMode ? 1 : 0, candidates);
+        if (actor != null && (block == null || actor.score() < block.score())) {
+            final var pos = actor.position();
+            return new Target(user, new Position3f(pos.x(), pos.y(), pos.z()), actor.identity(), null);
+        }
+        if (block == null) return null;
+        final Vector point = block.position();
+        final var cell = block.identity().hit().cell();
+        final var face = block.identity().points().stream().filter(p -> p.position().equals(point)).findFirst().orElseThrow().face();
+        final var hit = new BlockHitResult(new Vec3(point.x(), point.y(), point.z()), Direction.values()[face],
+                new BlockPos(cell.x(), cell.y(), cell.z()), false);
+        return new Target(user, new Position3f(point.x(), point.y(), point.z()), null, hit);
+    }
+
+    Selection<CameraAimAssistBlocks.Target> capture(final int tick, final CameraAimAssistFrustum frustum, final boolean distanceMode,
+                                                   final boolean liquids, final CameraAimAssistBlocks.World world) {
         this.blocks.capture(tick, frustum, liquids, world);
         if ((tick & 1) != 0) return null;
         final var targets = this.blocks.visibleTargets(frustum.origin(), frustum.distance(), liquids, world);
-        final var selected = CameraAimAssistTargeting.select(frustum.origin(), frustum.direction(), distanceMode ? 1 : 0,
+        return CameraAimAssistTargeting.select(frustum.origin(), frustum.direction(), distanceMode ? 1 : 0,
                 targets.stream().map(CameraAimAssistBlocks.Target::candidate).toList());
-        if (selected == null) return null;
-        final Vector point = selected.position();
-        return new Position3f(point.x(), point.y(), point.z());
     }
 
     private record PlayerInput(LocalPlayer player, ClientLevel level) implements CameraAimAssistFrame.Input {

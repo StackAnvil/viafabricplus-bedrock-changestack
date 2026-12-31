@@ -28,6 +28,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalBooleanRef;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorPicking;
+import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraAimAssist;
 import com.viaversion.viafabricplus.bedrock.render.NativeActorAttackPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
@@ -55,7 +56,9 @@ public abstract class MixinNativeActorPickingLocalPlayer {
 
     @WrapMethod(method = "raycastHitResult")
     private HitResult pickFromNativeEye(final float partialTick, final Entity camera, final Operation<HitResult> original) {
-        return BedrockActorPicking.withPickingEye(() -> original.call(partialTick, camera));
+        final HitResult result = BedrockActorPicking.withPickingEye(() -> original.call(partialTick, camera));
+        if (camera != (Object) this || !nativePicking(camera)) return result;
+        return BedrockCameraAimAssist.pick((LocalPlayer) (Object) this, result);
     }
 
     @ModifyExpressionValue(method = "raycastHitResult", at = @At(value = "FIELD",
