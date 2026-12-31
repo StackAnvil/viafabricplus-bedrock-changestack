@@ -86,6 +86,10 @@ public abstract class MixinBedrockSleepControls extends ChatScreen {
         final LocalPlayer player = this.bedrockSleeper();
         if (player != null) {
             // Complete the exit before the next prediction can report another sleeping frame.
+            // The pointer motion that selected Leave Bed belongs to the screen, not the next look input.
+            final var mouse = (BedrockSleepMouseAccess) this.minecraft.mouseHandler;
+            mouse.viaFabricPlusBedrock$setAccumulatedDX(0D);
+            mouse.viaFabricPlusBedrock$setAccumulatedDY(0D);
             player.stopSleepInBed(false, false);
         }
     }
