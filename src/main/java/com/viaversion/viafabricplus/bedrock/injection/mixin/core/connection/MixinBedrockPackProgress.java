@@ -86,7 +86,7 @@ public abstract class MixinBedrockPackProgress extends Screen {
         graphics.centeredText(font, "(" + BedrockResourcePackPrompt.formatSize(progress.receivedBytes()) + " / "
                 + BedrockResourcePackPrompt.formatSize(progress.totalBytes()) + ")", x, y + 15, color);
         final int left = x - 100;
-        final int width = (int) (200L * progress.receivedBytes() / progress.totalBytes());
+        final int width = (int) (200L * Math.min(progress.receivedBytes(), progress.totalBytes()) / progress.totalBytes());
         graphics.fill(left, y + 33, left + 200, y + 36, 0xFF353535);
         if (width > 0) graphics.fill(left, y + 33, left + width, y + 36, 0xFF83C932);
     }
