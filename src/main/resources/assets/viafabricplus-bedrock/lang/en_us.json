@@ -122,6 +122,7 @@
   "bedrock_settings.viafabricplus.resource_pack_downloads.all": "Download everything",
   "bedrock_settings.viafabricplus.resource_pack_downloads.required": "Download required only",
   "bedrock_resource_packs.viafabricplus.title": "Download Resource Packs?",
+  "bedrock_resource_packs.viafabricplus.downloading": "Downloading packs [%s / %s]",
   "bedrock_resource_packs.viafabricplus.message.optional": "This world has optional Resource Packs applied to it. Would you like to download them before you join?",
   "bedrock_resource_packs.viafabricplus.message.optionalAndRequired": "This world has optional Resource Packs and required Resource Packs from Add-Ons applied to it. Would you like to download all packs or only the ones required to join?",
   "bedrock_resource_packs.viafabricplus.message.required": "This world has required Resource Packs from Add-Ons applied to it. Would you like to download them and join?",
