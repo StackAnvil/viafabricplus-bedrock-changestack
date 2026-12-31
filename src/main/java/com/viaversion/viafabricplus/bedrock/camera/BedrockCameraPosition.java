@@ -197,13 +197,18 @@ public final class BedrockCameraPosition {
         };
     }
 
-    public record SleepingView(Vec3 position, float pitch) {
+    public record SleepingView(Vec3 position, float yaw, float pitch) {
     }
 
     public static SleepingView sleepingView(final Minecraft client, final float partialTick) {
         final var player = client.player;
         if (player == null || !player.isSleeping() || client.getCameraEntity() != player
-                || !client.options.getCameraType().isFirstPerson() || !usesBedrockCamera()) {
+                || !usesBedrockCamera()) {
+            return null;
+        }
+        // Sleep changes the local view without changing the selected camera perspective.
+        final CameraType type = client.options.getCameraType();
+        if (!type.isFirstPerson() && requestedState().mode() != Mode.LOCAL) {
             return null;
         }
         final var head = player.getSleepingPos().orElse(null);
@@ -217,7 +222,7 @@ public final class BedrockCameraPosition {
         final float progress = Mth.smoothstep(Math.clamp(ticks / Player.SLEEP_DURATION, 0F, 1F));
         final Vec3 position = Vec3.atBottomCenterOf(head).add(0, 1.2625 + .3 * progress, 0)
                 .relative(direction, .04 + .76 * progress);
-        return new SleepingView(position, -40F * (1F - progress));
+        return new SleepingView(position, direction.toYRot() - 180F, -40F * (1F - progress));
     }
 
     public static CameraPose frame(final CameraPose normal) {

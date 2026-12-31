@@ -63,10 +63,11 @@ public abstract class MixinBedrockCameraShake {
         if ((Object) this != client.gameRenderer.mainCamera()) return;
         final var sleeping = BedrockCameraPosition.sleepingView(client, partialTick);
         if (sleeping != null) {
+            this.detached = false;
             this.setPosition(sleeping.position());
-            this.setRotation(this.yRot, sleeping.pitch());
+            this.setRotation(sleeping.yaw(), sleeping.pitch());
         }
-        final CameraType type = client.options.getCameraType();
+        final CameraType type = sleeping != null ? CameraType.FIRST_PERSON : client.options.getCameraType();
         final CameraPose normal = CameraPose.fromDegrees(new CameraPose.Vector((float) this.position.x,
                 (float) this.position.y, (float) this.position.z), this.xRot, this.yRot,
                 this.fov, type == CameraType.FIRST_PERSON

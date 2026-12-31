@@ -109,9 +109,11 @@ final class BedrockCameraPositionTest {
         assertEquals(0F, settled.pitch(), .01F);
         assertEquals(181.56, settled.position().y, .01);
         assertEquals(14.30, settled.position().z, .02);
+        assertEquals(-180F, settled.yaw(), .01F);
         final var west = BedrockCameraPosition.sleepingView(head, Direction.WEST, 100);
         assertEquals(15.70, west.position().x, .02);
         assertEquals(13.50, west.position().z, .01);
+        assertEquals(-90F, west.yaw(), .01F);
     }
 
     @Test
