@@ -21,18 +21,23 @@
 
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
+import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerSkins;
+import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import net.minecraft.client.renderer.FirstPersonHandsAndItemsRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.state.level.FirstPersonHandsAndItemsRenderState;
 import net.minecraft.client.renderer.state.level.PlayerRenderState;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -67,6 +72,15 @@ public abstract class MixinBedrockFirstPersonVisibility {
                              final PlayerRenderState player, final FirstPersonHandsAndItemsRenderState items,
                              final CallbackInfo callback) {
         BedrockPlayerSkins.submitFirstPersonActor(poses, collector, player.avatarRenderState.lightCoords);
+    }
+
+    // The Bedrock shield has a separate blocking pose and no offhand attack transform.
+    @ModifyExpressionValue(method = "submitHandsWithItems", at = @At(value = "FIELD",
+            target = "Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;swingAnimation:F"))
+    private float offhandShieldSwing(final float swing, @Local(argsOnly = true) final FirstPersonHandsAndItemsRenderState items) {
+        if (swing != 0F && items.attackHand == InteractionHand.OFF_HAND && items.offHandItem.is(Items.SHIELD)
+                && BedrockInputPermissions.isBedrockConnection() && FeelFeature.NATIVE_PLAYER_ANIMATIONS.enabled()) return 0F;
+        return swing;
     }
 
     @Inject(method = "submitArmWithItem", at = @At("HEAD"), cancellable = true)
