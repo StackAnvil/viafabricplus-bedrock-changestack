@@ -68,7 +68,15 @@ final class BedrockAimSelection {
     private Completed completed;
     private volatile Target target;
 
-    record Target(UserConnection user, Position3f point, BedrockActorAim.Actor actor, BlockHitResult block, boolean liquid) { }
+    record Target(UserConnection user, Position3f point, BedrockActorAim.Actor actor, BlockHitResult block, CameraAimAssistBlocks.Hit surface) {
+        boolean remainsSelectable(final CameraAimAssistBlocks.World world) {
+            if (this.surface == null || this.surface.liquid()) return false;
+            final var cell = this.surface.cell();
+            final Block current = world.base(cell.x(), cell.y(), cell.z());
+            return current != null && !current.liquid() && !current.excluded()
+                    && current.priority() == this.surface.priority() && current.bounds().equals(this.surface.bounds());
+        }
+    }
 
     void extract(final LocalPlayer player, final ParticlesRenderState state, final Camera camera) {
         final Target selected = this.target;
@@ -112,7 +120,7 @@ final class BedrockAimSelection {
         final var end = hit.getLocation().relative(hit.getDirection(), -.001);
         final var visible = this.world.level.clip(new ClipContext(eye, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player));
         // The rendered fluid surface is lower than the face selected by Bedrock.
-        if (selected.liquid && visible.getType() == HitResult.Type.MISS
+        if (selected.surface.liquid() && visible.getType() == HitResult.Type.MISS
                 && this.world.level.getFluidState(hit.getBlockPos()).isSource()) return hit;
         return visible.getType() == HitResult.Type.BLOCK && visible.getBlockPos().equals(hit.getBlockPos()) ? hit : original;
     }
@@ -129,10 +137,21 @@ final class BedrockAimSelection {
         }
         final Settings next = state.view().active();
         if (Objects.equals(this.settings, next)) return;
-        if (this.settings == null || next == null || next.debug() || !this.settings.preset().equals(next.preset())
+        if (this.settings == null || next == null || next.debug()
                 || this.settings.angleX() != next.angleX() || this.settings.angleY() != next.angleY()
                 || this.settings.distance() != next.distance()) {
             this.clear();
+            return;
+        }
+        if (!this.settings.preset().equals(next.preset())) {
+            // Keep a valid block while the new preset scans both halves of the frustum.
+            final var policy = this.policies.select(next.preset(), state.heldItem().category());
+            this.world = new World(this.world.level, policy);
+            if (this.target != null && !this.target.remainsSelectable(this.world)) this.target = null;
+            this.settings = next;
+            this.completed = null;
+            this.blocks.reset();
+            this.tick = 0;
             return;
         }
         // A mode change only reorders hits. The next frustum may still be missing its lower half.
@@ -191,7 +210,7 @@ final class BedrockAimSelection {
             final var actor = CameraAimAssistTargeting.select(frustum.origin(), frustum.direction(), mode, actors);
             if (actor != null && (block == null || actor.score() < block.score())) {
                 final var pos = actor.position();
-                return new Target(user, new Position3f(pos.x(), pos.y(), pos.z()), actor.identity(), null, false);
+                return new Target(user, new Position3f(pos.x(), pos.y(), pos.z()), actor.identity(), null, null);
             }
             if (block == null) return null;
             final Vector point = block.position();
@@ -199,7 +218,7 @@ final class BedrockAimSelection {
             final var face = block.identity().points().stream().filter(p -> p.position().equals(point)).findFirst().orElseThrow().face();
             final var hit = new BlockHitResult(new Vec3(point.x(), point.y(), point.z()), Direction.values()[face],
                     new BlockPos(cell.x(), cell.y(), cell.z()), false);
-            return new Target(user, new Position3f(point.x(), point.y(), point.z()), null, hit, block.identity().hit().liquid());
+            return new Target(user, new Position3f(point.x(), point.y(), point.z()), null, hit, block.identity().hit());
         }
     }
 

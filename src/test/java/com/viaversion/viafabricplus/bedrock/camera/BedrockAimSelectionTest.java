@@ -56,10 +56,15 @@ class BedrockAimSelectionTest {
         assertNull(aim.capture(1, frustum, false, floor));
         final var angle = new BedrockAimSelection.Completed(null, frustum, aim.capture(2, frustum, false, floor), List.of());
         assertEquals(new Vec3(.5, 110, 4.5), angle.select(false).block().getLocation());
+        assertTrue(angle.select(false).remainsSelectable(floor));
         aim.capture(3, frustum, false, floor);
         final var distance = new BedrockAimSelection.Completed(null, frustum, aim.capture(4, frustum, false, floor), List.of());
         assertEquals(new Vec3(.5, 110, 2.5), distance.select(true).block().getLocation());
+        floor.excluded = true;
+        assertFalse(distance.select(true).remainsSelectable(floor));
+        floor.excluded = false;
         floor.removed = true;
+        assertFalse(distance.select(true).remainsSelectable(floor));
         aim.capture(5, frustum, false, floor);
         assertNull(new BedrockAimSelection.Completed(null, frustum, aim.capture(6, frustum, false, floor), List.of()).select(true));
     }
@@ -132,11 +137,12 @@ class BedrockAimSelectionTest {
 
     private static final class Floor implements CameraAimAssistBlocks.World {
         boolean removed;
+        boolean excluded;
 
         @Override
         public Block base(final int x, final int y, final int z) {
             if (this.removed || y != 109) return null;
-            return new Block(new Box(x, y, z, x + 1, y + 1, z + 1), false, 30, false, 0);
+            return new Block(new Box(x, y, z, x + 1, y + 1, z + 1), false, 30, this.excluded, 0);
         }
 
         @Override
