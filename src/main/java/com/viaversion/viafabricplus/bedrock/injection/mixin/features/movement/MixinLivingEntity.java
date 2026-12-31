@@ -103,7 +103,16 @@ public abstract class MixinLivingEntity {
         // Let Java find the exit, but keep the view instead of facing the bed.
         final float yaw = player.getYRot();
         final float pitch = player.getXRot();
+        final boolean sleeping = player.isSleeping();
+        final var position = player.position();
         original.call();
+        // Bedrock starts just above the exit floor and settles under gravity.
+        if (sleeping && !player.position().equals(position)
+                && player.level().noCollision(player, player.getBoundingBox().move(0, 0.1, 0))) {
+            player.setPos(player.getX(), player.getY() + 0.1, player.getZ());
+            player.setDeltaMovement(player.getDeltaMovement().multiply(1, 0, 1));
+            player.setOnGround(false);
+        }
         player.setYRot(yaw);
         player.setXRot(pitch);
     }
