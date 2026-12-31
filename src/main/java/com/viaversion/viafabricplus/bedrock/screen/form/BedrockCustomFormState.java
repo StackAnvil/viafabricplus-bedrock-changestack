@@ -53,11 +53,19 @@ final class BedrockCustomFormState extends CustomFormState implements NativeUiCo
     CompoundTag response() {
         final JsonArray validated = this.array(this.responseValues().toString());
         final CompoundTag payload = new CompoundTag();
+        int slot = 0;
         for (int index = 0; index < validated.size(); index++) {
             final var value = validated.get(index);
+            final String key = String.valueOf(slot++);
             if (value.isJsonNull()) continue;
-            final String key = String.valueOf(index);
             switch (this.type(index)) {
+                case "multiselect" -> {
+                    // The dialog host reserves a caption followed by one checkbox per option.
+                    final int count = this.form.getAsJsonArray("content").get(index).getAsJsonObject().getAsJsonArray("options").size();
+                    final boolean[] checked = new boolean[count];
+                    for (final var selection : value.getAsJsonArray()) checked[selection.getAsInt()] = true;
+                    for (final boolean selected : checked) payload.putBoolean(String.valueOf(slot++), selected);
+                }
                 case "toggle" -> payload.putBoolean(key, value.getAsBoolean());
                 case "slider" -> payload.putFloat(key, value.getAsFloat());
                 case "dropdown", "step_slider", "input" -> payload.putString(key, value.getAsString());
