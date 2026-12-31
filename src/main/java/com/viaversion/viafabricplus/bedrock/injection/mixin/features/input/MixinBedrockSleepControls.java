@@ -80,4 +80,13 @@ public abstract class MixinBedrockSleepControls extends ChatScreen {
         final LocalPlayer player = this.bedrockSleeper();
         if (player != null && player.getSleepTimer() < 32) ci.cancel();
     }
+
+    @Inject(method = "sendWakeUp", at = @At("RETURN"), require = 1)
+    private void leaveBedAfterRequest(final CallbackInfo ci) {
+        final LocalPlayer player = this.bedrockSleeper();
+        if (player != null) {
+            // Complete the exit before the next prediction can report another sleeping frame.
+            player.stopSleepInBed(false, false);
+        }
+    }
 }
