@@ -47,9 +47,9 @@ record BedrockParticleSurface(MolangUv origin, MolangUv size, MolangColor color)
         return EMPTY;
     }
 
-    static BedrockParticleSurface support(final ClientLevel level, final Vec3 feet) {
+    static BedrockParticleSurface support(final ClientLevel level, final Vec3 feet, final BlockState supplied) {
         final var pos = BlockPos.containing(feet.x, feet.y - 0.2F, feet.z);
-        final var state = level.getBlockState(pos);
+        final var state = supplied == null ? level.getBlockState(pos) : supplied;
         return state.isAir() ? EMPTY : sample(level, pos, state);
     }
 

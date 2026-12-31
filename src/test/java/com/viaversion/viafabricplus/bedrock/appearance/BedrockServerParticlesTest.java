@@ -30,7 +30,9 @@ import net.minecraft.SharedConstants;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.Bootstrap;
+import net.minecraft.world.level.block.Block;
 import net.raphimc.viabedrock.api.model.NativeParticlePlaybackMessage;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.data.BedrockMappingData;
@@ -63,6 +65,7 @@ final class BedrockServerParticlesTest {
             buffer.readBytes(body);
             final var effect = new SpawnParticleEffect(0, SpawnParticleEffect.WORLD, position, "test:missing", null);
             final var message = new NativeParticlePlaybackMessage(effect, position, null, body);
+            assertNull(BedrockServerParticles.terrainState(message, RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY)));
             buffer.clear();
             NativeParticlePlaybackMessage.TYPE.write(buffer, message);
             final var decoded = BedrockServerParticles.decodeFallback(NativeParticlePlaybackMessage.TYPE.read(buffer).fallback(), RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY));
@@ -81,6 +84,30 @@ final class BedrockServerParticlesTest {
             assertFalse(decoded.alwaysShow());
             assertThrows(IllegalArgumentException.class,
                     () -> BedrockServerParticles.decodeFallback(Arrays.copyOf(body, body.length + 1), RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY)));
+        } finally { buffer.release(); }
+    }
+
+    @Test
+    void terrainEffectUsesTheWoolStateFromTheFallbackPacket() throws Exception {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        Class.forName("com.viaversion.viaversion.api.minecraft.data.StructuredDataKey");
+        final var position = new Position3f(2F, 5F, 3F);
+        final var particle = new Particle(BuiltInRegistries.PARTICLE_TYPE.getId(ParticleTypes.BLOCK));
+        final var wool = BuiltInRegistries.BLOCK.getOptional(Identifier.parse("minecraft:red_wool")).orElseThrow().defaultBlockState();
+        particle.add(Types.VAR_INT, Block.getId(wool));
+        final var wrapper = new PacketWrapperImpl(ClientboundPackets26_4.LEVEL_PARTICLES, null, null);
+        PacketFactory.writeJavaLevelParticles(wrapper, position, new BedrockMappingData.JavaParticle(particle, 0F, 0F, 0F, 0F, 10));
+        final var buffer = Unpooled.buffer();
+        try {
+            wrapper.writeToBuffer(buffer);
+            Types.VAR_INT.readPrimitive(buffer);
+            final byte[] body = new byte[buffer.readableBytes()];
+            buffer.readBytes(body);
+            final var effect = new SpawnParticleEffect(0, SpawnParticleEffect.WORLD, position, "minecraft:block_destruct", null);
+            final var message = new NativeParticlePlaybackMessage(effect, position, null, body);
+            assertSame(wool, BedrockServerParticles.terrainState(message,
+                    RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY)));
         } finally { buffer.release(); }
     }
 }

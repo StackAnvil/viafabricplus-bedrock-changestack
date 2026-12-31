@@ -31,12 +31,14 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.level.block.Blocks;
+import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.projectile.FishingHook;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.raphimc.viabedrock.api.model.NativeParticlePlaybackMessage;
@@ -184,7 +186,7 @@ public final class BedrockServerParticles {
         try {
             final var environment = new BedrockMolang();
             environment.variables(message.variables());
-            BedrockParticlePlayback.playServer(BedrockServerResources.library(), message.effect().identifier(), environment,
+            BedrockParticlePlayback.playServer(BedrockServerResources.library(), message, environment,
                     origin, attachment).whenComplete((started, error) -> minecraft.execute(() -> {
                 if (minecraft.level == level && (error != null || !Boolean.TRUE.equals(started))) fallback(message, level);
             }));
@@ -211,6 +213,13 @@ public final class BedrockServerParticles {
         } catch (RuntimeException invalid) {
             ViaFabricPlusBedrock.impl().logger().warn("Could not decode Java particle fallback {}", message.effect().identifier(), invalid);
         }
+    }
+
+    static BlockState terrainState(final NativeParticlePlaybackMessage message, final RegistryAccess registries) {
+        // The translated block may differ from the ground, for example wool fragments above stone.
+        final byte[] body = message.fallback();
+        if (body.length == 0) return null;
+        return decodeFallback(body, registries).particle() instanceof BlockParticleOption block ? block.getState() : null;
     }
 
     static ClientboundLevelParticlesPacket decodeFallback(final byte[] body, final RegistryAccess registries) {
