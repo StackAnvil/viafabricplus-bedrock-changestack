@@ -117,6 +117,7 @@ import net.raphimc.viabedrock.api.model.NativeCookingSourceAction;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.CookingUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.BundleTooltipLayout;
+import net.raphimc.viabedrock.api.resourcepack.ui.BundleTooltipUi;
 import net.raphimc.viabedrock.protocol.storage.GameRulesStorage;
 
 /**
@@ -197,6 +198,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     private final NativeInventorySourceState tooltipSources = new NativeInventorySourceState();
     private Map<Source, Integer> tooltipSlots = Map.of();
     private long tooltipRevision;
+    private boolean keyboardBundle;
     private ItemStack tooltipItem = ItemStack.EMPTY;
     private NativeInventoryItemPresentation.BundleTooltip tooltipData;
     private NativeInventoryItemPresentation.BundleTooltip renderedBundle;
@@ -811,15 +813,22 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
         return changed && this.windows.values().stream().anyMatch(window -> !window.range().equals(visible.get(window.key())));
     }
 
+    private boolean keyboardBundle() {
+        return this.presentation instanceof NativePlayerPresentation && this.inputMode() == 1
+                && this.tooltipSources.mode() == 2 && this.nativeInput.focusedForDrawing() != null;
+    }
+
     private void refreshScene(final List<ContainerUi.Slot> slots, final long instant) {
         this.retainSelectedSource();
         this.tooltipSources.refresh(source -> this.tooltipData(source) != null);
         this.publishSelectedSource();
         final var source = this.tooltipSources.bundle();
         final var bundle = this.tooltipData(source);
+        // Arrow navigation highlights the slot without opening a panel at the physical pointer.
+        this.keyboardBundle = this.keyboardBundle();
         final var frame = this.presentation.resolve(this.menu.containerId, this.title.getString(), slots,
                 NativeInventoryItemPresentation.values(this.cookingHold.cursor(this.menu.getCarried()), true, this.showTags), this.showTags,
-                this.tooltipSources.view(_ -> bundle, this.showTags));
+                this.keyboardBundle ? BundleTooltipUi.View.inactive() : this.tooltipSources.view(_ -> bundle, this.showTags));
         this.renderedBundle = bundle;
         final var resolved = frame.scene();
         this.recipePreviews = frame.recipes();
@@ -1539,7 +1548,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
             this.advanceCookingInput();
             this.advanceSourceInput(mouseX, mouseY);
             this.tooltipSources.frame(this.clock.getAsLong());
-            if (this.tooltipSources.revision() != this.tooltipRevision) this.refresh();
+            if (this.tooltipSources.revision() != this.tooltipRevision || this.keyboardBundle != this.keyboardBundle()) this.refresh();
             final long now = this.animationTime();
             this.lifecycle.advance(now);
             for (final var retired : this.lifecycle.drainRetiredFactories()) {
@@ -1702,6 +1711,7 @@ public final class BedrockNativeContainerScreen extends AbstractContainerScreen<
     }
 
     void extractTooltip(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
+        if (this.keyboardBundle) return;
         final var ghost = this.hoveredSlot == null || this.hoveredSlot.hasItem() ? null : this.craftingPreview.get(this.hoveredSlot.index);
         if (ghost != null && !this.isQuickCrafting && !this.closing()) {
             NativeInventoryItemPresentation.requireTooltip(ghost);
