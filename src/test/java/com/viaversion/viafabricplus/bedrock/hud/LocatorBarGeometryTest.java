@@ -70,6 +70,15 @@ final class LocatorBarGeometryTest {
     }
 
     @Test
+    void spectatorNarrowsTheDefaultLocatorWithoutMovingItsCenter() {
+        final var geometry = new LocatorBarGeometry();
+        final var survival = geometry.geometry(null, false, 640, 360).bounds();
+        final var spectator = geometry.geometry(null, true, 640, 360).bounds();
+        assertEquals(2F, survival.width() - spectator.width());
+        assertEquals(survival.x() + survival.width() / 2, spectator.x() + spectator.width() / 2);
+    }
+
+    @Test
     void emptyHotbarKeepsItsSpaceButCreativeSlotsStillDraw() {
         final var pack = new InMemoryContent();
         pack.putString("manifest.json", """
