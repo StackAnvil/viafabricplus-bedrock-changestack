@@ -50,6 +50,14 @@ final class BedrockDataDrivenState {
         return this.state.edit(binding, value);
     }
 
+    DataDrivenScreenUi.Option selectedOption(final DataDrivenScreenUi.Dropdown dropdown) {
+        final double value = this.value(dropdown.binding(), dropdown.value()) instanceof Number number ? number.doubleValue() : dropdown.value();
+        for (final var option : dropdown.options()) {
+            if (option.value() == value) return option;
+        }
+        return null;
+    }
+
     Object value(final DataDrivenScreenUi.Binding binding, final Object evaluated) {
         return this.state.value(binding, evaluated);
     }

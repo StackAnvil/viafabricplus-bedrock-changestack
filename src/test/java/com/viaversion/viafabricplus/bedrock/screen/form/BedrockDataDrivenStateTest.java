@@ -38,6 +38,20 @@ class BedrockDataDrivenStateTest {
     }
 
     @Test
+    void theOptionDescriptionTracksLocalSelectionAndServerCorrection() {
+        final var direction = new DataDrivenScreenUi.Binding("minecraft", "form", "direction");
+        final var dropdown = new DataDrivenScreenUi.Dropdown("Direction", "Choose a route", direction, 12,
+            List.of(new DataDrivenScreenUi.Option("North", 12, "Towards the docks"),
+                new DataDrivenScreenUi.Option("South", -3)), false);
+        final var form = new DataDrivenScreenUi.Form("Travel", List.of(dropdown), null);
+        final var state = new BedrockDataDrivenState(new DataDrivenScreenMessage(4, 0, form));
+        final long edit = state.edit(direction, -3D);
+        assertEquals("", state.selectedOption(dropdown).description());
+        state.update(new DataDrivenScreenMessage(4, edit, form));
+        assertEquals("Towards the docks", state.selectedOption(dropdown).description());
+    }
+
+    @Test
     void aServerUpdateKeepsTypingUntilItAcknowledgesThatEdit() {
         final var state = new BedrockDataDrivenState(message(0, "", "Old"));
         state.edit(NAME, "a");

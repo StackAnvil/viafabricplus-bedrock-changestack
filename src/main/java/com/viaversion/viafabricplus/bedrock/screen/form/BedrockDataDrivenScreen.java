@@ -785,8 +785,14 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
      */
     private float dropdown(final Pass pass, final DataDrivenScreenUi.Dropdown dropdown, final float x, final float y, final float width) {
         final float inner = width - BedrockDataDrivenStyle.ROW_PADDING * 2;
-        final float labels = this.labels(new Pass(null, 0, 0, null), dropdown.label(), dropdown.description(), 0, 0, inner, dropdown.disabled());
-        final float height = BedrockDataDrivenStyle.ROW_SPACER * 2 + labels + BedrockDataDrivenStyle.DROPDOWN_GAP + BedrockDataDrivenStyle.DROPDOWN_HEIGHT;
+        final var selected = this.state.selectedOption(dropdown);
+        final String detail = selected == null ? "" : selected.description();
+        final Pass measure = new Pass(null, 0, 0, null);
+        final float labels = this.labels(measure, dropdown.label(), dropdown.description(), 0, 0, inner, dropdown.disabled());
+        final float extra = detail.isEmpty() ? 0 : BedrockDataDrivenStyle.DROPDOWN_GAP
+            + this.labels(measure, "", detail, 0, 0, inner, dropdown.disabled());
+        final float height = BedrockDataDrivenStyle.ROW_SPACER * 2 + labels + BedrockDataDrivenStyle.DROPDOWN_GAP
+            + BedrockDataDrivenStyle.DROPDOWN_HEIGHT + extra;
         if (pass.measure()) return height;
         final var graphics = pass.graphics();
         this.rowPanel(pass, x, y, width, height);
@@ -796,13 +802,13 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
         final boolean enabled = !dropdown.disabled() && dropdown.binding() != null && !dropdown.options().isEmpty();
         final boolean hovered = enabled && pass.hovered(control);
         this.secondaryBox(graphics, control.x(), control.y(), control.width(), BedrockDataDrivenStyle.DROPDOWN_FACE, hovered, false, !dropdown.disabled());
-        final double value = this.state.value(dropdown.binding(), dropdown.value()) instanceof Number number ? number.doubleValue() : dropdown.value();
-        final String selected = dropdown.options().stream().filter(option -> option.value() == value)
-            .map(DataDrivenScreenUi.Option::label).findFirst().orElse("");
+        if (!detail.isEmpty()) {
+            this.labels(pass, "", detail, left, control.y() + control.height() + BedrockDataDrivenStyle.DROPDOWN_GAP, inner, dropdown.disabled());
+        }
         final float chevronBox = 12F;
         final float faceTop = control.y() + 1;
         final float labelWidth = control.width() - 2 - BedrockDataDrivenStyle.DROPDOWN_PADDING * 2 - chevronBox;
-        this.text.draw(graphics, Face.LABEL, this.text.ellipsize(Face.LABEL, selected, Math.max(0, labelWidth)),
+        this.text.draw(graphics, Face.LABEL, this.text.ellipsize(Face.LABEL, selected == null ? "" : selected.label(), Math.max(0, labelWidth)),
             control.x() + 1 + BedrockDataDrivenStyle.DROPDOWN_PADDING, faceTop + (BedrockDataDrivenStyle.DROPDOWN_FACE - Face.LABEL.lineHeight) / 2,
             BedrockDataDrivenStyle.SECONDARY_TEXT, 0);
         final float chevronX = control.x() + control.width() - 1 - BedrockDataDrivenStyle.DROPDOWN_PADDING - chevronBox + (chevronBox - 7) / 2;
