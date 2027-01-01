@@ -46,9 +46,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class MixinNativeUiPictures {
 
     @Unique
-    private final Map<Object, GuiEntityRenderer> nativePictures = new IdentityHashMap<>();
+    private Map<Object, GuiEntityRenderer> nativePictures;
     @Unique
-    private final Set<Object> usedNativePictures = Collections.newSetFromMap(new IdentityHashMap<>());
+    private Set<Object> usedNativePictures;
+
+    @Inject(method = "<init>", at = @At("RETURN"))
+    private void initializeNativePictures(final CallbackInfo ci) {
+        this.nativePictures = new IdentityHashMap<>();
+        this.usedNativePictures = Collections.newSetFromMap(new IdentityHashMap<>());
+    }
 
     @Inject(method = "preparePictureInPicture", at = @At("HEAD"))
     private void beginNativePictures(final CallbackInfo ci) {
