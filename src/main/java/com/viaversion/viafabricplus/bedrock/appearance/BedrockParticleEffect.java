@@ -185,6 +185,8 @@ final class BedrockParticleEffect {
         private final Vector3f currentOrigin = new Vector3f(), previousOrigin = new Vector3f(), inheritedVelocity = new Vector3f();
         private BedrockParticleAttachment.Matrix renderMatrix;
         private boolean serverParticle;
+        private Vector3f serverVelocity;
+        private float serverScale = 1F;
         private boolean firstUpdate = true, hadAttachment, absolute, attached, contextValid = true;
         private float distance, clockAge, clockDelta;
         private final EmitterRates<BedrockMolang.Program> emission = new EmitterRates<>();
@@ -208,6 +210,14 @@ final class BedrockParticleEffect {
             this.emission.reset(this.emission.manualLimit(rates, this.environment::evaluate));
             EmitterBatch.randomize(this.environment::variable, this.random);
             this.environment.evaluate(creation, 0);
+        }
+
+        void requestServerParticle(final Vector3f velocity, final float scale) {
+            this.requestServerParticle();
+            if (this.serverParticle) {
+                this.serverVelocity = velocity;
+                this.serverScale = scale;
+            }
         }
 
         void requestServerParticle() {
@@ -244,7 +254,9 @@ final class BedrockParticleEffect {
             this.clockDelta = seconds;
             final int requested = frame.emitting() ? this.emission.requests(seconds, this.serverParticle, rates, this.environment::evaluate) : 0;
             EmitterBatch.emit(requested, this.emission.maximum(), this.particles.size(), available, () -> {
-                final Particle particle = new Particle(this.environment, this.random, attachment, this.inheritedVelocity, new Vector3f(), new Vector3f());
+                final Particle particle = new Particle(this.environment, this.random, attachment, this.inheritedVelocity,
+                        new Vector3f(), this.serverVelocity == null ? new Vector3f() : this.serverVelocity);
+                particle.scale = this.serverScale;
                 this.addParticle(particle);
                 this.event(particleEvents.creation(), particle);
                 this.emission.emitted();
@@ -394,6 +406,7 @@ final class BedrockParticleEffect {
         private float delta, rotation, rotationRate, previousRotation;
         private final Vector3f previousPosition = new Vector3f(), previousFacing = new Vector3f();
         private boolean hadDynamics;
+        private float scale = 1F;
         private View appearance, previousAppearance;
         private MolangColor color, previousColor;
 
@@ -517,8 +530,8 @@ final class BedrockParticleEffect {
                     ? BedrockParticleInterpolation.position(this.previousPosition, this.position, frame.motionAlpha())
                     : new Vector3f(this.position);
             return new Visual(matrix.position(position),
-                    BedrockParticleInterpolation.blend(this.previousAppearance.width, view.width, alpha),
-                    BedrockParticleInterpolation.blend(this.previousAppearance.height, view.height, alpha),
+                    BedrockParticleInterpolation.blend(this.previousAppearance.width, view.width, alpha) * this.scale,
+                    BedrockParticleInterpolation.blend(this.previousAppearance.height, view.height, alpha) * this.scale,
                     this.hadDynamics ? BedrockParticleInterpolation.blend(this.previousRotation, this.rotation, frame.motionAlpha()) : this.rotation,
                     view.u0, view.v0, view.u1, view.v1, packed, billboard.mode,
                     BedrockParticleFacing.direction(matrix, this.hadDynamics

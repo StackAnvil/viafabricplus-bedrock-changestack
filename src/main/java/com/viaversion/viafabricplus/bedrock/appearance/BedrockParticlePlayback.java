@@ -56,6 +56,7 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import net.raphimc.viabedrock.api.model.NativeParticlePlaybackMessage;
+import net.raphimc.viabedrock.api.model.NativeParticleBurstMessage;
 import net.raphimc.viabedrock.api.util.Fnv1;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -95,15 +96,16 @@ public final class BedrockParticlePlayback {
     }
 
     static CompletableFuture<Boolean> playServer(final BedrockResourceLibrary resources, final NativeParticlePlaybackMessage message,
+                                                 final NativeParticleBurstMessage burst,
                                                  final BedrockMolang environment, final Vec3 origin,
                                                  final Supplier<BedrockParticleAttachment> attachment) {
-        return play(resources, message.effect().identifier(), environment, null, origin, attachment, message);
+        return play(resources, message.effect().identifier(), environment, null, origin, attachment, new ServerRequest(message, burst));
     }
 
     private static CompletableFuture<Boolean> play(final BedrockResourceLibrary resources, final String event,
                                                    final BedrockMolang environment, final BedrockMolang.Program initialization,
                                                    final Vec3 origin, final Supplier<BedrockParticleAttachment> attachment,
-                                                   final NativeParticlePlaybackMessage serverRequest) {
+                                                   final ServerRequest serverRequest) {
         if (!FeelFeature.NATIVE_PARTICLES.enabled()) return CompletableFuture.completedFuture(false);
         final Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level == null || EMITTERS.size() >= 512) return CompletableFuture.completedFuture(false);
@@ -148,7 +150,7 @@ public final class BedrockParticlePlayback {
     private static boolean start(final Key key, final Loaded loaded, final BedrockMolang environment,
                               final BedrockMolang.Program initialization, final BedrockParticleAttachment.Matrix transform,
                               final Supplier<BedrockParticleAttachment> attachment, final int depth,
-                              final BedrockParticleEvents.Request manual, final Playing parent, final NativeParticlePlaybackMessage serverRequest) {
+                              final BedrockParticleEvents.Request manual, final Playing parent, final ServerRequest serverRequest) {
         final Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level == null || depth > 16) return false;
         Playing created = null;
@@ -156,7 +158,7 @@ public final class BedrockParticlePlayback {
             final var sampledAttachment = attachment == null ? null : attachment.get();
             if (!valid(transform.origin()) || attachment != null && sampledAttachment == null) return false;
             if ("atlas.terrain".equals(loaded.effect.texture) && "minecraft:block_destruct".equals(key.event)) {
-                final var state = serverRequest == null ? null : BedrockServerParticles.terrainState(serverRequest, minecraft.level.registryAccess());
+                final var state = serverRequest == null ? null : BedrockServerParticles.terrainState(serverRequest.message(), minecraft.level.registryAccess());
                 final var surface = BedrockParticleSurface.support(minecraft.level, transform.origin(), state);
                 if (surface == BedrockParticleSurface.EMPTY) return false;
                 surface.bind(environment);
@@ -172,7 +174,14 @@ public final class BedrockParticlePlayback {
             if (playing == null) return false;
             playing.emitter.queryContext(sampledAttachment, minecraft.gameRenderer.mainCamera().position());
             if (parent != null) playing.emitter.initialize(initialization);
-            if (serverRequest != null) playing.emitter.requestServerParticle();
+            if (serverRequest != null) {
+                final var burst = serverRequest.burst();
+                if (burst == null) playing.emitter.requestServerParticle();
+                else {
+                    final var velocity = burst.velocity();
+                    playing.emitter.requestServerParticle(new Vector3f(velocity.x(), velocity.y(), velocity.z()), burst.scale());
+                }
+            }
             if (manual != null) playing.emitter.emit(manual.position(), manual.velocity(), available());
             return true;
         } catch (RuntimeException invalid) {
@@ -435,6 +444,8 @@ public final class BedrockParticlePlayback {
         private long nativeHash() { return Fnv1.fnv1_64(this.event.getBytes(StandardCharsets.UTF_8)); }
     }
     private record Rendering(Identifier texture, RenderType type, long bytes) {}
+    private record ServerRequest(NativeParticlePlaybackMessage message, NativeParticleBurstMessage burst) {}
+
     private record Loaded(BedrockParticleEffect effect, Optional<Rendering> rendering) {}
     private static final class Playing {
         final Key key;

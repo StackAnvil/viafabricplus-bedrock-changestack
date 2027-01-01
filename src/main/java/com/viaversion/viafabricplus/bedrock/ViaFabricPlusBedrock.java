@@ -72,6 +72,7 @@ import com.viaversion.viafabricplus.bedrock.render.CustomEntityRenderStore;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import com.viaversion.viafabricplus.bedrock.appearance.SoundPlaybackPayload;
 import com.viaversion.viafabricplus.bedrock.appearance.NativeParticlePlaybackPayload;
+import com.viaversion.viafabricplus.bedrock.appearance.NativeParticleBurstPayload;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockSquidInk;
 import com.viaversion.viafabricplus.bedrock.appearance.BedrockServerParticles;
 import com.viaversion.viafabricplus.bedrock.appearance.NativeBlockIdentifiersPayload;
@@ -307,8 +308,13 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         BedrockSquidInk.register();
         OptionalPayload.register(NativeParticlePlaybackPayload.TYPE, NativeParticlePlaybackPayload.CODEC,
                 NativeParticlePlaybackPayload.class, FeelFeature.NATIVE_PARTICLES::enabled);
+        OptionalPayload.register(NativeParticleBurstPayload.TYPE, NativeParticleBurstPayload.CODEC,
+                NativeParticleBurstPayload.class, FeelFeature.NATIVE_PARTICLES::enabled);
         FeelFeature.NATIVE_PARTICLES.onInit((listener, client) ->
             ClientPlayNetworking.registerReceiver(NativeParticlePlaybackPayload.TYPE,
+                (payload, context) -> BedrockServerParticles.accept(payload.message())));
+        FeelFeature.NATIVE_PARTICLES.onInit((listener, client) ->
+            ClientPlayNetworking.registerReceiver(NativeParticleBurstPayload.TYPE,
                 (payload, context) -> BedrockServerParticles.accept(payload.message())));
         PayloadTypeRegistry.serverboundPlay().register(RawInputPayload.TYPE, RawInputPayload.CODEC);
         BedrockItemUse.register();

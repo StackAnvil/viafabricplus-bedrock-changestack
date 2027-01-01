@@ -28,6 +28,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
+import net.pistonmaster.stackanvil.particles.BedrockParticleInterpolation;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -196,6 +197,23 @@ final class BedrockParticleEventsTest {
                         BedrockParticleEffectTest.sample(grandchild).getFirst().position());
             }
         }
+    }
+
+    @Test
+    void serverMotionAddsToAuthoredSpeedAndScalesBothBillboardAxes() throws Exception {
+        final var document = manual();
+        components(document).add("minecraft:particle_initial_speed", JsonParser.parseString("[1,0,0]"));
+        components(document).add("minecraft:particle_appearance_billboard", json("""
+                {"size":[0.25,0.5]}"""));
+        final var emitter = BedrockParticleEffect.read(document).emitter(new BedrockMolang(), new Random(2), Vec3.ZERO);
+        emitter.requestServerParticle(new Vector3f(1, 2, -1), 2.5F);
+        emitter.advance(50_000_000, 10, null, (x, y, z) -> List.of());
+        final var particle = emitter.visuals(new BedrockParticleInterpolation.Frame(true, false, true, 1F, 1F)).getFirst();
+        assertEquals(0.1F, particle.position().x(), 0.00001F);
+        assertEquals(0.1F, particle.position().y(), 0.00001F);
+        assertEquals(-0.05F, particle.position().z(), 0.00001F);
+        assertEquals(0.625F, particle.width());
+        assertEquals(1.25F, particle.height());
     }
 
     @Test

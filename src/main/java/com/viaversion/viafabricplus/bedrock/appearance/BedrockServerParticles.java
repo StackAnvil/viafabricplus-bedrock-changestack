@@ -42,6 +42,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.raphimc.viabedrock.api.model.NativeParticlePlaybackMessage;
+import net.raphimc.viabedrock.api.model.NativeParticleBurstMessage;
 import net.raphimc.viabedrock.api.model.NativeFishingEvent;
 import net.raphimc.viabedrock.api.model.NativeParticleRange;
 import net.raphimc.viabedrock.api.model.MolangVariables;
@@ -158,9 +159,19 @@ public final class BedrockServerParticles {
         }
     }
 
-    public static void accept(final NativeParticlePlaybackMessage message) {
+    public static void accept(final NativeParticleBurstMessage burst) {
         final Minecraft minecraft = Minecraft.getInstance();
-        if (!minecraft.isSameThread()) { minecraft.execute(() -> accept(message)); return; }
+        if (!minecraft.isSameThread()) { minecraft.execute(() -> accept(burst)); return; }
+        for (int i = 0; i < burst.copies(); i++) accept(burst.particle(), burst);
+    }
+
+    public static void accept(final NativeParticlePlaybackMessage message) {
+        accept(message, null);
+    }
+
+    private static void accept(final NativeParticlePlaybackMessage message, final NativeParticleBurstMessage burst) {
+        final Minecraft minecraft = Minecraft.getInstance();
+        if (!minecraft.isSameThread()) { minecraft.execute(() -> accept(message, burst)); return; }
         final ClientLevel level = minecraft.level;
         if (level == null) return;
         final Supplier<BedrockParticleAttachment> attachment;
@@ -186,7 +197,7 @@ public final class BedrockServerParticles {
         try {
             final var environment = new BedrockMolang();
             environment.variables(message.variables());
-            BedrockParticlePlayback.playServer(BedrockServerResources.library(), message, environment,
+            BedrockParticlePlayback.playServer(BedrockServerResources.library(), message, burst, environment,
                     origin, attachment).whenComplete((started, error) -> minecraft.execute(() -> {
                 if (minecraft.level == level && (error != null || !Boolean.TRUE.equals(started))) fallback(message, level);
             }));
