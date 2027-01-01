@@ -32,7 +32,7 @@ import com.viaversion.viafabricplus.bedrock.render.BlockSeatPayload;
 import com.viaversion.viafabricplus.bedrock.render.BedrockShoulderParrots;
 
 import net.minecraft.client.model.player.PlayerModel;
-import net.minecraft.client.player.RemotePlayer;
+import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.entity.player.AvatarRenderer;
@@ -65,8 +65,8 @@ public abstract class MixinAvatarAnimationRenderer extends LivingEntityRenderer<
             final AvatarRenderState state,
             final float partialTick,
             final CallbackInfo ci) {
-        // Only spectator viewers pass world culling. Use the translucent head without changing actor flags.
-        if (state.isSpectator && entity instanceof RemotePlayer && BedrockInputPermissions.isBedrockConnection()) {
+        // Use the translucent head without a shadow, including the local player under a server camera.
+        if (state.isSpectator && entity instanceof AbstractClientPlayer && BedrockInputPermissions.isBedrockConnection()) {
             state.isInvisible = true;
             state.isInvisibleToPlayer = false;
         }
