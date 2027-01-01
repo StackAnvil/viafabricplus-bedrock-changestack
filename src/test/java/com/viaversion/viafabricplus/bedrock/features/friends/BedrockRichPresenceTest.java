@@ -46,6 +46,27 @@ import static org.mockito.Mockito.*;
 
 final class BedrockRichPresenceTest {
     @Test
+    void skippedWithdrawalIsRetriedWhenSharingIsDisabledAgain() {
+        final var account = mock(BedrockAuthManager.class);
+        final var sent = new ArrayList<String>();
+        final var withdrawal = new CompletableFuture<Long>();
+        final var presence = new BedrockRichPresence(target -> {
+            sent.add(target.id());
+            return sent.size() == 2 ? withdrawal : CompletableFuture.completedFuture(0L);
+        });
+        presence.update(account, true, "Map", 0);
+        presence.update(account, false, null, 5000);
+        presence.update(account, true, "Menu", 5100);
+        // The worker skipped the stale withdrawal before sending anything.
+        withdrawal.complete(BedrockRichPresence.SUPERSEDED);
+        presence.update(account, false, null, 5200);
+        assertEquals(Arrays.asList("Map", null), sent);
+        presence.update(account, false, null, 10000);
+        presence.update(account, false, null, 15000);
+        assertEquals(Arrays.asList("Map", null, null), sent);
+    }
+
+    @Test
     void serverOverrideReturnsToRealmModeThenMenusAndStopsOnOptOut() {
         final var account = mock(BedrockAuthManager.class);
         final var sent = new ArrayList<String>();

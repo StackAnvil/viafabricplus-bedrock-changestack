@@ -41,6 +41,8 @@ import org.jetbrains.annotations.Nullable;
 
 /** Serialize Xbox title updates so a slow server override cannot arrive after a clear. */
 public final class BedrockRichPresence {
+    // A superseded worker made no request. Zero means the submission is complete.
+    static final long SUPERSEDED = -1L;
     private static final long RETRY_MILLIS = 60_000;
     private final Function<Target, CompletableFuture<Long>> publish;
     private volatile Target desired;
@@ -108,7 +110,9 @@ public final class BedrockRichPresence {
             if (!this.pending.isDone()) return;
             final long retry = this.pending.join();
             this.pending = null;
-            if (retry > 0 && this.submitted != null && this.submitted.id != null) {
+            if (retry == SUPERSEDED) {
+                this.submitted = null;
+            } else if (retry > 0 && this.submitted != null && this.submitted.id != null) {
                 this.nextUpdate = now + retry;
                 this.submitted = null;
             } else if (this.submitted != null && this.submitted.id == null && this.submitted.equals(this.desired)) {
@@ -125,10 +129,10 @@ public final class BedrockRichPresence {
     private CompletableFuture<Long> send(final Target target) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                if (!target.equals(this.desired)) return 0L;
+                if (!target.equals(this.desired)) return SUPERSEDED;
                 final String xuid = target.account.getXboxUserProfile().getUpToDate().getId();
                 final String authorization = target.account.getXboxLiveXstsToken().getUpToDate().getAuthorizationHeader();
-                if (!target.equals(this.desired)) return 0L;
+                if (!target.equals(this.desired)) return SUPERSEDED;
                 final var response = BedrockFriendsService.HTTP.send(request(xuid, authorization, target.id), HttpResponse.BodyHandlers.discarding());
                 if (response.statusCode() == 200 || response.statusCode() == 201) return 0L;
                 if (response.statusCode() == 429 || response.statusCode() >= 500) {
