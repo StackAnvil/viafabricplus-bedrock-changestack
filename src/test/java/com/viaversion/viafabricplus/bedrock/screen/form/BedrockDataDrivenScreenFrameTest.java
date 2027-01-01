@@ -27,6 +27,8 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.StringSplitter;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -79,6 +81,68 @@ class BedrockDataDrivenScreenFrameTest {
         // Minecraft.setScreenAndShow draws one frame without the level, which flashed black behind the screen.
         verify(lab.game(), never()).setScreenAndShow(any());
         verify(lab.listener(), never()).send(any());
+    }
+
+    private static void attachFont(final Lab lab) throws Exception {
+        final Font font = mock(Font.class);
+        when(font.getSplitter()).thenReturn(new StringSplitter((c, style) -> 6));
+        when(font.plainSubstrByWidth(anyString(), anyInt())).thenReturn("");
+        when(font.plainSubstrByWidth(anyString(), anyInt(), anyBoolean())).thenReturn("");
+        final var fontField = Minecraft.class.getField("font");
+        fontField.setAccessible(true);
+        fontField.set(lab.game(), font);
+    }
+
+    @Test
+    void disabledFieldAndLiteralKeepTheirValuesBesideAnEditableFieldWithTheSameSetter() throws Exception {
+        final Lab lab = lab();
+        attachFont(lab);
+        final var name = new DataDrivenScreenUi.Binding("minecraft", "custom_form_data_5", "name");
+        final var form = new DataDrivenScreenUi.Form("Settings", List.of(
+            new DataDrivenScreenUi.TextField("Current", "", name, "Original", true),
+            new DataDrivenScreenUi.TextField("Name", "", name, "New", false),
+            new DataDrivenScreenUi.TextField("Hint", "", null, "Draft", false)), null);
+        try (final var singleton = MinecraftFixture.use(lab.game())) {
+            final var screen = new BedrockDataDrivenScreen(lab.listener(), new DataDrivenScreenMessage(5, 0, form));
+            screen.init();
+            final var inputs = screen.children().stream().map(EditBox.class::cast).toList();
+            assertEquals(List.of("Original", "New", "Draft"), inputs.stream().map(EditBox::getValue).toList());
+            assertFalse(inputs.getFirst().isActive());
+            assertFalse(inputs.getLast().isActive());
+            screen.setFocused(inputs.get(1));
+            screen.update(new DataDrivenScreenMessage(5, 0, form));
+            assertSame(inputs.get(1), screen.getFocused());
+            inputs.get(1).insertText("A");
+            verify(lab.listener()).send(any(ServerboundCustomClickActionPacket.class));
+        }
+    }
+
+    @Test
+    void disabledFieldReleasesFocusAndCanBeEditedAgainAfterReactivation() throws Exception {
+        final Lab lab = lab();
+        attachFont(lab);
+        final var name = new DataDrivenScreenUi.Binding("minecraft", "custom_form_data_5", "name");
+        final var enabled = new DataDrivenScreenUi.TextField("Name", "", name, "", false);
+        final var disabled = new DataDrivenScreenUi.TextField("Name", "", name, "", true);
+        final var form = new DataDrivenScreenUi.Form("Settings", List.of(enabled), null);
+        try (final var singleton = MinecraftFixture.use(lab.game())) {
+            final var screen = new BedrockDataDrivenScreen(lab.listener(), new DataDrivenScreenMessage(5, 0, form));
+            screen.init();
+            final EditBox input = assertInstanceOf(EditBox.class, screen.children().getFirst());
+            screen.setFocused(input);
+            assertTrue(input.isFocused());
+            screen.update(new DataDrivenScreenMessage(5, 0, new DataDrivenScreenUi.Form("Settings", List.of(disabled), null)));
+            assertNull(screen.getFocused());
+            assertFalse(input.isFocused());
+            assertFalse(input.isActive());
+            verify(lab.listener(), never()).send(any());
+
+            screen.update(new DataDrivenScreenMessage(5, 0, form));
+            assertTrue(input.isActive());
+            screen.setFocused(input);
+            input.insertText("Alex");
+            verify(lab.listener()).send(any(ServerboundCustomClickActionPacket.class));
+        }
     }
 
     @Test

@@ -33,8 +33,10 @@ import net.pistonmaster.stackanvil.jsonui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScissor;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiViewport;
 import java.io.IOException;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -62,7 +64,7 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
     private final ClientPacketListener owner;
     private final BedrockDataDrivenState state;
     private final BedrockDataDrivenText text;
-    private final Map<DataDrivenScreenUi.Binding, BedrockDataDrivenField> fields = new HashMap<>();
+    private final Map<DataDrivenScreenUi.TextField, BedrockDataDrivenField> fields = new IdentityHashMap<>();
     private final Map<DataDrivenScreenUi.Binding, Long> switchChanges = new HashMap<>();
     private final Map<String, BedrockDataDrivenStyle> styles = new HashMap<>();
     private final List<Hit> hits = new ArrayList<>();
@@ -105,9 +107,10 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
     int screen() { return this.state.screen(); }
 
     void update(final DataDrivenScreenMessage message) {
+        final var previous = this.state.form();
         if (!this.state.update(message)) return;
         this.resetTargets();
-        this.syncFields();
+        this.syncFields(previous);
         if (this.dragging != null) this.dragging = this.currentSlider(this.dragging.slider().binding(), this.dragging.box());
     }
 
@@ -124,7 +127,7 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
     public boolean isPauseScreen() { return false; }
 
     @Override
-    protected void init() { this.syncFields(); }
+    protected void init() { this.syncFields(this.state.form()); }
 
     private BedrockDataDrivenStyle style(final String styleId) {
         final String mode = this.state.form().colorMode();
@@ -133,14 +136,20 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
 
     private BedrockDataDrivenStyle style() { return this.style(""); }
 
-    /** Keeps one edit box per bound text field so focus, caret and selection survive server updates. */
-    private void syncFields() {
-        final Map<DataDrivenScreenUi.Binding, BedrockDataDrivenField> keep = new HashMap<>();
+    /** Reuse inputs in reading order within each setter. Separate controls can write to the same path. */
+    private void syncFields(final DataDrivenScreenUi.Form previous) {
+        final Map<DataDrivenScreenUi.Binding, ArrayDeque<BedrockDataDrivenField>> available = new HashMap<>();
+        for (final var element : previous.controls()) {
+            if (!(element instanceof DataDrivenScreenUi.TextField field)) continue;
+            final var box = this.fields.get(field);
+            if (box != null) available.computeIfAbsent(field.binding(), _ -> new ArrayDeque<>()).add(box);
+        }
+        this.fields.clear();
         for (final var element : this.state.form().controls()) {
-            if (!(element instanceof DataDrivenScreenUi.TextField field) || field.binding() == null || keep.containsKey(field.binding()))
-                continue;
+            if (!(element instanceof DataDrivenScreenUi.TextField field)) continue;
             final var binding = field.binding();
-            BedrockDataDrivenField box = this.fields.remove(binding);
+            final var candidates = available.get(binding);
+            BedrockDataDrivenField box = candidates == null ? null : candidates.poll();
             final String shown = Objects.toString(this.state.value(binding, field.value()), "");
             if (box == null) {
                 box = new BedrockDataDrivenField(this.font, this.text, Component.literal(field.label()));
@@ -155,13 +164,14 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
                 box.setValue(shown);
             }
             box.setResponder(value -> this.set(binding, value));
-            box.setEditable(!field.disabled());
-            keep.put(binding, box);
+            final boolean editable = binding != null && !field.disabled();
+            if (!editable && this.getFocused() == box) this.setFocused(null);
+            box.active = editable;
+            box.setEditable(editable);
+            this.fields.put(field, box);
+            if (!this.children().contains(box)) this.addWidget(box);
         }
-        for (final BedrockDataDrivenField removed : this.fields.values()) this.removeWidget(removed);
-        this.fields.clear();
-        this.fields.putAll(keep);
-        for (final BedrockDataDrivenField box : keep.values()) if (!this.children().contains(box)) this.addWidget(box);
+        for (final var unused : available.values()) unused.forEach(this::removeWidget);
     }
 
     private void set(final DataDrivenScreenUi.Binding binding, final Object value) {
@@ -916,7 +926,7 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
                 : BedrockDataDrivenStyle.FIELD_IMAGE), input.x(), input.y(), input.width(), input.height(),
             BedrockDataDrivenStyle.FIELD_SLICE, BedrockDataDrivenStyle.FIELD_BORDER, false, -1);
         this.labels(pass, "", field.description(), left, input.y() + input.height() + BedrockDataDrivenStyle.FIELD_GAP, inner, field.disabled());
-        final BedrockDataDrivenField box = field.binding() == null ? null : this.fields.get(field.binding());
+        final BedrockDataDrivenField box = this.fields.get(field);
         if (box != null) {
             final float[] padding = BedrockDataDrivenStyle.FIELD_PADDING;
             final float textLeft = input.x() + padding[3], textWidth = Math.max(1, input.width() - padding[1] - padding[3]);
@@ -931,7 +941,7 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
             } finally {
                 graphics.disableScissor();
             }
-            if (!field.disabled()) this.hits.add(new Hit(input, pass.clip(), () -> this.setFocused(box)));
+            if (box.isActive()) this.hits.add(new Hit(input, pass.clip(), () -> this.setFocused(box)));
         }
         return height;
     }
