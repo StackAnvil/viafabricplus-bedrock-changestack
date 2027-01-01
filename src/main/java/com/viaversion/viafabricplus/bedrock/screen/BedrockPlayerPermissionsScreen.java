@@ -245,13 +245,14 @@ public final class BedrockPlayerPermissionsScreen extends Screen {
         this.refreshRoster();
         this.owner.getChannel().eventLoop().execute(() -> {
             final var abilities = this.abilities();
-            final var settingsSnapshot = BedrockWorldSettings.read(this.owner.get(GameSessionStorage.class), abilities);
+            final var session = this.owner.get(GameSessionStorage.class);
+            final var settingsSnapshot = BedrockWorldSettings.read(session, abilities);
             if (settingsSnapshot == null || this.latestWorld == null || this.latestWorld.source() != abilities
                     || !this.latestWorld.equals(settingsSnapshot)) this.latestWorld = settingsSnapshot;
             final var pending = this.owner.get(View.class);
-            final var view = View.read(abilities, pending);
+            final var view = View.read(session, abilities, pending);
             if (pending != null && pending != view) this.owner.remove(View.class);
-            if (view == null || this.latest == null || this.latest.source() != abilities || !this.latest.equals(view)) {
+            if (view == null || this.latest == null || this.latest.session() != session || this.latest.source() != abilities || !this.latest.equals(view)) {
                 this.latest = view;
             }
         });
@@ -298,11 +299,11 @@ public final class BedrockPlayerPermissionsScreen extends Screen {
                 if (!this.owner.getChannel().isActive() || this.latest != initial) return;
                 final var current = this.abilities();
                 final var session = this.owner.get(GameSessionStorage.class);
-                if (current == null || session == null || session.isWorldTemplateOptionLocked()) return;
+                if (current == null || session == null) return;
                 final var packet = PacketWrapper.create(ServerboundBedrockPackets.REQUEST_PERMISSIONS, this.owner);
-                if (edited.writeChange(packet, initial, current, this.panel)) {
+                if (edited.writeChange(packet, initial, session, current, this.panel)) {
                     packet.sendToServer(BedrockProtocol.class);
-                    this.owner.put(new View(current, initial.server(), edited, this.panel));
+                    this.owner.put(new View(session, current, initial.server(), edited, this.panel));
                 }
             });
         }

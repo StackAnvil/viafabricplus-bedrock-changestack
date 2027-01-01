@@ -30,12 +30,42 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerPermissionLevel;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.SerializedAbilitiesData_SerializedAbilitiesLayer;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
+import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 final class BedrockPlayerPermissionsTest {
+    private static final GameSessionStorage SESSION = mock(GameSessionStorage.class);
     private static final Object PANEL = new Object();
+
+    @Test
+    void templateLockDiscardsPendingSelectionAndRejectsLateEdits() {
+        final var session = mock(GameSessionStorage.class);
+        final var actor = operator();
+        final var initial = BedrockPlayerPermissions.snapshot(actor);
+        final var visitor = initial.select(PlayerPermissionLevel.Visitor);
+        final var pending = new BedrockPlayerPermissions.View(session, actor, initial, visitor, PANEL);
+        when(session.isWorldTemplateOptionLocked()).thenReturn(true);
+        assertEquals(initial, BedrockPlayerPermissions.View.read(session, actor, pending).displayed());
+        final var request = new PacketWrapperImpl(ServerboundBedrockPackets.REQUEST_PERMISSIONS, null, null);
+        assertFalse(initial.writeChange(request, pending, session, actor, PANEL));
+    }
+
+    @Test
+    void replacementWorldDropsPendingChoicesEvenWhenThePlayerIsReused() {
+        final var actor = operator();
+        final var initial = BedrockPlayerPermissions.snapshot(actor);
+        final var visitor = initial.select(PlayerPermissionLevel.Visitor);
+        final var pending = new BedrockPlayerPermissions.View(SESSION, actor, initial, visitor, PANEL);
+        final var replacement = mock(GameSessionStorage.class);
+        final var reopened = BedrockPlayerPermissions.View.read(replacement, actor, pending);
+        assertEquals(initial, reopened.displayed());
+        final var request = new PacketWrapperImpl(ServerboundBedrockPackets.REQUEST_PERMISSIONS, null, null);
+        assertFalse(initial.writeChange(request, pending, replacement, actor, PANEL));
+    }
 
     @Test
     void customLayersOverrideMemberDefaultsWithoutChangingPreviousFrames() {
@@ -75,12 +105,12 @@ final class BedrockPlayerPermissionsTest {
         final var original = BedrockPlayerPermissions.snapshot(actor);
         final var edited = original.select(PlayerPermissionLevel.Member);
         final var request = new PacketWrapperImpl(ServerboundBedrockPackets.REQUEST_PERMISSIONS, null, null);
-        assertFalse(original.writeChange(request, BedrockPlayerPermissions.View.read(actor, null), actor, PANEL));
-        assertFalse(edited.writeChange(request, BedrockPlayerPermissions.View.read(actor, null), operator(), PANEL));
+        assertFalse(original.writeChange(request, BedrockPlayerPermissions.View.read(SESSION, actor, null), SESSION, actor, PANEL));
+        assertFalse(edited.writeChange(request, BedrockPlayerPermissions.View.read(SESSION, actor, null), SESSION, operator(), PANEL));
         final var member = new PlayerAbilities(41, (byte) 1, (byte) 0);
-        assertFalse(original.writeChange(request, BedrockPlayerPermissions.View.read(member, null), member, PANEL));
+        assertFalse(original.writeChange(request, BedrockPlayerPermissions.View.read(SESSION, member, null), SESSION, member, PANEL));
         actor.getOrCreateLayer(SerializedAbilitiesData_SerializedAbilitiesLayer.Base).setAbility(AbilitiesIndex.OperatorCommands, false);
-        assertFalse(edited.writeChange(request, BedrockPlayerPermissions.View.read(actor, null), actor, PANEL));
+        assertFalse(edited.writeChange(request, BedrockPlayerPermissions.View.read(SESSION, actor, null), SESSION, actor, PANEL));
     }
 
     @Test
@@ -96,7 +126,7 @@ final class BedrockPlayerPermissionsTest {
         assertRequest(actor, member.select(PlayerPermissionLevel.Custom), "063f00");
         layer.setAbility(AbilitiesIndex.OperatorCommands, false);
         final var request = new PacketWrapperImpl(ServerboundBedrockPackets.REQUEST_PERMISSIONS, null, null);
-        assertFalse(restoredMine.writeChange(request, BedrockPlayerPermissions.View.read(actor, null), actor, PANEL));
+        assertFalse(restoredMine.writeChange(request, BedrockPlayerPermissions.View.read(SESSION, actor, null), SESSION, actor, PANEL));
     }
 
     @Test
@@ -106,16 +136,16 @@ final class BedrockPlayerPermissionsTest {
         final var initial = BedrockPlayerPermissions.snapshot(actor);
         final var promoted = initial.toggle(AbilitiesIndex.Teleport);
         assertEquals(PlayerPermissionLevel.Operator, promoted.level());
-        final var pending = new BedrockPlayerPermissions.View(actor, initial, promoted, PANEL);
-        final var reopened = BedrockPlayerPermissions.View.read(actor, pending);
+        final var pending = new BedrockPlayerPermissions.View(SESSION, actor, initial, promoted, PANEL);
+        final var reopened = BedrockPlayerPermissions.View.read(SESSION, actor, pending);
         final var request = new PacketWrapperImpl(ServerboundBedrockPackets.REQUEST_PERMISSIONS, null, null);
-        assertFalse(promoted.writeChange(request, reopened, actor, PANEL));
-        assertTrue(initial.writeChange(request, reopened, actor, PANEL));
+        assertFalse(promoted.writeChange(request, reopened, SESSION, actor, PANEL));
+        assertTrue(initial.writeChange(request, reopened, SESSION, actor, PANEL));
         assertFalse(actor.getBooleanValue(AbilitiesIndex.Teleport));
         final var replacement = new PlayerAbilities(41, (byte) 1, (byte) 0);
-        final var rejected = BedrockPlayerPermissions.View.read(replacement, pending);
+        final var rejected = BedrockPlayerPermissions.View.read(SESSION, replacement, pending);
         assertEquals(PlayerPermissionLevel.Member, rejected.displayed().level());
-        assertFalse(promoted.writeChange(request, rejected, replacement, PANEL));
+        assertFalse(promoted.writeChange(request, rejected, SESSION, replacement, PANEL));
     }
 
     @Test
@@ -123,13 +153,13 @@ final class BedrockPlayerPermissionsTest {
         final var actor = operator();
         final var initial = BedrockPlayerPermissions.snapshot(actor);
         final var visitor = initial.select(PlayerPermissionLevel.Visitor);
-        final var pending = new BedrockPlayerPermissions.View(actor, initial, visitor, PANEL);
+        final var pending = new BedrockPlayerPermissions.View(SESSION, actor, initial, visitor, PANEL);
         final var edited = visitor.toggle(AbilitiesIndex.Build);
         final var request = new PacketWrapperImpl(ServerboundBedrockPackets.REQUEST_PERMISSIONS, null, null);
-        assertFalse(edited.writeChange(request, pending, actor, new Object()));
-        assertTrue(edited.writeChange(request, pending, actor, PANEL));
+        assertFalse(edited.writeChange(request, pending, SESSION, actor, new Object()));
+        assertTrue(edited.writeChange(request, pending, SESSION, actor, PANEL));
         actor.getOrCreateLayer(SerializedAbilitiesData_SerializedAbilitiesLayer.Base).setAbility(AbilitiesIndex.OperatorCommands, false);
-        assertFalse(edited.writeChange(request, pending, actor, PANEL));
+        assertFalse(edited.writeChange(request, pending, SESSION, actor, PANEL));
     }
 
     private static PlayerAbilities operator() {
@@ -142,7 +172,7 @@ final class BedrockPlayerPermissionsTest {
 
     private static void assertRequest(final PlayerAbilities actor, final BedrockPlayerPermissions edited, final String suffix) throws Exception {
         final var request = new PacketWrapperImpl(ServerboundBedrockPackets.REQUEST_PERMISSIONS, null, null);
-        assertTrue(edited.writeChange(request, BedrockPlayerPermissions.View.read(actor, null), actor, PANEL));
+        assertTrue(edited.writeChange(request, BedrockPlayerPermissions.View.read(SESSION, actor, null), SESSION, actor, PANEL));
         final var buffer = Unpooled.buffer();
         try {
             request.writeToBuffer(buffer);

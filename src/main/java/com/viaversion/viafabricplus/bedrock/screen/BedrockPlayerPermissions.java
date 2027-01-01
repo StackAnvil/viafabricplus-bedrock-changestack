@@ -29,6 +29,7 @@ import java.util.Set;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerPermissionLevel;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
+import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.jetbrains.annotations.Nullable;
 
@@ -70,13 +71,14 @@ record BedrockPlayerPermissions(PlayerPermissionLevel level, Set<AbilitiesIndex>
     }
 
     // Keep an unacknowledged choice in the menu only, until the server replaces or changes the abilities.
-    record View(PlayerAbilities source, BedrockPlayerPermissions server, BedrockPlayerPermissions displayed,
+    record View(GameSessionStorage session, PlayerAbilities source, BedrockPlayerPermissions server, BedrockPlayerPermissions displayed,
                 @Nullable Object submittingPanel) implements StorableObject {
-        static @Nullable View read(final @Nullable PlayerAbilities current, final @Nullable View pending) {
-            final var settings = current == null ? null : snapshot(current);
+        static @Nullable View read(final @Nullable GameSessionStorage session, final @Nullable PlayerAbilities current, final @Nullable View pending) {
+            final var settings = session == null || current == null ? null : snapshot(current);
             if (settings == null) return null;
-            if (pending != null && pending.source == current && pending.server.equals(settings)) return pending;
-            return new View(current, settings, settings, null);
+            if (pending != null && pending.session == session && !session.isWorldTemplateOptionLocked()
+                    && pending.source == current && pending.server.equals(settings)) return pending;
+            return new View(session, current, settings, settings, null);
         }
 
         boolean editable(final Object panel) {
@@ -84,7 +86,9 @@ record BedrockPlayerPermissions(PlayerPermissionLevel level, Set<AbilitiesIndex>
         }
     }
 
-    boolean writeChange(final PacketWrapper packet, final View expected, final PlayerAbilities current, final Object panel) {
+    boolean writeChange(final PacketWrapper packet, final View expected, final GameSessionStorage session,
+                        final PlayerAbilities current, final Object panel) {
+        if (session != expected.session || session.isWorldTemplateOptionLocked()) return false;
         if (current != expected.source || current.entityUniqueId() == -1) return false;
         if (!expected.editable(panel) || expected.displayed.equals(this) || !expected.server.equals(snapshot(current))) return false;
         int flags = 0;
