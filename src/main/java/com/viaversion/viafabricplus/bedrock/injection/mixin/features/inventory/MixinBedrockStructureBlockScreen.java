@@ -62,6 +62,7 @@ public abstract class MixinBedrockStructureBlockScreen extends Screen {
     @Unique private static final int LABEL_COLOR = 0xFFA0A0A0;
     @Shadow @Final private StructureBlockEntity structure;
     @Shadow private CycleButton<Boolean> strictButton;
+    @Shadow private EditBox integrityEdit;
     @Unique private boolean viaFabricPlusBedrock$loaded;
     @Unique private boolean viaFabricPlusBedrock$removeBlocks;
     @Unique private int viaFabricPlusBedrock$redstoneSaveMode;
@@ -84,6 +85,7 @@ public abstract class MixinBedrockStructureBlockScreen extends Screen {
     private void addNativeSettings(final CallbackInfo ci) {
         this.viaFabricPlusBedrock$removeBlocksButton = null;
         if (!BedrockInputPermissions.isBedrockConnection() || !ClientPlayNetworking.canSend(StructureBlockSettingsPayload.TYPE)) return;
+        NativeStructureEditorControls.configureIntegrity(this.integrityEdit, this.structure.getIntegrity());
         if (!this.viaFabricPlusBedrock$loaded) {
             final var settings = (IBedrockStructureBlockSettings) this.structure;
             this.viaFabricPlusBedrock$removeBlocks = settings.viaFabricPlusBedrock$removeBlocks();
@@ -126,11 +128,8 @@ public abstract class MixinBedrockStructureBlockScreen extends Screen {
                 .displayOnlyValue()
                 .create(left + 112, ROW_Y, 68, ROW_HEIGHT, Component.translatable("structure_block.viafabricplus.animation_mode"),
                         (button, value) -> this.viaFabricPlusBedrock$animationMode = value));
-        final var time = new EditBox(this.font, left + 184, ROW_Y, 40, ROW_HEIGHT, Component.translatable("structure_block.viafabricplus.animation_time"));
-        time.setMaxLength(8);
+        final var time = NativeStructureEditorControls.animationTimeBox(this.font, left + 184, ROW_Y, ROW_HEIGHT);
         time.setValue(this.viaFabricPlusBedrock$secondsText());
-        time.setHint(Component.translatable("structure_block.viafabricplus.animation_time_tip"));
-        time.setTooltip(Tooltip.create(Component.translatable("structure_block.viafabricplus.animation_time")));
         time.setResponder(text -> {
             final Float seconds = NativeStructureEditorControls.animationSeconds(text);
             if (seconds != null) this.viaFabricPlusBedrock$animationSeconds = seconds;

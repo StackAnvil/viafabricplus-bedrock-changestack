@@ -21,6 +21,9 @@
 
 package com.viaversion.viafabricplus.bedrock.screen;
 
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.block.state.properties.StructureMode;
 import org.junit.jupiter.api.Test;
 
@@ -35,6 +38,10 @@ import static com.viaversion.viafabricplus.bedrock.screen.NativeStructureEditorC
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class NativeStructureEditorControlsTest {
 
@@ -44,6 +51,27 @@ class NativeStructureEditorControlsTest {
         assertEquals(EnumSet.of(REMOVE_BLOCKS, WATERLOG_BLOCKS, KEEP_STRUCTURE_VOID, ANIMATION_MODE, ANIMATION_TIME), NativeStructureEditorControls.shownIn(StructureMode.LOAD));
         assertTrue(NativeStructureEditorControls.shownIn(StructureMode.CORNER).isEmpty());
         assertTrue(NativeStructureEditorControls.shownIn(StructureMode.DATA).isEmpty());
+    }
+
+    @Test
+    void openingTheEditorPreservesTheExactIntegrityRatio() {
+        final Font font = mock(Font.class);
+        when(font.plainSubstrByWidth(anyString(), anyInt())).thenAnswer(call -> call.getArgument(0));
+        final EditBox field = new EditBox(font, 0, 0, 40, 18, Component.empty());
+        field.setValue("0.3333");
+        final float ratio = 33.333F / 100F;
+        NativeStructureEditorControls.configureIntegrity(field, ratio);
+        assertEquals(ratio, Float.parseFloat(field.getValue()));
+    }
+
+    @Test
+    void pastedAnimationTimeKeepsTheLastTwoDecimalPlaces() {
+        final Font font = mock(Font.class);
+        when(font.plainSubstrByWidth(anyString(), anyInt())).thenAnswer(call -> call.getArgument(0));
+        final EditBox time = NativeStructureEditorControls.animationTimeBox(font, 0, 0, 18);
+        time.insertText("0.000000019");
+        assertEquals("0.00000001", time.getValue());
+        assertEquals(1E-8F, NativeStructureEditorControls.animationSeconds(time.getValue()));
     }
 
     @Test

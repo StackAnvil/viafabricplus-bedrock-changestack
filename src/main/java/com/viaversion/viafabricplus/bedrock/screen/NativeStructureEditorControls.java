@@ -21,6 +21,10 @@
 
 package com.viaversion.viafabricplus.bedrock.screen;
 
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.block.state.properties.StructureMode;
 
 import java.util.EnumSet;
@@ -42,6 +46,20 @@ public enum NativeStructureEditorControls {
             case LOAD -> EnumSet.of(REMOVE_BLOCKS, WATERLOG_BLOCKS, KEEP_STRUCTURE_VOID, ANIMATION_MODE, ANIMATION_TIME);
             case CORNER, DATA -> EnumSet.noneOf(NativeStructureEditorControls.class);
         };
+    }
+
+    public static void configureIntegrity(final EditBox field, final float integrity) {
+        field.setMaxLength(64);
+        // Java displays four decimal places and sends that text even when the player edits another setting.
+        field.setValue(Float.toString(integrity));
+    }
+
+    public static EditBox animationTimeBox(final Font font, final int x, final int y, final int height) {
+        final var time = new EditBox(font, x, y, 40, height, Component.translatable("structure_block.viafabricplus.animation_time"));
+        time.setMaxLength(10);
+        time.setHint(Component.translatable("structure_block.viafabricplus.animation_time_tip"));
+        time.setTooltip(Tooltip.create(Component.translatable("structure_block.viafabricplus.animation_time")));
+        return time;
     }
 
     /** Parses the animation time box, which like native's number field accepts only non-negative seconds. */
