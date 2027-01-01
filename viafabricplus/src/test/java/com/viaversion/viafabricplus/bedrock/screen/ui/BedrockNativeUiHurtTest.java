@@ -82,6 +82,17 @@ final class BedrockNativeUiHurtTest {
             verify(screen, never()).onClose();
             mount.tickCount++;
             assertEquals(0, BedrockNativeUiHurt.mountHurtTime(mount));
+            // The first HUD draw can follow the tick that processed the packet.
+            BedrockNativeUiHurt.apply(connection, new NativeUiHurtEvent(mountLifetime, 81, 2), client);
+            mount.tickCount++;
+            assertEquals(10, BedrockNativeUiHurt.mountHurtTime(mount));
+            assertEquals(10, BedrockNativeUiHurt.mountHurtTime(mount));
+            mount.tickCount++;
+            assertEquals(0, BedrockNativeUiHurt.mountHurtTime(mount));
+
+            BedrockNativeUiHurt.apply(connection, new NativeUiHurtEvent(mountLifetime, 81, 2), client);
+            mount.tickCount += 2;
+            assertEquals(0, BedrockNativeUiHurt.mountHurtTime(mount));
             actors.when(() -> BedrockActorState.lifetime(mountId)).thenReturn(UUID.randomUUID());
             BedrockNativeUiHurt.apply(connection, new NativeUiHurtEvent(mountLifetime, 81, 2), client);
             assertEquals(0, BedrockNativeUiHurt.mountHurtTime(mount));

@@ -41,6 +41,7 @@ public final class BedrockNativeUiHurt {
     private static UUID lifetime;
     private static UUID mountLifetime;
     private static int mountTick;
+    private static boolean mountCuePending;
 
     private BedrockNativeUiHurt() {
     }
@@ -87,12 +88,21 @@ public final class BedrockNativeUiHurt {
             // Keep the cue local to the health row. The mount itself must not flash red.
             mountLifetime = event.lifetime();
             mountTick = mount.tickCount;
+            mountCuePending = true;
         }
     }
 
     static int mountHurtTime(final LivingEntity mount) {
-        if (mountLifetime != null && mountTick == mount.tickCount && mountLifetime.equals(BedrockActorState.lifetime(mount.getUUID()))) {
-            return 10;
+        if (mountLifetime != null && mountLifetime.equals(BedrockActorState.lifetime(mount.getUUID()))) {
+            // A packet handled just before the entity tick can otherwise expire before the first HUD frame.
+            if (mountCuePending && mount.tickCount == mountTick + 1) {
+                mountTick = mount.tickCount;
+            }
+            mountCuePending = false;
+            if (mountTick == mount.tickCount) {
+                return 10;
+            }
+            mountLifetime = null;
         }
         return mount.hurtTime;
     }
