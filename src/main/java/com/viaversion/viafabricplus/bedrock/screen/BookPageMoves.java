@@ -40,13 +40,13 @@ public final class BookPageMoves {
         this.originalCount = originalCount;
     }
 
-    public boolean canSwap(final int left) {
-        return left >= 0 && left < this.originalCount - 1
+    public boolean canSwap(final int left, final int pageCount) {
+        return left >= 0 && left < pageCount - 1
                 && (this.moves.size() < MAX_MOVES || this.moves.getLast() == left);
     }
 
     public void swap(final List<String> pages, final int left) {
-        if (!this.canSwap(left) || left + 1 >= pages.size()) throw new IllegalArgumentException("Invalid book page move");
+        if (!this.canSwap(left, pages.size())) throw new IllegalArgumentException("Invalid book page move");
         Collections.swap(pages, left, left + 1);
         if (!this.moves.isEmpty() && this.moves.getLast() == left) {
             this.moves.removeLast();
@@ -57,6 +57,15 @@ public final class BookPageMoves {
 
     public Packet<?> withMoves(final Packet<?> packet) {
         if (this.moves.isEmpty() || !(packet instanceof ServerboundEditBookPacket save)) return packet;
+        // Java removes trailing blank pages before saving. Keep every page targeted by
+        // a move, including a captionless photo moved onto a newly appended page.
+        final int required = Collections.max(this.moves) + 2;
+        if (required > this.originalCount && required > save.pages().size()) {
+            final List<String> pages = new ArrayList<>(save.pages());
+            while (pages.size() < required) pages.add("");
+            return new ServerboundCustomPayloadPacket(new BookMovesPayload(this.originalCount, this.moves,
+                    new ServerboundEditBookPacket(save.slot(), pages, save.title())));
+        }
         return new ServerboundCustomPayloadPacket(new BookMovesPayload(this.originalCount, this.moves, save));
     }
 }

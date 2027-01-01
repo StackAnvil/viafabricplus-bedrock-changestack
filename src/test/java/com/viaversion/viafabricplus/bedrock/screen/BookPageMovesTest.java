@@ -58,6 +58,18 @@ final class BookPageMovesTest {
     }
 
     @Test
+    void savingRetainsACaptionlessPhotoMovedOntoANewPage() {
+        final var pages = new ArrayList<>(List.of("one", ""));
+        final var moves = new BookPageMoves(pages.size());
+        pages.add("new");
+        moves.swap(pages, 1);
+        final var save = new ServerboundEditBookPacket(2, List.of("one", "new"), Optional.empty());
+        final var packet = assertInstanceOf(ServerboundCustomPayloadPacket.class, moves.withMoves(save));
+        final var payload = assertInstanceOf(BookMovesPayload.class, packet.payload());
+        assertEquals(List.of("one", "new", ""), payload.save().pages());
+    }
+
+    @Test
     void reversingAMoveReturnsToTheOrdinarySaveAndKeepsCaptionChanges() {
         final var pages = new ArrayList<>(List.of("one", "two"));
         final var moves = new BookPageMoves(pages.size());
@@ -65,7 +77,7 @@ final class BookPageMovesTest {
         pages.set(1, "revised");
         moves.swap(pages, 0);
         pages.add("new");
-        assertFalse(moves.canSwap(1));
+        assertFalse(moves.canSwap(2, pages.size()));
         assertEquals(List.of("revised", "two", "new"), pages);
         final var save = new ServerboundEditBookPacket(2, pages, Optional.empty());
         assertSame(save, moves.withMoves(save));

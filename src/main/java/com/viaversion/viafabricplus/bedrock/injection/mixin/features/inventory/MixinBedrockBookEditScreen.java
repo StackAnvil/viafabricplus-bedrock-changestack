@@ -89,8 +89,8 @@ public abstract class MixinBedrockBookEditScreen extends Screen implements IBedr
     @Inject(method = "updateButtonVisibility", at = @At("TAIL"))
     private void updateMoveButtons(final CallbackInfo ci) {
         if (this.viaFabricPlusBedrock$moveLeft == null) return;
-        this.viaFabricPlusBedrock$moveLeft.setVisible(this.viaFabricPlusBedrock$moves.canSwap(this.currentPage - 1));
-        this.viaFabricPlusBedrock$moveRight.setVisible(this.viaFabricPlusBedrock$moves.canSwap(this.currentPage));
+        this.viaFabricPlusBedrock$moveLeft.setVisible(this.viaFabricPlusBedrock$moves.canSwap(this.currentPage - 1, this.pages.size()));
+        this.viaFabricPlusBedrock$moveRight.setVisible(this.viaFabricPlusBedrock$moves.canSwap(this.currentPage, this.pages.size()));
     }
 
     @ModifyArg(method = "saveChanges", at = @At(value = "INVOKE",
