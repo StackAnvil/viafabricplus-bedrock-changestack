@@ -160,7 +160,7 @@ final class BedrockAimSelection {
         if (this.target != null && this.target.actor != null && !Target.bound(this.target.actor)) this.target = null;
         final Settings next = state.view().active();
         if (Objects.equals(this.settings, next)) return;
-        if (this.settings == null || next == null || next.debug()
+        if (this.settings == null || next == null
                 || this.settings.angleX() != next.angleX() || this.settings.angleY() != next.angleY()
                 || this.settings.distance() != next.distance()) {
             this.clear();
@@ -197,7 +197,7 @@ final class BedrockAimSelection {
 
     void update(final CameraAimAssistClientState state, final LocalPlayer player, final ClientLevel level) {
         final var view = state.view();
-        if (player == null || level == null || player.isRemoved() || view == null || state.frame() == null || view.active() == null || view.active().debug()
+        if (player == null || level == null || player.isRemoved() || view == null || state.frame() == null || view.active() == null
                 || !(player.connection.getConnection() instanceof IConnection connection)) {
             this.clear();
             return;

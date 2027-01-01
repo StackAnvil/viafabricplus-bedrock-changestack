@@ -21,6 +21,18 @@
 
 package com.viaversion.viafabricplus.bedrock.camera;
 
+import com.viaversion.viafabricplus.injection.access.core.IConnection;
+import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.Connection;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.material.Fluids;
+import net.pistonmaster.stackanvil.camera.CameraAimAssistTargeting.Candidate;
+import net.raphimc.viabedrock.api.model.CameraAimAssistClientState;
+import net.raphimc.viabedrock.api.model.CameraAimAssistFrame;
+import net.raphimc.viabedrock.api.model.CameraAimAssistHeldItem;
+import net.raphimc.viabedrock.api.model.CameraAimAssistView;
+import net.raphimc.viabedrock.protocol.model.CameraAimAssistRegistry.Settings;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import net.raphimc.viabedrock.api.model.CameraAimAssistFrame.Angles;
 import net.raphimc.viabedrock.protocol.model.Position3f;
@@ -53,6 +65,44 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.*;
 
 class BedrockAimSelectionTest {
+    @Test
+    void debugRenderingStillSelectsTheCenteredActorAfterBothScanHalves() throws Exception {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        final var user = mock(UserConnection.class);
+        final var connection = mock(Connection.class, withSettings().extraInterfaces(IConnection.class));
+        when(((IConnection) connection).viaFabricPlus$getUserConnection()).thenReturn(user);
+        final var listener = mock(ClientPacketListener.class);
+        when(listener.getConnection()).thenReturn(connection);
+        final var player = mock(LocalPlayer.class);
+        final var field = LocalPlayer.class.getField("connection");
+        field.setAccessible(true);
+        field.set(player, listener);
+        when(player.getMainHandItem()).thenReturn(ItemStack.EMPTY);
+        final var level = mock(ClientLevel.class);
+        when(level.getBlockState(any(BlockPos.class))).thenReturn(Blocks.AIR.defaultBlockState());
+        when(level.getFluidState(any(BlockPos.class))).thenReturn(Fluids.EMPTY.defaultFluidState());
+        final var state = mock(CameraAimAssistClientState.class);
+        final var view = mock(CameraAimAssistView.class);
+        when(state.view()).thenReturn(view);
+        when(state.policies()).thenReturn(CameraAimAssistPolicies.EMPTY);
+        when(state.frame()).thenReturn(new CameraAimAssistFrame());
+        when(state.heldItem()).thenReturn(new CameraAimAssistHeldItem());
+        when(view.active()).thenReturn(new Settings("local:debug", 60, 40, 6, false, true));
+        final var aim = new BedrockAimSelection();
+        final var near = new BedrockActorAim.Actor(8, UUID.randomUUID(), UUID.randomUUID());
+        final var centered = new BedrockActorAim.Actor(9, UUID.randomUUID(), UUID.randomUUID());
+        try (var actors = mockStatic(BedrockActorAim.class)) {
+            actors.when(() -> BedrockActorAim.candidates(eq(player), eq(level), eq(view), anyInt(), any(), any()))
+                    .thenReturn(List.of(new Candidate<>(near, List.of(new Vector(1, 0, 2)), 1F),
+                            new Candidate<>(centered, List.of(new Vector(0, 0, 6)), 1F)));
+            aim.update(state, player, level);
+            assertNull(aim.target(user));
+            aim.update(state, player, level);
+            assertEquals(new Position3f(0, 0, 6), aim.target(user));
+        }
+    }
+
     @Test
     void onlyMatchingDetachedControlsTurnThePlayerTowardTheSelectedPoint() {
         final var user = mock(UserConnection.class);
