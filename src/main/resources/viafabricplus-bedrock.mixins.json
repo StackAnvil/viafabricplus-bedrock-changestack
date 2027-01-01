@@ -165,6 +165,7 @@
     "features.render.MixinBedrockActorPreparedRenderType",
     "features.render.MixinBedrockActorSubmission",
     "features.render.MixinBedrockCatAnimation",
+    "features.render.MixinBedrockParrotDance",
     "features.render.MixinBedrockMinecartFuse",
     "features.render.MixinBedrockHeldItemShading",
     "features.render.MixinBedrockCloudFog",
