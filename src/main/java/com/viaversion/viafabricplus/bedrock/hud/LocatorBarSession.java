@@ -25,6 +25,7 @@ import net.raphimc.viabedrock.api.model.LocatorBarSnapshot;
 
 /** A queued snapshot belongs to one connection generation, including same-object reconnects. */
 final class LocatorBarSession {
+    final LocatorBarMotion motion = new LocatorBarMotion();
     private volatile long generation;
     private LocatorBarSnapshot snapshot;
 
@@ -34,6 +35,7 @@ final class LocatorBarSession {
 
     boolean accept(final long receivedGeneration, final LocatorBarSnapshot snapshot) {
         if (receivedGeneration != this.generation) return false;
+        this.motion.retain(snapshot.waypoints().keySet());
         this.snapshot = snapshot;
         return true;
     }
@@ -45,5 +47,6 @@ final class LocatorBarSession {
     void clear() {
         this.generation++;
         this.snapshot = null;
+        this.motion.clear();
     }
 }

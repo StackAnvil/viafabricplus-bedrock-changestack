@@ -49,7 +49,6 @@ import net.raphimc.viabedrock.api.model.LocatorBarWaypoint;
 public final class BedrockLocatorBar {
     private static final LocatorBarSession SESSION = new LocatorBarSession();
     static final LocatorBarImages IMAGES = new LocatorBarImages();
-    private static final LocatorBarMotion MOTION = new LocatorBarMotion();
     private static final LocatorBarExperience EXPERIENCE = new LocatorBarExperience();
     private static final LocatorBarGeometry GEOMETRY = new LocatorBarGeometry();
     private static final long ANIMATION_START = Util.getNanos();
@@ -63,7 +62,6 @@ public final class BedrockLocatorBar {
             final var listener = Minecraft.getInstance().getConnection();
             if (connection.isConnected() && listener != null && listener.getConnection() == connection) {
                 SESSION.accept(generation, snapshot);
-                MOTION.retain(snapshot.waypoints().keySet());
             }
         });
     }
@@ -146,7 +144,7 @@ public final class BedrockLocatorBar {
         for (final var entry : snapshot.waypoints().entrySet()) {
             // Native 0x145745690 smooths only visible groups and clears the smoothed position of hidden ones.
             final Vec3 target = entry.getValue().visible() ? position(entry.getValue(), delta) : null;
-            final Vec3 position = MOTION.advance(entry.getKey(), target, observer, elapsed);
+            final Vec3 position = SESSION.motion.advance(entry.getKey(), target, observer, elapsed);
             if (position != null) icons.add(new Icon(entry.getValue(), position, target.distanceToSqr(observer)));
         }
         icons.sort(Comparator.comparingDouble(Icon::distanceSquared).reversed());
@@ -208,7 +206,6 @@ public final class BedrockLocatorBar {
         SESSION.clear();
         IMAGES.clear();
         GEOMETRY.clear();
-        MOTION.clear();
         EXPERIENCE.clear();
         previousFrame = 0;
     }
