@@ -72,6 +72,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Supplier;
 
 /** Bedrock PCM channels in the client's existing audio device and listener. */
 public final class BedrockSoundPlayback {
@@ -128,11 +129,12 @@ public final class BedrockSoundPlayback {
         if (request != null) {
             final Long runtimeId = request.play.sound().soundOptions();
             if (runtimeId != null && minecraft.level != null) {
-                final var actor = BedrockActorState.stateByRuntimeId(runtimeId);
-                if (actor != null) {
-                    final Entity entity = actor.localPlayer() ? minecraft.player : minecraft.level.getEntity(actor.uuid());
-                    if (entity != null) request.attachment = new Attachment(entity);
-                }
+                request.attachment = new Attachment(position, () -> {
+                    if (minecraft.level == null) return null;
+                    final var actor = BedrockActorState.stateByRuntimeId(runtimeId);
+                    if (actor == null) return null;
+                    return actor.localPlayer() ? minecraft.player : minecraft.level.getEntity(actor.uuid());
+                });
             }
             final Vec3 listener = engine.getListenerTransform().position();
             if (!request.source.passesListenerRange((float) listener.x, (float) listener.y, (float) listener.z)) return;
@@ -161,7 +163,7 @@ public final class BedrockSoundPlayback {
                         cancel(state, request);
                         return;
                     }
-                    final Vec3 origin = request != null && request.attachment != null ? request.attachment.position() : position;
+                    final Vec3 origin = request != null && request.attachment != null ? request.attachment.sample() : position;
                     if (origin == null) {
                         state.bytes.addAndGet(-size);
                         cancel(state, request);
@@ -327,17 +329,42 @@ public final class BedrockSoundPlayback {
         }
     }
 
-    // Resolve once on the client thread. A replacement can reuse both the runtime ID and UUID.
     static final class Attachment {
-        private final WeakReference<Entity> target;
+        private Supplier<Entity> lookup;
+        private WeakReference<Entity> target;
+        private Vec3 anchor;
+        private Vec3 position;
 
-        Attachment(final Entity entity) {
-            this.target = new WeakReference<>(entity);
+        Attachment(final Vec3 position, final Supplier<Entity> lookup) {
+            this.position = position;
+            this.lookup = lookup;
+            sample();
         }
 
-        Vec3 position() {
+        // Sample on the client thread. Never resolve a reused runtime ID after binding.
+        Vec3 sample() {
+            if (this.lookup != null) {
+                final Entity entity = this.lookup.get();
+                if (entity != null && !entity.isRemoved()) {
+                    this.target = new WeakReference<>(entity);
+                    this.anchor = entity.position();
+                    this.lookup = null;
+                }
+                return this.position;
+            }
             final Entity entity = this.target.get();
-            return entity == null || entity.isRemoved() ? null : entity.position();
+            if (entity == null || entity.isRemoved()) return null;
+
+            // Bedrock compares float coordinates against the last dispatched actor position.
+            final Vec3 current = entity.position();
+            final float x = (float) current.x - (float) this.anchor.x;
+            final float y = (float) current.y - (float) this.anchor.y;
+            final float z = (float) current.z - (float) this.anchor.z;
+            if (x * x + y * y + z * z > 0.1F) {
+                this.anchor = current;
+                this.position = current;
+            }
+            return this.position;
         }
     }
 
@@ -574,7 +601,7 @@ public final class BedrockSoundPlayback {
                     cancel(state, voice.request);
                 }
             } else {
-                final Vec3 position = voice.attachment == null ? null : voice.attachment.position();
+                final Vec3 position = voice.attachment == null ? null : voice.attachment.position;
                 handle.execute(channel -> {
                     if (position != null) channel.setSelfPosition(position);
                     volume(channel, voice, access);
@@ -655,7 +682,7 @@ public final class BedrockSoundPlayback {
         void tickRequests(final long now) {
             this.requests.forEach(request -> {
                 if ((request.stopAt != 0 && now - request.stopAt >= 0)
-                        || (request.attachment != null && request.attachment.position() == null)) {
+                        || (request.attachment != null && request.attachment.sample() == null)) {
                     cancel(this, request);
                 }
             });

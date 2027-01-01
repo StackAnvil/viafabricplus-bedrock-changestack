@@ -57,17 +57,48 @@ final class BedrockSoundPlaybackTest {
             new BedrockSoundEvent.Sample("effect", 1, 1, 1, false, false, true, true), 1, 1, false);
 
     @Test
-    void attachedSoundFollowsMovementAndLosesItsSourceOnRemoval() {
+    void attachedSoundMovesOnlyAfterCumulativeDisplacementExceedsTheNativeThreshold() {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
         final Entity actor = mock(Entity.class);
-        final Vec3 moved = new Vec3(3, 10, -5);
-        when(actor.position()).thenReturn(Vec3.ZERO, moved);
-        final var attachment = new BedrockSoundPlayback.Attachment(actor);
-        assertEquals(Vec3.ZERO, attachment.position());
-        assertEquals(moved, attachment.position());
+        final Vec3 packetPosition = new Vec3(6, 8, 2);
+        final Vec3 moved = new Vec3(.25, .25, 0);
+        when(actor.position()).thenReturn(Vec3.ZERO, new Vec3(.2, 0, 0),
+                new Vec3((float) Math.sqrt(.1), 0, 0), moved, new Vec3(.25, .25, .3));
+        final var attachment = new BedrockSoundPlayback.Attachment(packetPosition, () -> actor);
+        assertEquals(packetPosition, attachment.sample());
+        assertEquals(packetPosition, attachment.sample());
+        assertEquals(moved, attachment.sample());
+        assertEquals(moved, attachment.sample());
         when(actor.isRemoved()).thenReturn(true);
-        assertNull(attachment.position());
+        assertNull(attachment.sample());
+    }
+
+    @Test
+    void lateSoundTargetKeepsThePacketPositionUntilMovementAndNeverFollowsAReplacement() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        final var state = new BedrockSoundPlayback.State();
+        final var pending = request(state, "effect");
+        final Vec3 packetPosition = new Vec3(6, 8, 2);
+        final Vec3 actorPosition = new Vec3(3, 10, -5);
+        final Entity actor = mock(Entity.class);
+        when(actor.position()).thenReturn(actorPosition);
+        final Entity[] target = {null};
+        pending.attachment = new BedrockSoundPlayback.Attachment(packetPosition, () -> target[0]);
+        state.tickRequests(1);
+        assertEquals(packetPosition, pending.attachment.sample());
+        assertTrue(BedrockSoundPlayback.current(state, 0, 0, pending));
+        target[0] = actor;
+        state.tickRequests(2);
+        assertEquals(packetPosition, pending.attachment.sample());
+        when(actor.position()).thenReturn(Vec3.ZERO);
+        assertEquals(Vec3.ZERO, pending.attachment.sample());
+        when(actor.isRemoved()).thenReturn(true);
+        target[0] = mock(Entity.class);
+        state.tickRequests(3);
+        assertFalse(BedrockSoundPlayback.current(state, 0, 0, pending));
+        verifyNoInteractions(target[0]);
     }
 
     @Test
@@ -78,7 +109,7 @@ final class BedrockSoundPlaybackTest {
         final Entity actor = mock(Entity.class);
         when(actor.position()).thenReturn(Vec3.ZERO);
         final var active = packet(1, 42L);
-        active.attachment = new BedrockSoundPlayback.Attachment(actor);
+        active.attachment = new BedrockSoundPlayback.Attachment(Vec3.ZERO, () -> actor);
         active.handle = mock(ChannelAccess.ChannelHandle.class);
         final Channel channel = mock(Channel.class);
         doAnswer(call -> {
