@@ -376,6 +376,7 @@
     "features.render.MixinNativeUiScissorArea",
     "features.render.MixinNativeUiScissorRenderer",
     "features.render.MixinNativeHudOverlays",
+    "features.render.MixinBedrockSubtitleFade",
     "features.render.MixinNativeToasts",
     "features.render.MixinNativeUiViewport",
     "features.render.MixinMapDecorationRenderState",
