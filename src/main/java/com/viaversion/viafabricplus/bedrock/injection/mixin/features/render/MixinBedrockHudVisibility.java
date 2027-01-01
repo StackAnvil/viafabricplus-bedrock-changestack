@@ -45,6 +45,7 @@ import net.minecraft.client.gui.Hud;
 import net.minecraft.client.gui.contextualbar.ContextualBar;
 import net.minecraft.client.gui.contextualbar.LocatorBar;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.PlayerRideableJumping;
 import net.minecraft.world.level.GameType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.HudElement;
@@ -128,6 +129,27 @@ public abstract class MixinBedrockHudVisibility {
     @Inject(method = "extractHearts", at = @At("HEAD"), cancellable = true)
     private void hideHealth(final CallbackInfo ci) {
         if (BedrockHudVisibility.hiddenDefault(HudElement.Health)) ci.cancel();
+    }
+
+    @Unique
+    private boolean bedrockMountRows() {
+        return BedrockInputPermissions.isBedrockConnection() && FeelFeature.NATIVE_HOTBAR.enabled();
+    }
+
+    // Only the player HUD treats mount hearts as a replacement for food. Keep the actual mount count intact.
+    @ModifyExpressionValue(method = "extractPlayerHealth", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/gui/Hud;getVehicleMaxHearts(Lnet/minecraft/world/entity/LivingEntity;)I"))
+    private int reserveFoodRow(final int hearts) {
+        return hearts > 0 && this.bedrockMountRows() ? 0 : hearts;
+    }
+
+    @ModifyExpressionValue(method = "extractVehicleHealth", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;guiHeight()I"))
+    private int positionMountAboveFoodAndAir(final int height) {
+        if (!this.bedrockMountRows() || !this.minecraft.gameMode.canHurtPlayer()) return height;
+        final LocalPlayer player = this.minecraft.player;
+        final boolean bubbles = player.isEyeInFluid(FluidTags.WATER) || player.getAirSupply() < player.getMaxAirSupply();
+        return height - (bubbles ? 20 : 10);
     }
 
     @Inject(method = "extractFood", at = @At("HEAD"), cancellable = true)
