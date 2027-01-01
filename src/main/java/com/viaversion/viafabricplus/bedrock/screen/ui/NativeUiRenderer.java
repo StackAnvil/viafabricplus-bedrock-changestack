@@ -344,7 +344,8 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
             if (air <= 0) return new BubbleRow(0, false);
             if (air >= capacity) return new BubbleRow(10, false);
             // Bedrock reserves the last two air ticks of each bubble for its pop sprite.
-            final int full = Math.max(0, (int) Math.ceil((air - 2) * 10F / capacity));
+            final int full = (int) Math.ceil((air - 2) * 10F / capacity);
+            if (full < 0) return new BubbleRow(0, false);
             final boolean pop = !breathing && full < 10 && full != (int) Math.ceil(air * 10F / capacity);
             return new BubbleRow(full, pop);
         }

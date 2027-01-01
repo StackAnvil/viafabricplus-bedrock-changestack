@@ -28,6 +28,12 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class NativeUiBubblesTest {
     @Test
+    void theLastAirTickSkipsThePopWhenEachBubbleLastsAtMostOneTick() {
+        assertEquals(new NativeUiRenderer.BubbleRow(0, false), NativeUiRenderer.BubbleRow.layout(1, 10, false));
+        assertEquals(new NativeUiRenderer.BubbleRow(0, true), NativeUiRenderer.BubbleRow.layout(1, 11, false));
+    }
+
+    @Test
     void nestedAirControlPopsOnlyWhileLosingAirAndHidesOnceRefilled() {
         final var root = NativeUiScene.parse("""
             {"format":2,"root":{"type":"panel","children":[{"type":"custom","renderer":"bubbles_renderer","size":[1,1]}]}}
