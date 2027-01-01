@@ -267,8 +267,9 @@ final class NativeUiImagesTest {
         }
     }
 
-    @Test
-    void decodesJpegBytesStoredUnderAPngPathInsteadOfFailingTheScene() throws Exception {
+    @ParameterizedTest
+    @CsvSource({"png,false", "jpg,true"})
+    void decodesJpegPixelsFromExplicitAndExtensionlessPackImages(final String extension, final boolean optional) throws Exception {
         final var image = new BufferedImage(5, 3, BufferedImage.TYPE_INT_RGB);
         final var encoded = new ByteArrayOutputStream();
         assertTrue(ImageIO.write(image, "jpg", encoded));
@@ -277,13 +278,17 @@ final class NativeUiImagesTest {
         final var resource = mock(Resource.class);
         when(game.getResourceManager()).thenReturn(resources);
         when(game.getTextureManager()).thenReturn(mock(TextureManager.class));
-        when(resources.getResource(any())).thenReturn(Optional.of(resource));
+        final String path = "textures/ui/screenshot_frame";
+        final var id = Identifier.parse(JsonUiProgram.textureId(path + "." + extension));
+        when(resources.getResource(id)).thenReturn(Optional.of(resource));
         when(resource.source()).thenReturn(mock(PackResources.class));
         when(resource.open()).thenAnswer(_ -> new ByteArrayInputStream(encoded.toByteArray()));
         try (final var singleton = MinecraftFixture.use(game);
              final var decoder = mockStatic(NativeImage.class);
              final var images = new NativeUiImages()) {
-            final var decoded = images.image(texture(0));
+            final var decoded = optional ? images.optionalImage(JsonUiProgram.textureId(path)) : images.image(id.toString());
+            assertNotNull(decoded);
+            assertEquals(id, decoded.id());
             assertEquals(5, decoded.width());
             assertEquals(3, decoded.height());
             assertFalse(images.failed());

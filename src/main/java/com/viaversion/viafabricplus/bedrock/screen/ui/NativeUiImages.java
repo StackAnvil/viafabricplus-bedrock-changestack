@@ -185,7 +185,11 @@ public final class NativeUiImages implements AutoCloseable {
         final Image known = this.resolved.get(texture);
         // The lookup also refreshes the image's place in the bounded cache, as a full resolution would.
         if (known != null && this.images.get(known.id) == known) return known;
-        final Image image = this.load(texture, allowMissing);
+        Image image = this.load(texture, allowMissing);
+        // Extensionless Bedrock controls request the PNG key, but the winning pack may supply a JPEG.
+        if (image == null && allowMissing && texture.startsWith("viabedrock:textures/server_ui/") && texture.endsWith(".png")) {
+            image = this.load(texture.substring(0, texture.length() - 4) + ".jpg", true);
+        }
         if (image != null) {
             if (this.resolved.size() >= 2 * MAX_PACK_IMAGES) this.resolved.clear();
             this.resolved.put(texture, image);
