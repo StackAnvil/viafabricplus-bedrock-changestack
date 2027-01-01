@@ -102,14 +102,37 @@ final class NativeUiHearts {
         this.previous = health;
         final long remaining = this.flashUntil - age;
         return new Frame(maximum / 2, true, health, 0, Math.min(maximum, this.stable),
-            remaining >= 10 && remaining / 3 % 2 == 1, regenerating ? (int) tick % (maximum + 5) : -1);
+            remaining >= 10 && remaining / 3 % 2 == 1, regenerating ? (int) tick % (maximum + 5) : -1,
+            health <= 4 ? mountShake((int) tick, maximum / 2) : 0L);
+    }
+
+    private static long mountShake(final int tick, final int slots) {
+        // Mounts use the low bit of MT19937. At most 40 draws need only the start of the first twist.
+        final int[] state = new int[397 + slots];
+        state[0] = tick * 0x4c627;
+        for (int i = 1; i < state.length; i++) {
+            final int previous = state[i - 1];
+            state[i] = 1812433253 * (previous ^ (previous >>> 30)) + i;
+        }
+        long raised = 0;
+        for (int i = 0; i < slots; i++) {
+            final int pair = (state[i] & 0x80000000) | (state[i + 1] & 0x7fffffff);
+            int value = state[i + 397] ^ (pair >>> 1) ^ ((pair & 1) == 0 ? 0 : 0x9908b0df);
+            value ^= value >>> 11;
+            value ^= (value << 7) & 0x9d2c5680;
+            value ^= (value << 15) & 0xefc60000;
+            value ^= value >>> 18;
+            // The first draw moves the last slot.
+            raised = (raised << 1) | (1 - (value & 1));
+        }
+        return raised;
     }
 
     private static void paint(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box, final float alpha,
                               final long tick, final Frame frame, final Sprites health, final Sprites absorption,
                               final NativeUiImages images, final int offset) {
         final int color = NativeUiColor.WHITE.argb(alpha);
-        final var random = frame.health() <= 4 ? new XoroshiroRandomSource((long) (int) tick * 0x4c627L) : null;
+        final var random = !frame.mounted() && frame.health() <= 4 ? new XoroshiroRandomSource((long) (int) tick * 0x4c627L) : null;
         graphics.pose().pushMatrix();
         try {
             graphics.pose().translate(box.bounds().x(), box.bounds().y() + offset);
@@ -159,20 +182,23 @@ final class NativeUiHearts {
         this.previous = health;
         final long remaining = this.flashUntil - tick;
         return new Frame((maximum + 1) / 2, false, health, points(extra), Math.min(maximum, this.stable),
-            remaining > 0 && remaining / 3 % 2 == 1, regenerating ? (int) tick % (maximum + 5) : -1);
+            remaining > 0 && remaining / 3 % 2 == 1, regenerating ? (int) tick % (maximum + 5) : -1, 0L);
     }
 
     private static int points(final float value) {
         return Math.clamp((int) Math.ceil(value), 0, 80);
     }
 
-    record Frame(int baseSlots, boolean mounted, int health, int absorption, int stable, boolean flash, int regenerationSlot) {
+    record Frame(int baseSlots, boolean mounted, int health, int absorption, int stable, boolean flash, int regenerationSlot, long raisedSlots) {
         int slots() { return this.baseSlots + (this.absorption + 1) / 2; }
         int x(final int index) {
             final int x = index % 10 * 8;
             return mounted ? -8 - x : x;
         }
-        int y(final int index) { return -10 * (index / 10) + (index == this.regenerationSlot ? 2 : 0); }
+        int y(final int index) {
+            final int shake = (int) ((this.raisedSlots >>> index) & 1);
+            return -10 * (index / 10) + (index == this.regenerationSlot ? 2 : 0) - shake;
+        }
     }
 
     enum Style {

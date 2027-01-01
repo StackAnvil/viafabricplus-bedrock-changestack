@@ -44,6 +44,19 @@ final class NativeUiHeartsTest {
     }
 
     @Test
+    void mountShakeStartsOnTheLastHeartAndCombinesWithRegeneration() {
+        final var hearts = new NativeUiHearts();
+        final var low = hearts.updateMount(7, 10, 0, 24, 4, true);
+        assertEquals(-11, low.y(11));
+        assertEquals(-10, low.y(10));
+        assertEquals(-1, low.y(8));
+        assertEquals(1, low.y(0));
+        final var healed = hearts.updateMount(7, 11, 1, 24, 5, false);
+        assertEquals(-10, healed.y(11));
+        assertEquals(0, healed.y(8));
+    }
+
+    @Test
     void mountHealthWrapsFromTheRightAndNeverCarriesDamageAcrossVehicles() {
         final var hearts = new NativeUiHearts();
         final var row = hearts.updateMount(7, 10, 0, 25, 23, false);
