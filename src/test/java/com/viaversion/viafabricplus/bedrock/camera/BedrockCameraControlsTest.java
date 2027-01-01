@@ -27,6 +27,7 @@ import net.raphimc.viabedrock.api.model.CameraPositionState;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class BedrockCameraControlsTest {
     @Test
@@ -49,8 +50,22 @@ final class BedrockCameraControlsTest {
     void strafeAimsAtThePointerAndKeepsHeadingWhenTheRayMisses() {
         final var view = CameraPose.fromDegrees(new CameraPose.Vector(0, 5, 0), 45, 0, 90, CameraPositionState.Mode.FREE.ordinal());
         final var player = new Vec3(5, 0, 5);
-        assertEquals(90F, BedrockCameraControls.pointerYaw(view, player, 0, 0, 12), .01F);
-        assertEquals(45F, BedrockCameraControls.pointerYaw(view, player, 0, 1D / 3D, 12), .01F);
-        assertEquals(12F, BedrockCameraControls.pointerYaw(view, player, 0, 1.1, 12));
+        assertEquals(90F, BedrockCameraControls.pointerYaw(view, player, 0, 0), .01F);
+        assertEquals(45F, BedrockCameraControls.pointerYaw(view, player, 0, 1D / 3D), .01F);
+        assertTrue(Float.isNaN(BedrockCameraControls.pointerYaw(view, player, 0, 1.1)));
+    }
+
+    @Test
+    void horizontalPointerOnlySteersWhenTheCameraIsOnThePlayerPlane() {
+        final var view = CameraPose.fromDegrees(new CameraPose.Vector(0, 5, 0), 0, 0, 90, CameraPositionState.Mode.FREE.ordinal());
+        assertTrue(Float.isNaN(BedrockCameraControls.pointerYaw(view, new Vec3(5, 4, 0), 0, 0)));
+        assertEquals(90F, BedrockCameraControls.pointerYaw(view, new Vec3(5, 5, 0), 0, 0), .01F);
+    }
+
+    @Test
+    void pointerAtThePlayerResolvesToForwardInsteadOfAnUnstableSideTurn() {
+        final var view = CameraPose.fromDegrees(new CameraPose.Vector(0, 5, 0), 45, 0, 90, CameraPositionState.Mode.FREE.ordinal());
+        assertEquals(0F, BedrockCameraControls.pointerYaw(view, new Vec3(.00005, 0, 5), 0, 0), .01F);
+        assertEquals(90F, BedrockCameraControls.pointerYaw(view, new Vec3(.01, 0, 5), 0, 0), .1F);
     }
 }

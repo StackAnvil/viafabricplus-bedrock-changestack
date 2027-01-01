@@ -104,19 +104,20 @@ public final class BedrockCameraControls {
         final var input = new Position2f(keys.x, keys.y);
         // Detached steering turns the actor. The camera lock still blocks manual camera rotation.
         if (pose != null || BedrockInputPermissions.current().allows(PlayerInputPermissions.Control.CAMERA)) {
-            float yaw = CameraMovement.yaw(view.controlScheme(), input, player.getYRot(), cameraYaw);
+            final float yaw;
             if (pointer) {
                 samplePointer();
                 final var window = Minecraft.getInstance().getWindow();
                 final double x = (2 * POINTER.x() - 1) * window.getGuiScaledWidth() / window.getGuiScaledHeight();
-                yaw = pointerYaw(pose, player.getEyePosition(), x, 1 - 2 * POINTER.y(), yaw);
+                yaw = pointerYaw(pose, player.getEyePosition(), x, 1 - 2 * POINTER.y());
+            } else {
+                yaw = CameraMovement.yaw(view.controlScheme(), input, player.getYRot(), cameraYaw);
             }
-            if (pointer || yaw != player.getYRot()) {
-                final float heading = yaw;
+            if (Float.isFinite(yaw) && (pointer || yaw != player.getYRot())) {
                 PhysicalReplayContext.applyInputRotation(() -> {
                     if (pointer) player.setXRot(0);
-                    player.setYRot(heading);
-                    player.setYHeadRot(heading);
+                    player.setYRot(yaw);
+                    player.setYHeadRot(yaw);
                 });
             }
         }
@@ -125,7 +126,7 @@ public final class BedrockCameraControls {
     }
 
     // Unproject the pointer onto the horizontal plane through the player's eye before movement.
-    static float pointerYaw(final CameraPose pose, final Vec3 eye, final double x, final double y, final float fallback) {
+    static float pointerYaw(final CameraPose pose, final Vec3 eye, final double x, final double y) {
         final var angles = pose.orientation().angles();
         final float pitch = -angles.x() / CameraPose.DEGREES;
         final float yaw = 180F - angles.y() / CameraPose.DEGREES;
@@ -133,13 +134,22 @@ public final class BedrockCameraControls {
         final var ray = Vec3.directionFromRotation(pitch, yaw)
                 .add(Vec3.directionFromRotation(0, yaw + 90).scale(x * scale))
                 .add(Vec3.directionFromRotation(pitch - 90, yaw).scale(y * scale));
-        if (Math.abs(ray.y) < 1E-6) return fallback;
         final var origin = pose.position();
-        final double distance = (eye.y - origin.y()) / ray.y;
-        if (distance < 0 || !Double.isFinite(distance)) return fallback;
+        final double height = eye.y - origin.y();
+        final double epsilon = Math.ulp(1F);
+        final double distance;
+        if (Math.abs(ray.y) < epsilon * ray.length()) {
+            if (Math.abs(height) >= epsilon) return Float.NaN;
+            distance = 0;
+        } else {
+            distance = height / ray.y;
+            // A miss must also leave pitch untouched.
+            if (distance < 0 || !Double.isFinite(distance)) return Float.NaN;
+        }
         final double dx = origin.x() + distance * ray.x - eye.x;
         final double dz = origin.z() + distance * ray.z - eye.z;
-        if (dx * dx + dz * dz < 1E-10) return fallback;
+        // Bedrock passes a zero direction to atan2 below its normalization threshold.
+        if (dx * dx + dz * dz < 1E-8) return 0F;
         return (float) Math.toDegrees(Math.atan2(-dx, dz));
     }
 }
