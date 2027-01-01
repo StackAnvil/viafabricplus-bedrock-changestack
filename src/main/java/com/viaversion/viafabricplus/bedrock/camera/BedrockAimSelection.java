@@ -65,6 +65,7 @@ final class BedrockAimSelection {
     private CameraAimAssistPolicies policies;
     private World world;
     private int tick;
+    private int exclusionPreset = -1;
     private Completed completed;
     private volatile Target target;
 
@@ -168,6 +169,7 @@ final class BedrockAimSelection {
         this.completed = null;
         this.target = null;
         this.frustum = null;
+        this.exclusionPreset = -1;
         this.tick = 0;
     }
 
@@ -191,13 +193,17 @@ final class BedrockAimSelection {
             final String identifier = BedrockItemMetadata.get(stack.get(DataComponents.CUSTOM_DATA)).identifier();
             final String item = stack.isEmpty() ? "" : identifier != null && !identifier.isEmpty() ? identifier : BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
             held.capture(this.tick, false, item, this.settings.preset(), this.policies, this.frame.sample().inLiquid());
+            if (held.recheckExclusions()) {
+                final var local = BedrockCameraAimAssist.binding(player.getUUID());
+                this.exclusionPreset = local != null && local.localPlayer() ? local.presetId() : -1;
+            }
             final var sample = this.frame.sample();
             this.frustum = CameraAimAssistFrustum.create(sample.eye(), sample.direction(), this.settings.angleX(), this.settings.angleY(), this.settings.distance());
         }
         this.world = new World(level, this.policies.select(this.settings.preset(), held.category()));
         final var visible = this.capture(this.tick, this.frustum, held.targetLiquids(), this.world);
         if (visible == null) return;
-        final var actors = BedrockActorAim.candidates(player, level, view, this.frustum, this.world);
+        final var actors = BedrockActorAim.candidates(player, level, view, this.exclusionPreset, this.frustum, this.world);
         this.completed = new Completed(connection.viaFabricPlus$getUserConnection(), this.frustum, visible, actors);
         this.target = this.completed.select(this.settings.distanceMode());
     }

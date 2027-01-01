@@ -30,7 +30,9 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.block.Blocks;
+import net.raphimc.viabedrock.api.model.CameraAimAssistMessage.Binding;
 import net.raphimc.viabedrock.api.model.CameraAimAssistPolicies;
+import net.raphimc.viabedrock.protocol.model.CameraAimAssistRegistry.ActorKey;
 import net.raphimc.viabedrock.protocol.model.CameraAimAssistData;
 import net.minecraft.core.Direction;
 import net.minecraft.world.phys.Vec3;
@@ -38,6 +40,7 @@ import net.pistonmaster.stackanvil.camera.CameraRaycast.Box;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -47,6 +50,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.*;
 
 class BedrockAimSelectionTest {
+
+    @Test
+    void switchingBackToAnAllowedPresetKeepsTheHeldItemsActorExclusionUntilRemoval() {
+        final var local = new Binding(1, UUID.randomUUID(), UUID.randomUUID(), 1, 0, 1, -1, true);
+        final var priorities = Map.of(new ActorKey(0, 1, 0), 30, new ActorKey(0, 1, 1), 30,
+                new ActorKey(1, 0, 0), -2, new ActorKey(1, 1, 1), 30);
+        assertEquals(0, BedrockActorAim.priority(priorities, local, 1, 0));
+        assertEquals(30, BedrockActorAim.priority(priorities, local, 1, 1));
+        assertEquals(30, BedrockActorAim.priority(priorities, local, 0, 0));
+    }
     @Test
     void angleAndDistanceChooseDifferentFloorCellsAndRemovalReleasesTheTarget() {
         final var aim = new BedrockAimSelection();

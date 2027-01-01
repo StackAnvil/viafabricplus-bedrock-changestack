@@ -43,6 +43,7 @@ import net.raphimc.viabedrock.protocol.model.Position3f;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 final class BedrockActorAim {
@@ -73,7 +74,13 @@ final class BedrockActorAim {
         return size != null && Float.isFinite(size) && size >= 0 && scale >= 0 && size * scale < 1E9F;
     }
 
-    static List<Candidate<Actor>> candidates(final LocalPlayer player, final ClientLevel level, final CameraAimAssistView view,
+    static int priority(final Map<ActorKey, Integer> priorities, final Binding local, final int exclusionPreset, final int actorId) {
+        // A held-item refresh latches actor exclusions. A preset change still updates ordinary priorities.
+        if (exclusionPreset >= 0 && priorities.getOrDefault(new ActorKey(exclusionPreset, 0, actorId), 0) == -2) return 0;
+        return priorities.getOrDefault(new ActorKey(local.presetId(), local.categoryId(), actorId), 0);
+    }
+
+    static List<Candidate<Actor>> candidates(final LocalPlayer player, final ClientLevel level, final CameraAimAssistView view, final int exclusionPreset,
                                               final CameraAimAssistFrustum frustum, final CameraAimAssistBlocks.World world) {
         final Binding local = BedrockCameraAimAssist.binding(player.getUUID());
         if (local == null || !local.localPlayer() || local.presetId() < 0 || local.categoryId() < 0) return List.of();
@@ -86,8 +93,8 @@ final class BedrockActorAim {
             final UUID uuid = actor.getUUID();
             final Binding binding = BedrockCameraAimAssist.binding(uuid);
             if (binding == null || binding.localPlayer() || binding.actorId() < 0) continue;
-            final var priority = view.actorPriorities().get(new ActorKey(local.presetId(), local.categoryId(), binding.actorId()));
-            if (priority == null || priority <= 0) continue;
+            final int priority = priority(view.actorPriorities(), local, exclusionPreset, binding.actorId());
+            if (priority <= 0) continue;
             final var state = BedrockActorState.state(uuid);
             if (state == null || excluded.contains(state.identifier())) continue;
             final var bounds = BedrockActorState.bounds(uuid);
