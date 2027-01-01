@@ -96,6 +96,8 @@ public final class BedrockPhysicalReplay {
     public static void teleport(final int teleportId) {
         clear();
         final Minecraft client = Minecraft.getInstance();
+        // The exit sync can arrive between two rider ticks, before the next mount link.
+        if (client.player == null || !client.player.isPassenger()) BedrockRiderRotation.clearSeatLock();
         if (teleportId > 0 && currentPlayer(client, client.player)) {
             ((IBedrockTeleportTravel) client.player).viaFabricPlusBedrock$teleportTravel().markTeleported();
         }

@@ -74,13 +74,18 @@ public final class BedrockRiderRotation {
         return data == null ? 0F : Math.max(0F, floatData(data, ActorDataIds.SEAT_CAMERA_RELAX_DISTANCE_SMOOTHING));
     }
 
+    static void clearSeatLock() {
+        previousRider.clear();
+        transferTurn = 0F;
+    }
+
     /**
      * Applies the seat lock to the local rider. A tick also turns the body to the lock centre, as the native passenger systems
      * do. A mouse turn moves the previous yaw by the same correction, so the interpolated camera does not jump back.
      */
     public static void applySeatLock(final LivingEntity rider, final Entity vehicle, final SeatLock lock, final boolean tick) {
         if (lock == null) {
-            previousRider.clear();
+            clearSeatLock();
             return;
         }
         // The native camera starts without a stored vehicle yaw, so the first update after a gap adds no vehicle turn.
