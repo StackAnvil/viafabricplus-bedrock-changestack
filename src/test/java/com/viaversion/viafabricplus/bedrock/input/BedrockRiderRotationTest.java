@@ -69,6 +69,31 @@ final class BedrockRiderRotationTest {
 
 
     @Test
+    void directTransferCarriesTheVehicleTurnButAnUnmountedTickBreaksContinuity() {
+        final LivingEntity rider = mock(LivingEntity.class);
+        final Boat first = mock(Boat.class);
+        final Boat second = mock(Boat.class);
+        final var lock = new BedrockRiderRotation.SeatLock(90F, -90F);
+        when(second.getId()).thenReturn(2);
+        when(first.getYRot()).thenReturn(-90F);
+        when(second.getYRot()).thenReturn(59F);
+        when(rider.getYRot()).thenReturn(-90F, 59F, 59F, 59F, -90F, -90F);
+        first.tickCount = 300;
+        second.tickCount = 10;
+        BedrockRiderRotation.applySeatLock(rider, first, lock, true);
+        BedrockRiderRotation.applySeatLock(rider, second, lock, false);
+        rider.tickCount++;
+        BedrockRiderRotation.applySeatLock(rider, second, lock, true);
+        verify(rider, times(2)).setYRot(59F);
+        BedrockRiderRotation.applySeatLock(rider, second, lock, false);
+        verify(rider).setYRot(149F);
+        rider.tickCount += 2;
+        BedrockRiderRotation.applySeatLock(rider, first, lock, true);
+        BedrockRiderRotation.applySeatLock(rider, first, lock, false);
+        verify(rider, times(3)).setYRot(-90F);
+    }
+
+    @Test
     void seatLockClampsTheYawToTheLimitAroundTheVehicleYawPlusTheOffset() {
         // Vehicle yaw 90 and offset 30 put the centre at 120. A 45 degree limit allows 75 to 165.
         assertEquals(165F, BedrockRiderRotation.lockedYaw(200F, 120F, 45F, 0F), 1.0E-4F);

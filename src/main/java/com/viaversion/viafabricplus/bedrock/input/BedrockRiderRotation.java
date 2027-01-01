@@ -21,18 +21,22 @@
 
 package com.viaversion.viafabricplus.bedrock.input;
 
+import java.lang.ref.WeakReference;
 import java.util.Map;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 
 /** Rider rotation locks: actor flag 126 and the seat rotation lock in actor data 57, 58 and 60. */
 public final class BedrockRiderRotation {
 
-    /** Vehicle and yaw at the last seat lock update, like the native camera's stored vehicle yaw. */
-    private static Entity previousVehicle;
-    private static int previousVehicleTick;
+    /** The local camera retains the last vehicle yaw across a direct seat transfer. */
+    private static WeakReference<LivingEntity> previousRider = new WeakReference<>(null);
+    private static int previousVehicleId;
+    private static float transferTurn;
+    private static int previousRiderTick;
     private static float previousVehicleYaw;
 
     private BedrockRiderRotation() {
@@ -76,17 +80,26 @@ public final class BedrockRiderRotation {
      */
     public static void applySeatLock(final LivingEntity rider, final Entity vehicle, final SeatLock lock, final boolean tick) {
         if (lock == null) {
-            previousVehicle = null;
+            previousRider.clear();
             return;
         }
         // The native camera starts without a stored vehicle yaw, so the first update after a gap adds no vehicle turn.
         final float vehicleYaw = vehicle.getYRot();
-        final boolean continued = previousVehicle == vehicle && vehicle.tickCount - previousVehicleTick <= 1;
-        final float vehicleYawChange = continued ? Mth.wrapDegrees(vehicleYaw - previousVehicleYaw) : 0F;
-        previousVehicle = vehicle;
-        previousVehicleTick = vehicle.tickCount;
-        previousVehicleYaw = vehicleYaw;
-        final float center = vehicleYaw + lock.offset();
+        final boolean continued = previousRider.get() == rider && rider.tickCount >= previousRiderTick
+                && rider.tickCount - previousRiderTick <= 1;
+        final boolean transfer = continued && previousVehicleId != vehicle.getId();
+        // Mouse samples can arrive between the link and the first mounted input.
+        // Leave the previous heading intact until the new seat completes that tick.
+        final float vehicleYawChange = continued && !transfer ? Mth.wrapDegrees(vehicleYaw - previousVehicleYaw) + transferTurn : 0F;
+        if (!transfer || tick) {
+            transferTurn = transfer ? Mth.wrapDegrees(vehicleYaw - previousVehicleYaw) : 0F;
+            if (previousRider.get() != rider) previousRider = new WeakReference<>(rider);
+            previousVehicleId = vehicle.getId();
+            previousRiderTick = rider.tickCount;
+            previousVehicleYaw = vehicleYaw;
+        }
+        // Java boat yaw is already 90 degrees behind the Bedrock actor yaw.
+        final float center = vehicleYaw + (vehicle instanceof AbstractBoat ? 90F : 0F) + lock.offset();
         final float yaw = rider.getYRot();
         final float lockedYaw = lockedYaw(yaw, center, lock.limit(), vehicleYawChange);
         rider.setYRot(lockedYaw);
