@@ -162,6 +162,11 @@ public final class BedrockSoundPlayback {
                         return;
                     }
                     final Vec3 origin = request != null && request.attachment != null ? request.attachment.position() : position;
+                    if (origin == null) {
+                        state.bytes.addAndGet(-size);
+                        cancel(state, request);
+                        return;
+                    }
                     final ChannelAccess channels = access.viaFabricPlusBedrock$channels();
                     channels.createHandle(sound.selection().sample().stream() ? Library.Pool.STREAMING : Library.Pool.STATIC)
                             .whenComplete((handle, error) -> {
@@ -325,22 +330,19 @@ public final class BedrockSoundPlayback {
     // Resolve once on the client thread. A replacement can reuse both the runtime ID and UUID.
     static final class Attachment {
         private final WeakReference<Entity> target;
-        private Vec3 lastPosition;
 
         Attachment(final Entity entity) {
             this.target = new WeakReference<>(entity);
-            this.lastPosition = entity.position();
         }
 
         Vec3 position() {
             final Entity entity = this.target.get();
-            if (entity != null && !entity.isRemoved()) this.lastPosition = entity.position();
-            return this.lastPosition;
+            return entity == null || entity.isRemoved() ? null : entity.position();
         }
     }
 
     static final class ServerRequest {
-        private Attachment attachment;
+        Attachment attachment;
         final PlaySound source;
         final SoundPlaybackMessage.Play play;
         final BedrockSoundEnvelope envelope;
@@ -562,10 +564,7 @@ public final class BedrockSoundPlayback {
         BedrockCustomMusic.tick();
         final State state = STATES.get(engine);
         if (state == null) return;
-        final long now = System.nanoTime();
-        state.requests.forEach(request -> {
-            if (request.stopAt != 0 && now - request.stopAt >= 0) cancel(state, request);
-        });
+        state.tickRequests(System.nanoTime());
         final var access = (IBedrockSoundEngine) engine;
         state.voices.forEach((handle, voice) -> {
             if (handle.isStopped()) {
@@ -652,6 +651,15 @@ public final class BedrockSoundPlayback {
         final Map<ChannelAccess.ChannelHandle, Voice> voices = new ConcurrentHashMap<>();
         private volatile boolean paused, abandoned;
         private volatile Set<SoundSource> pauseExceptions = Set.of();
+
+        void tickRequests(final long now) {
+            this.requests.forEach(request -> {
+                if ((request.stopAt != 0 && now - request.stopAt >= 0)
+                        || (request.attachment != null && request.attachment.position() == null)) {
+                    cancel(this, request);
+                }
+            });
+        }
 
         boolean register(final ServerRequest request) {
             final Long id = request.play.sound().serverHandle();

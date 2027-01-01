@@ -57,16 +57,47 @@ final class BedrockSoundPlaybackTest {
             new BedrockSoundEvent.Sample("effect", 1, 1, 1, false, false, true, true), 1, 1, false);
 
     @Test
-    void attachedSoundFollowsMovementAndKeepsItsLastPositionAfterRemoval() {
+    void attachedSoundFollowsMovementAndLosesItsSourceOnRemoval() {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
         final Entity actor = mock(Entity.class);
         final Vec3 moved = new Vec3(3, 10, -5);
-        when(actor.position()).thenReturn(Vec3.ZERO, moved, new Vec3(90, 0, 0));
+        when(actor.position()).thenReturn(Vec3.ZERO, moved);
         final var attachment = new BedrockSoundPlayback.Attachment(actor);
+        assertEquals(Vec3.ZERO, attachment.position());
         assertEquals(moved, attachment.position());
         when(actor.isRemoved()).thenReturn(true);
-        assertEquals(moved, attachment.position());
+        assertNull(attachment.position());
+    }
+
+    @Test
+    void removingAnActorStopsItsVoiceAndCancelsPendingPlaybackOnlyForThatActor() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        final var state = new BedrockSoundPlayback.State();
+        final Entity actor = mock(Entity.class);
+        when(actor.position()).thenReturn(Vec3.ZERO);
+        final var active = packet(1, 42L);
+        active.attachment = new BedrockSoundPlayback.Attachment(actor);
+        active.handle = mock(ChannelAccess.ChannelHandle.class);
+        final Channel channel = mock(Channel.class);
+        doAnswer(call -> {
+            call.<Consumer<Channel>>getArgument(0).accept(channel);
+            return null;
+        }).when(active.handle).execute(any());
+        assertTrue(state.register(active));
+        final var pending = request(state, "effect");
+        pending.attachment = active.attachment;
+        final var independent = request(state, "effect");
+        state.tickRequests(0);
+        verifyNoInteractions(channel);
+        when(actor.isRemoved()).thenReturn(true);
+        state.tickRequests(1);
+        state.tickRequests(2);
+        verify(channel).stop();
+        assertFalse(BedrockSoundPlayback.current(state, 0, 0, pending));
+        assertTrue(BedrockSoundPlayback.current(state, 0, 0, independent));
+        assertTrue(state.register(packet(1, 42L)));
     }
 
     @Test
