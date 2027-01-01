@@ -33,6 +33,7 @@ import net.minecraft.network.Connection;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.phys.HitResult;
 import net.raphimc.viabedrock.api.model.CameraAimAssistClientState;
+import net.raphimc.viabedrock.api.model.CameraAimAssistFrame.Angles;
 import net.raphimc.viabedrock.api.model.CameraAimAssistMessage;
 import net.raphimc.viabedrock.api.model.CameraAimAssistView;
 import com.viaversion.viaversion.api.connection.UserConnection;
@@ -91,6 +92,11 @@ public final class BedrockCameraAimAssist {
 
     public static HitResult pick(final LocalPlayer player, final HitResult original) {
         return AIM.pick(player, original);
+    }
+
+    static Angles steering(final LocalPlayer player, final CameraAimAssistView view) {
+        return view.camera() == null || view.controlScheme() == null ? null
+                : AIM.steering(player, view.camera().preset().name(), view.controlScheme());
     }
 
     public static Position3f assistedTarget(final UserConnection user) {

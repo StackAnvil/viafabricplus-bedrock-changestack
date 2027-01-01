@@ -41,6 +41,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.pistonmaster.stackanvil.camera.CameraAimAssistBlocks;
 import net.pistonmaster.stackanvil.camera.CameraAimAssistBlocks.Block;
+import net.pistonmaster.stackanvil.camera.CameraAimAssistControls;
 import net.pistonmaster.stackanvil.camera.CameraAimAssistFrustum;
 import net.pistonmaster.stackanvil.camera.CameraAimAssistTargeting;
 import net.pistonmaster.stackanvil.camera.CameraAimAssistTargeting.Candidate;
@@ -70,6 +71,11 @@ final class BedrockAimSelection {
     private volatile Target target;
 
     record Target(UserConnection user, Position3f point, BedrockActorAim.Actor actor, BlockHitResult block, CameraAimAssistBlocks.Hit surface) {
+        Angles steering(final UserConnection connection, final String camera, final int scheme, final Vector origin, final Angles current) {
+            if (connection != this.user || !CameraAimAssistControls.allowsInteraction(camera, scheme)) return null;
+            return CameraAimAssistFrame.interaction(current, origin, new Vector(this.point.x(), this.point.y(), this.point.z()));
+        }
+
         boolean remainsSelectable(final CameraAimAssistBlocks.World world) {
             if (this.surface == null || this.surface.liquid()) return false;
             final var cell = this.surface.cell();
@@ -124,6 +130,15 @@ final class BedrockAimSelection {
         if (selected.surface.liquid() && visible.getType() == HitResult.Type.MISS
                 && this.world.level.getFluidState(hit.getBlockPos()).isSource()) return hit;
         return visible.getType() == HitResult.Type.BLOCK && visible.getBlockPos().equals(hit.getBlockPos()) ? hit : original;
+    }
+
+    Angles steering(final LocalPlayer player, final String camera, final int scheme) {
+        final Target selected = this.target;
+        if (selected == null || this.world == null || this.world.level != player.level()
+                || !(player.connection.getConnection() instanceof IConnection connection)) return null;
+        final var input = new PlayerInput(player, this.world.level);
+        return selected.steering(connection.viaFabricPlus$getUserConnection(), camera, scheme, input.position(),
+                new Angles(player.getXRot(), player.getYRot()));
     }
 
     Position3f target(final UserConnection user) {

@@ -21,6 +21,9 @@
 
 package com.viaversion.viafabricplus.bedrock.camera;
 
+import com.viaversion.viaversion.api.connection.UserConnection;
+import net.raphimc.viabedrock.api.model.CameraAimAssistFrame.Angles;
+import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.pistonmaster.stackanvil.camera.CameraAimAssistBlocks;
 import net.pistonmaster.stackanvil.camera.CameraAimAssistBlocks.Block;
 import net.pistonmaster.stackanvil.camera.CameraAimAssistFrustum;
@@ -50,6 +53,20 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.*;
 
 class BedrockAimSelectionTest {
+    @Test
+    void onlyMatchingDetachedControlsTurnThePlayerTowardTheSelectedPoint() {
+        final var user = mock(UserConnection.class);
+        final var target = new BedrockAimSelection.Target(user, new Position3f(7, 8, 9), null, null, null);
+        final var origin = new Vector(4, 5, 9);
+        final var current = new Angles(0, 25);
+        final var turn = target.steering(user, "minecraft:follow_orbit", 1, origin, current);
+        assertEquals(-45F, turn.pitch(), .0001F);
+        assertEquals(-90F, turn.yaw(), .0001F);
+        assertNull(target.steering(user, "minecraft:follow_orbit", 2, origin, current));
+        assertNull(target.steering(user, "minecraft:first_person", 1, origin, current));
+        assertNull(target.steering(mock(UserConnection.class), "minecraft:free", 1, origin, current));
+    }
+
 
     @Test
     void switchingBackToAnAllowedPresetKeepsTheHeldItemsActorExclusionUntilRemoval() {

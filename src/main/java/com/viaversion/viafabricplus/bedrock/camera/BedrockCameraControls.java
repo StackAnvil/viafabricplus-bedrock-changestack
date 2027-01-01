@@ -98,12 +98,21 @@ public final class BedrockCameraControls {
         if (!pointer) POINTER.reset();
         if (view == null || view.controlScheme() == null || player.isPassenger()) return keys;
         final var scheme = Control_Scheme.getByValue(view.controlScheme());
-        if (scheme == null || scheme == Control_Scheme.locked_player_relative_strafe) return keys;
+        if (scheme == null) return keys;
+        final var assisted = BedrockCameraAimAssist.steering(player, view);
+        if (assisted != null) {
+            PhysicalReplayContext.applyInputRotation(() -> {
+                player.setXRot(assisted.pitch());
+                player.setYRot(assisted.yaw());
+                player.setYHeadRot(assisted.yaw());
+            });
+        }
+        if (scheme == Control_Scheme.locked_player_relative_strafe) return keys;
         final CameraPose pose = BedrockCameraPosition.detachedView();
         final float cameraYaw = pose == null ? player.getYRot() : 180F - pose.orientation().angles().y() / CameraPose.DEGREES;
         final var input = new Position2f(keys.x, keys.y);
         // Detached steering turns the actor. The camera lock still blocks manual camera rotation.
-        if (pose != null || BedrockInputPermissions.current().allows(PlayerInputPermissions.Control.CAMERA)) {
+        if (assisted == null && (pose != null || BedrockInputPermissions.current().allows(PlayerInputPermissions.Control.CAMERA))) {
             final float yaw;
             if (pointer) {
                 samplePointer();
