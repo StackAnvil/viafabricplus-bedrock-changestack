@@ -147,6 +147,7 @@ import com.viaversion.viafabricplus.bedrock.screen.BedrockCommandBlockScreen;
 import com.viaversion.viafabricplus.bedrock.screen.BedrockProfileRequestScreen;
 import com.viaversion.viafabricplus.bedrock.screen.BlockEditorOpenPayload;
 import com.viaversion.viafabricplus.bedrock.screen.CommandBlockEditPayload;
+import com.viaversion.viafabricplus.bedrock.screen.BookMovesPayload;
 import com.viaversion.viafabricplus.bedrock.screen.StructureBlockSettingsPayload;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeMatchmakingExit;
 import com.viaversion.viafabricplus.bedrock.screen.CommandMinecartEditPayload;
@@ -314,6 +315,7 @@ public final class ViaFabricPlusBedrock implements ViaFabricPlusEntrypoint {
         BedrockActorUse.register();
         PayloadTypeRegistry.serverboundPlay().register(CommandBlockEditPayload.TYPE, CommandBlockEditPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(CommandMinecartEditPayload.TYPE, CommandMinecartEditPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(BookMovesPayload.TYPE, BookMovesPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(StructureBlockSettingsPayload.TYPE, StructureBlockSettingsPayload.CODEC);
         BedrockCommandBlockScreen.register();
         BedrockProfileRequestScreen.register();

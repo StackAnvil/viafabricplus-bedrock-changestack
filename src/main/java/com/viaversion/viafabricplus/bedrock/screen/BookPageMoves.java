@@ -1,0 +1,62 @@
+/*
+ * This file is part of ViaFabricPlus Bedrock - https://github.com/ViaVersionAddons/viafabricplus-bedrock
+ * Copyright (C) 2021-2026 the original authors
+ *                         - Florian Reuth <git@florianreuth.de>
+ *                         - RK_01/RaphiMC
+ * Copyright (C) 2023-2026 ViaVersion and contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+package com.viaversion.viafabricplus.bedrock.screen;
+
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
+import net.minecraft.network.protocol.game.ServerboundEditBookPacket;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/** Keep moves local to the editor until the player saves or signs the book. */
+public final class BookPageMoves {
+    static final int MAX_MOVES = 4096;
+
+    private final int originalCount;
+    private final List<Byte> moves = new ArrayList<>();
+
+    public BookPageMoves(final int originalCount) {
+        this.originalCount = originalCount;
+    }
+
+    public boolean canSwap(final int left) {
+        return left >= 0 && left < this.originalCount - 1
+                && (this.moves.size() < MAX_MOVES || this.moves.getLast() == left);
+    }
+
+    public void swap(final List<String> pages, final int left) {
+        if (!this.canSwap(left) || left + 1 >= pages.size()) throw new IllegalArgumentException("Invalid book page move");
+        Collections.swap(pages, left, left + 1);
+        if (!this.moves.isEmpty() && this.moves.getLast() == left) {
+            this.moves.removeLast();
+        } else {
+            this.moves.add((byte) left);
+        }
+    }
+
+    public Packet<?> withMoves(final Packet<?> packet) {
+        if (this.moves.isEmpty() || !(packet instanceof ServerboundEditBookPacket save)) return packet;
+        return new ServerboundCustomPayloadPacket(new BookMovesPayload(this.originalCount, this.moves, save));
+    }
+}

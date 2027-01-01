@@ -1,4 +1,6 @@
 {
+  "book.viafabricplus.move_left": "Move page left",
+  "book.viafabricplus.move_right": "Move page right",
   "permissions.viafabricplus.unlock": "Unlock World Settings",
   "permissions.viafabricplus.locked": "Settings Locked",
   "permissions.viafabricplus.enable": "Activate Cheats",

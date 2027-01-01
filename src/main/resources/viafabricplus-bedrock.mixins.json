@@ -337,6 +337,8 @@
     "features.block.MixinSignText",
     "features.inventory.MixinBedrockCommandBlockScreen",
     "features.inventory.MixinBedrockJigsawScreen",
+    "features.inventory.MixinBedrockBookEditScreen",
+    "features.inventory.MixinBedrockBookSignScreen",
     "features.inventory.MixinBedrockStructureBlockScreen",
     "features.inventory.MixinBedrockCommandMinecartScreen",
     "features.block.MixinBedrockMovingPistonBlock",
