@@ -145,9 +145,45 @@ final class BedrockSoundPlaybackTest {
         assertTrue(state.resolved(request(state, "pack.next"), music));
     }
 
+    @Test
+    void musicStopUsesThePackCategoryEvenIfTheJavaFallbackIsMusic() {
+        final var state = new BedrockSoundPlayback.State();
+        final var decoding = request(state, "pack.pending", SoundSource.MUSIC);
+        final var ready = request(state, "pack.ready", SoundSource.MUSIC);
+        final var effect = resolved("block");
+        assertTrue(state.resolved(ready, effect));
+
+        state.stop(new SoundPlaybackMessage.Stop("", false, true));
+
+        assertTrue(state.resolved(decoding, effect));
+        assertTrue(BedrockSoundPlayback.current(state, 0, 0, ready));
+    }
+
+    @Test
+    void musicFlagAlsoStopsTheNamedEffectOrAllEffects() {
+        final var state = new BedrockSoundPlayback.State();
+        final var named = request(state, "pack.named");
+        final var other = request(state, "pack.other");
+        final var music = request(state, "pack.music");
+
+        state.stop(new SoundPlaybackMessage.Stop("pack.named", false, true));
+
+        assertFalse(state.resolved(music, resolved("music")));
+        assertFalse(BedrockSoundPlayback.current(state, 0, 0, named));
+        assertTrue(state.resolved(other, resolved("block")));
+        state.stop(new SoundPlaybackMessage.Stop("", true, true));
+        assertFalse(BedrockSoundPlayback.current(state, 0, 0, other));
+        assertTrue(state.resolved(request(state, "pack.next"), resolved("music")));
+    }
+
     private static BedrockSoundPlayback.ServerRequest request(final BedrockSoundPlayback.State state, final String name) {
+        return request(state, name, SoundSource.MASTER);
+    }
+
+    private static BedrockSoundPlayback.ServerRequest request(final BedrockSoundPlayback.State state, final String name,
+                                                              final SoundSource fallback) {
         final var sound = new PlaySound(name, new BlockPosition(0, 0, 0), 1, 1, 0, true, null, null, null, null);
-        final var request = new BedrockSoundPlayback.ServerRequest(new SoundPlaybackMessage.Play(sound, "", SoundSource.MASTER.ordinal()));
+        final var request = new BedrockSoundPlayback.ServerRequest(new SoundPlaybackMessage.Play(sound, "", fallback.ordinal()));
         state.register(request);
         return request;
     }

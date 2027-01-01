@@ -355,6 +355,11 @@ public final class BedrockSoundPlayback {
         private ScheduledFuture<?> pendingStart;
         private int reservedBytes;
 
+        private boolean isMusic() {
+            // The mapped Java category applies only if the pack lookup falls back to Java.
+            return this.music || this.sound != null && this.sound.event().category().equals("music");
+        }
+
         ServerRequest(final SoundPlaybackMessage.Play play) {
             this(play, System.nanoTime());
         }
@@ -640,7 +645,7 @@ public final class BedrockSoundPlayback {
             // Publish the pack category before checking the counter. A later stop can then
             // find this request even while it waits for an audio channel.
             request.sound = sound;
-            if (request.musicGeneration != this.musicStops.get() && sound.event().category().equals("music")) {
+            if (request.musicGeneration != this.musicStops.get() && request.isMusic()) {
                 cancel(this, request);
             }
             return !request.cancelled;
@@ -650,8 +655,7 @@ public final class BedrockSoundPlayback {
             if (stop.music()) this.musicStops.incrementAndGet();
             this.requests.forEach(request -> {
                 if (stop.all() || request.play.sound().name().equals(stop.name())
-                        || stop.music() && (request.play.category() == SoundSource.MUSIC.ordinal()
-                        || request.sound != null && request.sound.event().category().equals("music"))) cancel(this, request);
+                        || stop.music() && request.isMusic()) cancel(this, request);
             });
         }
     }
