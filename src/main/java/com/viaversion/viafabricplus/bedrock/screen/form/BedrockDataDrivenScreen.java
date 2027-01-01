@@ -1030,6 +1030,10 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
 
     @Override
     public boolean keyPressed(final KeyEvent event) {
+        if (this.getFocused() instanceof EditBox && (event.isEscape() || event.isConfirmation())) {
+            this.setFocused(null);
+            return true;
+        }
         // OreUI's close button also answers E unless an input has focus.
         if (event.key() == InputConstants.KEY_E && !(this.getFocused() instanceof EditBox) && this.state.form().close() != null) {
             this.press(this.state.form().close(), true);

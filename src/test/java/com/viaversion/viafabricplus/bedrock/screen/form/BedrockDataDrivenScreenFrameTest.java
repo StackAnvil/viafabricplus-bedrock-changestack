@@ -21,13 +21,16 @@
 
 package com.viaversion.viafabricplus.bedrock.screen.form;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.viaversion.viafabricplus.bedrock.MinecraftFixture;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
@@ -76,6 +79,26 @@ class BedrockDataDrivenScreenFrameTest {
         // Minecraft.setScreenAndShow draws one frame without the level, which flashed black behind the screen.
         verify(lab.game(), never()).setScreenAndShow(any());
         verify(lab.listener(), never()).send(any());
+    }
+
+    @Test
+    void escapeAndEnterLeaveTheInputBeforeEscapeClosesTheForm() throws Exception {
+        final Lab lab = lab();
+        final var close = new DataDrivenScreenUi.Binding("minecraft", "custom_form_data_5", "closeButton.onClick");
+        try (final var singleton = MinecraftFixture.use(lab.game())) {
+            BedrockDataDrivenScreens.accept(lab.listener(), new DataDrivenScreenMessage(5, 0,
+                new DataDrivenScreenUi.Form("Game Settings", List.of(), close)));
+            final var screen = (BedrockDataDrivenScreen) lab.shown().get();
+            for (final int key : List.of(InputConstants.KEY_ESCAPE, InputConstants.KEY_RETURN, InputConstants.KEY_NUMPADENTER)) {
+                screen.setFocused(mock(EditBox.class));
+                assertTrue(screen.keyPressed(new KeyEvent(key, 0, 0, false)));
+                assertSame(screen, lab.shown().get());
+                assertNull(screen.getFocused());
+                verify(lab.listener(), never()).send(any());
+            }
+            assertTrue(screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0, false)));
+            assertNull(lab.shown().get());
+        }
     }
 
     @Test
