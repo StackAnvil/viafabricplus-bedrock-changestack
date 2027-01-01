@@ -297,7 +297,7 @@ public final class BedrockSoundPlayback {
             else if (event instanceof SoundUpdate.Fade fade) request.envelope.fade(fade.duration(), fade.targetVolume(), System.nanoTime());
             else if (event instanceof SoundUpdate.Pitch pitch) {
                 if (!Float.isFinite(pitch.pitch()) || pitch.pitch() <= 0) return;
-                channel.setPitch(pitch.pitch() * request.sound.selection().sample().pitch());
+                channel.setPitch(pitch.pitch());
             } else if (event instanceof SoundUpdate.Pause) {
                 request.paused = true;
                 channel.pause();
@@ -311,7 +311,7 @@ public final class BedrockSoundPlayback {
                 channel.stop();
                 ((MixinBedrockChannel) channel).viaFabricPlusBedrock$removeProcessedBuffers();
                 request.stream.close();
-                request.stream = new BedrockPcmStream(audio.pcm(), request.stream.getFormat(), loops, seek.seconds());
+                request.stream = BedrockPcmStream.seek(audio.pcm(), request.stream.getFormat(), loops, seek.seconds());
                 channel.attachBufferStream(request.stream);
                 channel.play();
                 if (request.paused || state.paused && !state.pauseExceptions.contains(request.voice.category)) channel.pause();
@@ -445,11 +445,11 @@ public final class BedrockSoundPlayback {
                 if (event instanceof SoundUpdate.Pause) clock.paused(true);
                 else if (event instanceof SoundUpdate.Resume) clock.paused(false);
                 else if (event instanceof SoundUpdate.Pitch change && Float.isFinite(change.pitch()) && change.pitch() > 0) {
-                    clock.pitch(change.pitch() * selection.sample().pitch());
+                    clock.pitch(change.pitch());
                 } else if (event instanceof SoundUpdate.Seek seek && valid(seek.seconds())) {
                     this.stream.catchUp(clock.drain());
                     if (this.stream.finished()) break;
-                    this.stream = new BedrockPcmStream(pcm, format, this.stream.remainingLoops(0), seek.seconds());
+                    this.stream = BedrockPcmStream.seek(pcm, format, this.stream.remainingLoops(0), seek.seconds());
                 } else if (event instanceof SoundUpdate.Volume volume && valid(volume.volume())) {
                     this.envelope.set(volume.volume());
                 } else if (event instanceof SoundUpdate.Fade fade && valid(fade.duration()) && valid(fade.targetVolume())) {

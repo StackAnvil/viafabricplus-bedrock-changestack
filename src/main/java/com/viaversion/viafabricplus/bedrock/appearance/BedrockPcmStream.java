@@ -26,10 +26,19 @@ import net.pistonmaster.stackanvil.audio.PcmPlayback;
 import net.minecraft.client.sounds.AudioStream;
 
 import javax.sound.sampled.AudioFormat;
+import java.time.Duration;
 
 public final class BedrockPcmStream extends PcmPlayback implements AudioStream {
 
     BedrockPcmStream(final byte[] pcm, final AudioFormat format, final int loops, final float offset) {
         super(pcm, format, loops, offset);
+    }
+
+    private BedrockPcmStream(final byte[] pcm, final AudioFormat format, final int loops, final Duration offset) {
+        super(pcm, format, loops, offset);
+    }
+
+    static BedrockPcmStream seek(final byte[] pcm, final AudioFormat format, final int loops, final float seconds) {
+        return new BedrockPcmStream(pcm, format, loops, Duration.ofMillis((long) (seconds * 1000F)));
     }
 }

@@ -97,6 +97,24 @@ final class BedrockSoundPlaybackTest {
     }
 
     @Test
+    void queuedPitchReplacesTheResolvedPitchWithoutRepeatingTheSampleMultiplier() {
+        final var selection = new BedrockSoundEvent.Selection(
+                new BedrockSoundEvent.Sample("effect", 1, .5F, 1, false, false, true, true), 1, .5F, false);
+        final var request = scheduled(0F, 0);
+        request.enqueue(new SoundUpdate.Pitch(1.5F), 0);
+        assertEquals(1.5F, request.prepare(PCM, FORMAT, selection, 250_000_000L));
+        assertEquals(5, request.stream.read(2).get());
+    }
+
+    @Test
+    void queuedSeekDropsSubmillisecondTimeBeforeSelectingTheFrame() {
+        final var request = packet(1, 0L);
+        request.enqueue(new SoundUpdate.Seek(.0019F), 0);
+        request.prepare(PCM, new AudioFormat(4000, 16, 1, true, false), SELECTION, 0);
+        assertEquals(5, request.stream.read(2).get());
+    }
+
+    @Test
     void loudRequestsKeepTheirExtendedReachButUseUnitPlaybackGain() {
         final var request = packet(2, null);
         assertTrue(request.source.passesListenerRange(24, 0, 0));
