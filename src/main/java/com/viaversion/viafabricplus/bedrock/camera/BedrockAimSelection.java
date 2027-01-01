@@ -361,7 +361,7 @@ final class BedrockAimSelection {
             final int x = pos.getX(), y = pos.getY(), z = pos.getZ();
             final String id = BuiltInRegistries.BLOCK.getKey(fluid.createLegacyBlock().getBlock()).toString();
             return this.policy.block(id, BedrockAimBlockTags.of(id),
-                    new Box(x, y, z, x + 1, y + (fluid.isSource() ? 1F : fluid.getHeight(this.level, pos)), z + 1), true, fluid.isSource() ? 0 : 1);
+                    new Box(x, y, z, x + 1, y + 1, z + 1), true, fluid.isSource() ? 0 : 1);
         }
     }
 }

@@ -45,6 +45,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LiquidBlock;
 import net.raphimc.viabedrock.api.model.CameraAimAssistMessage.Binding;
 import net.raphimc.viabedrock.api.model.CameraAimAssistPolicies;
 import net.raphimc.viabedrock.protocol.model.CameraAimAssistRegistry.ActorKey;
@@ -250,6 +251,15 @@ class BedrockAimSelectionTest {
         final var hit = new BedrockAimSelection.Completed(null, frustum, aim.capture(2, frustum, true, world), List.of()).select(false, false);
         assertEquals(water, hit.block().getBlockPos());
         assertEquals(110F, hit.point().y());
+
+        when(level.getBlockState(water)).thenReturn(Blocks.WATER.defaultBlockState().setValue(LiquidBlock.LEVEL, 6));
+        final var flow = new BedrockAimSelection();
+        flow.capture(1, frustum, true, world);
+        final var stream = new BedrockAimSelection.Completed(null, frustum, flow.capture(2, frustum, true, world), List.of()).select(false, false);
+        assertEquals(hit.point(), stream.point());
+        assertTrue(stream.surface().nonzeroLiquidDepth());
+
+
         aim.capture(3, frustum, false, world);
         assertNull(new BedrockAimSelection.Completed(null, frustum, aim.capture(4, frustum, false, world), List.of()).select(false, false));
     }
