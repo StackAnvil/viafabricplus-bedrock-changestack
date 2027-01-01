@@ -23,6 +23,15 @@ package com.viaversion.viafabricplus.bedrock.camera;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import static org.mockito.Mockito.*;
+
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiImages;
+import net.minecraft.SharedConstants;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.Bootstrap;
+import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import org.junit.jupiter.api.Test;
 
 final class BedrockCameraItemTest {
@@ -35,6 +44,21 @@ final class BedrockCameraItemTest {
         assertEquals(1F, camera.advance(true, false, 900_000_000L).photo());
         assertEquals(0.666F, camera.advance(true, false, 1_600_000_000L).photo(), 0.001F);
         assertEquals(BedrockCameraItem.Frame.EMPTY, camera.advance(true, false, 1_800_000_000L));
+    }
+
+    @Test
+    void photoUsesTheWholePackFrameAndPreservesOpacityWhileSliding() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        final var images = mock(NativeUiImages.class);
+        final var graphics = mock(GuiGraphicsExtractor.class);
+        final var id = Identifier.parse(JsonUiProgram.textureId("textures/ui/screenshot_frame.png"));
+        when(images.optionalImage(id.toString())).thenReturn(new NativeUiImages.Image(id, 160, 80, new Object()));
+
+        BedrockCameraItem.drawPhoto(graphics, images, 640, 360, 1F, 0xFF000000);
+        verify(graphics).blit(GuiPipeline.TEXTURED, id, 176, 50, 0, 0, 288, 288, 160, 80, 160, 80, 0xFFFFFFFF);
+        BedrockCameraItem.drawPhoto(graphics, images, 640, 360, 0.5F, 0x80000000);
+        verify(graphics).blit(GuiPipeline.TEXTURED, id, 176, 230, 0, 0, 288, 468, 160, 80, 160, 80, 0x80FFFFFF);
     }
 
     @Test
