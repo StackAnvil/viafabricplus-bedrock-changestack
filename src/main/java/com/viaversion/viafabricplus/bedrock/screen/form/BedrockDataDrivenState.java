@@ -33,6 +33,7 @@ import net.raphimc.viabedrock.api.resourcepack.ui.DataDrivenScreenUi;
  */
 final class BedrockDataDrivenState {
     private final FieldEdits<DataDrivenScreenUi.Binding, DataDrivenScreenUi.Form> state;
+    private DataDrivenScreenUi.Dropdown open;
 
     BedrockDataDrivenState(final DataDrivenScreenMessage message) {
         this.state = new FieldEdits<>(message.screen(), message.form(), message.acknowledged());
@@ -43,7 +44,41 @@ final class BedrockDataDrivenState {
     DataDrivenScreenUi.Form form() { return this.state.form(); }
 
     boolean update(final DataDrivenScreenMessage message) {
-        return this.state.update(message.screen(), message.form(), message.acknowledged());
+        final var previous = this.form();
+        if (!this.state.update(message.screen(), message.form(), message.acknowledged())) return false;
+        if (this.open != null) this.open = this.refreshedDropdown(previous);
+        return true;
+    }
+
+    void openDropdown(final DataDrivenScreenUi.Dropdown dropdown) {
+        this.open = dropdown;
+    }
+
+    DataDrivenScreenUi.Dropdown openDropdown() {
+        return this.open;
+    }
+
+    // Distinct menus can share a setter. Never guess which one survived a refresh.
+    private DataDrivenScreenUi.Dropdown refreshedDropdown(final DataDrivenScreenUi.Form previous) {
+        final var before = previous.controls();
+        final var after = this.form().controls();
+        int matches = 0;
+        for (int i = 0; i < before.size(); i++) {
+            if (before.get(i) instanceof DataDrivenScreenUi.Dropdown dropdown && this.open.binding().equals(dropdown.binding())) {
+                matches++;
+                if (dropdown == this.open && i < after.size() && dropdown.equals(after.get(i))) {
+                    return (DataDrivenScreenUi.Dropdown) after.get(i);
+                }
+            }
+        }
+        if (matches != 1) return null;
+        DataDrivenScreenUi.Dropdown match = null;
+        for (final var control : after) {
+            if (!(control instanceof DataDrivenScreenUi.Dropdown dropdown) || !this.open.binding().equals(dropdown.binding())) continue;
+            if (match != null) return null;
+            match = dropdown;
+        }
+        return match == null || match.disabled() || match.options().isEmpty() ? null : match;
     }
 
     long edit(final DataDrivenScreenUi.Binding binding, final Object value) {

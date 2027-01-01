@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 class BedrockDataDrivenStateTest {
     private static final DataDrivenScreenUi.Binding NAME = new DataDrivenScreenUi.Binding("minecraft", "form", "layout[0].text");
@@ -35,6 +36,25 @@ class BedrockDataDrivenStateTest {
     private static DataDrivenScreenMessage message(final long acknowledged, final String name, final String title) {
         return new DataDrivenScreenMessage(4, acknowledged, new DataDrivenScreenUi.Form(title,
             List.of(new DataDrivenScreenUi.TextField("Name", "", NAME, name, false)), null));
+    }
+
+    @Test
+    void sharedSettersKeepSeparateMenusAndHiddenMenusStayClosedWhenRestored() {
+        final var binding = new DataDrivenScreenUi.Binding("minecraft", "form", "direction");
+        final var first = new DataDrivenScreenUi.Dropdown("Land", "", binding, 1,
+            List.of(new DataDrivenScreenUi.Option("Forest", 1)), false);
+        final var second = new DataDrivenScreenUi.Dropdown("Sea", "", binding, 1,
+            List.of(new DataDrivenScreenUi.Option("Docks", 1)), false);
+        final var form = new DataDrivenScreenUi.Form("Travel", List.of(first, second), null);
+        final var state = new BedrockDataDrivenState(new DataDrivenScreenMessage(4, 0, form));
+        state.openDropdown(second);
+        state.update(new DataDrivenScreenMessage(4, 0, form));
+        assertEquals("Docks", state.openDropdown().options().getFirst().label());
+
+        state.update(new DataDrivenScreenMessage(4, 1, new DataDrivenScreenUi.Form("Travel", List.of(first), null)));
+        assertNull(state.openDropdown());
+        state.update(new DataDrivenScreenMessage(4, 2, form));
+        assertNull(state.openDropdown());
     }
 
     @Test

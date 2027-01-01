@@ -71,7 +71,6 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
     private NativeUiImages packImages;
     private float scroll, scrollMaximum, scrollShrink;
     private Slider dragging;
-    private DataDrivenScreenUi.Binding open;
     private Box openBox;
     private float menuScroll, menuMaximum;
     private MenuRail menuRail;
@@ -107,6 +106,7 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
 
     void update(final DataDrivenScreenMessage message) {
         if (!this.state.update(message)) return;
+        this.resetTargets();
         this.syncFields();
         if (this.dragging != null) this.dragging = this.currentSlider(this.dragging.slider().binding(), this.dragging.box());
     }
@@ -184,8 +184,8 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
 
     @Override
     public void onClose() {
-        if (this.open != null) {
-            this.open = null;
+        if (this.state.openDropdown() != null) {
+            this.dismissDropdown();
             return;
         }
         // Native Escape presses Form.CloseButton: its closeAction update, then ClientCanceled. A screen without one,
@@ -259,6 +259,7 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
         final var style = this.style();
         final var form = this.state.form();
         this.hits.clear();
+        this.openBox = null;
         fill(graphics, 0, 0, this.uiWidth, this.uiHeight, style.layoutBackground());
         final float panelWidth = Math.min(BedrockDataDrivenStyle.PANEL_WIDTH, this.uiWidth);
         final float[] padding = style.panelPadding();
@@ -285,7 +286,7 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
             graphics.disableScissor();
         }
         if (form.close() != null) this.closeButton(pass, form.close(), panelX + panelWidth, panelY);
-        if (this.open != null) this.openDropdown(pass);
+        if (this.state.openDropdown() != null) this.openDropdown(pass);
     }
 
     /**
@@ -816,25 +817,33 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
         OreUiImages.image(graphics, this.images.named(BedrockDataDrivenStyle.CHEVRON_IMAGE), chevronX, chevronY, chevronX + 7, chevronY + 4,
             BedrockDataDrivenStyle.SECONDARY_TEXT);
         if (enabled) {
-            final var binding = dropdown.binding();
             this.hits.add(new Hit(control, pass.clip(), () -> {
-                this.open = binding.equals(this.open) ? null : binding;
-                this.openBox = control;
+                this.resetTargets();
+                this.state.openDropdown(dropdown);
                 this.menuScroll = 0;
-                this.menuRail = null;
             }));
-            if (binding.equals(this.open)) this.openBox = control;
+            if (dropdown == this.state.openDropdown()) this.openBox = control;
         }
         return height;
     }
 
-    private void openDropdown(final Pass pass) {
-        final DataDrivenScreenUi.Dropdown dropdown = this.state.form().controls().stream()
-            .filter(DataDrivenScreenUi.Dropdown.class::isInstance).map(DataDrivenScreenUi.Dropdown.class::cast)
-            .filter(candidate -> this.open.equals(candidate.binding()) && !candidate.disabled()).findFirst().orElse(null);
+    private void resetTargets() {
+        this.hits.clear();
+        this.pressed = null;
         this.menuRail = null;
-        if (dropdown == null || dropdown.options().isEmpty() || this.openBox == null) {
-            this.open = null;
+        this.draggingMenu = false;
+    }
+
+    private void dismissDropdown() {
+        this.state.openDropdown(null);
+        this.resetTargets();
+    }
+
+    private void openDropdown(final Pass pass) {
+        final var dropdown = this.state.openDropdown();
+        this.menuRail = null;
+        if (this.openBox == null) {
+            this.dismissDropdown();
             return;
         }
         final var graphics = pass.graphics();
@@ -871,7 +880,7 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
                 }
                 final var binding = dropdown.binding();
                 this.hits.add(new Hit(box, new Box(x, top, width, listHeight), () -> {
-                    this.open = null;
+                    this.dismissDropdown();
                     this.set(binding, option.value());
                 }));
             }
@@ -883,7 +892,7 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
             this.menuRail = this.scrollbar(graphics, x + width, top, listHeight, content, this.menuScroll / this.menuMaximum);
         }
         // Any other click closes the list.
-        this.hits.addFirst(new Hit(new Box(0, 0, this.uiWidth, this.uiHeight), null, () -> this.open = null));
+        this.hits.addFirst(new Hit(new Box(0, 0, this.uiWidth, this.uiHeight), null, this::dismissDropdown));
     }
 
     /**
@@ -961,7 +970,7 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
     public boolean mouseClicked(final MouseButtonEvent javaEvent, final boolean doubleClick) {
         if (javaEvent.button() != InputConstants.MOUSE_BUTTON_LEFT) return false;
         final MouseButtonEvent event = this.local(javaEvent);
-        if (this.open != null && this.menuRail != null && this.menuRail.track().contains(event.x(), event.y())) {
+        if (this.state.openDropdown() != null && this.menuRail != null && this.menuRail.track().contains(event.x(), event.y())) {
             final float offset = (float) event.y() - this.menuRail.thumbTop();
             final float height = this.menuRail.thumbHeight();
             this.grabOffset = offset >= 0 && offset < height ? offset : height / 2;
@@ -989,7 +998,7 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
 
     @Override
     public boolean mouseDragged(final MouseButtonEvent event, final double dragX, final double dragY) {
-        if (this.draggingMenu && this.open != null && this.menuRail != null) {
+        if (this.draggingMenu && this.state.openDropdown() != null && this.menuRail != null) {
             this.menuScroll = this.menuRail.position(this.local(event).y(), this.grabOffset) * this.menuMaximum;
             return true;
         }
@@ -1011,7 +1020,7 @@ final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy 
 
     @Override
     public boolean mouseScrolled(final double x, final double y, final double horizontal, final double vertical) {
-        if (this.open != null) {
+        if (this.state.openDropdown() != null) {
             this.menuScroll = Math.clamp(this.menuScroll - (float) vertical * 18F, 0, this.menuMaximum);
         } else {
             this.scroll = Math.clamp(this.scroll - (float) vertical * 18F, 0, this.scrollMaximum);
