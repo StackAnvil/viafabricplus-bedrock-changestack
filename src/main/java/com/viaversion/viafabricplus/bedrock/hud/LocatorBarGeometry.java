@@ -69,7 +69,7 @@ final class LocatorBarGeometry {
         // The classic locator keeps its center when spectator mode narrows the bar.
         // Riding controls use their own origin.
         final var locatorBounds = new NativeUiLayout.Rect(fallback.x() + 0.5F, fallback.y(), width, fallback.height());
-        final var defaults = new Geometry(locatorBounds, 1F, borders, List.of(
+        final var defaults = new Geometry(locatorBounds, inputs.locator() ? 1F : 0F, borders, List.of(
                 new Riding(fallback, 1F, false, inputs.locator()), new Riding(fallback, 1F, true, inputs.locator())), false);
         if (inputs.program() == null || !inputs.program().customizes("ui/hud_screen.json")) return defaults;
         final var bindings = new HudFactoryUi("", "", Map.of(
@@ -97,8 +97,8 @@ final class LocatorBarGeometry {
             final var hotbars = new ArrayList<NativeUiScene.Node>();
             collectControls(box, 1F, riding, hotbars);
             // An empty hotbar can reserve space for a custom HUD. Another visible branch may still draw slots.
-            final boolean spacer = !hotbars.isEmpty() && hotbars.stream().allMatch(LocatorBarGeometry::spacer);
             final var locator = locator(box);
+            final boolean spacer = hotbars.isEmpty() ? locator != null : hotbars.stream().allMatch(LocatorBarGeometry::spacer);
             if (locator == null) return new Geometry(new NativeUiLayout.Rect(0, 0, 0, 0), 0F, borders, List.copyOf(riding), spacer);
             final var rect = locator.bounds();
             final float alpha = Math.clamp(locator.node().number("alpha", 1F), 0F, 1F);
@@ -212,7 +212,11 @@ final class LocatorBarGeometry {
     }
 
     record Riding(NativeUiLayout.Rect bounds, float alpha, boolean dash, boolean replaced) {}
-    record Geometry(NativeUiLayout.Rect bounds, float alpha, Borders borders, List<Riding> riding, boolean hotbarSpacer) {}
+    record Geometry(NativeUiLayout.Rect bounds, float alpha, Borders borders, List<Riding> riding, boolean hotbarSpacer) {
+        boolean visible() {
+            return bounds.width() > 0 && bounds.height() > 0 && alpha > 0;
+        }
+    }
 
     record Borders(float left, float top, float right, float bottom, float baseWidth, float baseHeight) {
         private static final Borders DEFAULT = new Borders(5, 1, 5, 1, 0, 0);

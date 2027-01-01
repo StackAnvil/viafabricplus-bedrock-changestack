@@ -103,10 +103,15 @@ public final class BedrockLocatorBar {
         return drawn;
     }
 
-    public static void background(final GuiGraphicsExtractor graphics) {
-        final var geometry = geometry(graphics, true);
+    public static boolean independentLocator(final GuiGraphicsExtractor graphics) {
+        return FeelFeature.NATIVE_LOCATOR.enabled() && BedrockUiContext.currentProgram() != null
+                && geometry(graphics, false).visible() && IMAGES.hasBackground();
+    }
+
+    public static void background(final GuiGraphicsExtractor graphics, final boolean locator) {
+        final var geometry = geometry(graphics, locator);
         final var bounds = geometry.bounds();
-        if (bounds.width() > 0 && bounds.height() > 0 && geometry.alpha() > 0) {
+        if (geometry.visible()) {
             IMAGES.background(graphics, bounds.x(), bounds.y(), bounds.width(), bounds.height(), geometry.alpha(),
                     geometry.borders());
         }
@@ -123,7 +128,8 @@ public final class BedrockLocatorBar {
                 graphics.guiWidth(), graphics.guiHeight(), locator, creative);
     }
 
-    public static void icons(final GuiGraphicsExtractor graphics, final DeltaTracker delta) {
+    public static void icons(final GuiGraphicsExtractor graphics, final boolean locator) {
+        final var delta = graphics.deltaTracker();
         final var snapshot = SESSION.snapshot();
         final var minecraft = Minecraft.getInstance();
         if (snapshot == null || minecraft.level == null || minecraft.player == null) return;
@@ -135,7 +141,7 @@ public final class BedrockLocatorBar {
         final float elapsed = previousFrame == 0 ? 0 : (now - previousFrame) / 1_000_000_000F;
         previousFrame = now;
         final float arrowOffset = (now - ANIMATION_START) / 1_000_000_000F % 0.7F > 0.45F ? 1.5F : 0.5F;
-        final var geometry = geometry(graphics, true);
+        final var geometry = geometry(graphics, locator);
         final var bounds = geometry.bounds();
         final float alpha = geometry.alpha();
         final float barHeight = bounds.height();

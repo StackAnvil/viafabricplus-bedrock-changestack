@@ -58,6 +58,12 @@ final class LocatorBarGeometryTest {
         assertEquals(new LocatorBarGeometry.Borders(3, 2, 4, 1, 160, 12), visible.borders());
         assertEquals(0, geometry.geometry(program, false, 320, 180).bounds().width());
         assertTrue(visible.riding().isEmpty());
+        // The pack binds the control to spectator mode alone, even without the stock locator slot.
+        final var unbound = geometry.geometry(program, true, 320, 180, false, false);
+        assertTrue(unbound.visible());
+        assertTrue(unbound.hotbarSpacer());
+        assertFalse(geometry.geometry(program, false, 320, 180, false, false).visible());
+        assertFalse(geometry.geometry(null, true, 320, 180, false, false).visible());
         final var riding = geometry.geometry(program, false, 320, 180, false, false).riding().getFirst();
         assertEquals(123, riding.bounds().width());
         assertEquals(.4F, riding.alpha(), .0001F);

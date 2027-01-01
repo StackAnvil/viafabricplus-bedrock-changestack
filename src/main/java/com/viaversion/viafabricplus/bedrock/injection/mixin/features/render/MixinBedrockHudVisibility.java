@@ -116,7 +116,7 @@ public abstract class MixinBedrockHudVisibility {
     private void hideHotbar(final GuiGraphicsExtractor graphics, final CallbackInfo ci) {
         if (BedrockHudVisibility.hidden(HudElement.HotBar)
                 || BedrockInputPermissions.isBedrockConnection() && FeelFeature.NATIVE_HOTBAR.enabled()
-                && BedrockLocatorBar.hotbarSpacer(graphics, this.contextualInfoBar != null && this.contextualInfoBar.getSecond() instanceof LocatorBar))
+                && BedrockLocatorBar.hotbarSpacer(graphics, this.locatorSelected()))
             ci.cancel();
     }
 
@@ -166,6 +166,27 @@ public abstract class MixinBedrockHudVisibility {
     @Unique private boolean bedrockRidingBar;
     @Unique private final BedrockHudPlayer bedrockHudPlayer = new BedrockHudPlayer();
 
+    @Unique
+    private boolean locatorSelected() {
+        return !BedrockHudVisibility.hidden(HudElement.ProgressBar)
+                && this.contextualInfoBar != null && this.contextualInfoBar.getSecond() instanceof LocatorBar;
+    }
+
+    @Unique
+    private boolean independentLocator(final GuiGraphicsExtractor graphics) {
+        return BedrockInputPermissions.isBedrockConnection() && !this.locatorSelected()
+                && BedrockLocatorBar.independentLocator(graphics);
+    }
+
+    // A pack can show a locator without binding it to the contextual progress slot.
+    @Inject(method = "extractHotbarAndDecorations", at = @At("TAIL"))
+    private void drawIndependentLocator(final GuiGraphicsExtractor graphics, final CallbackInfo ci) {
+        if (this.independentLocator(graphics)) {
+            BedrockLocatorBar.background(graphics, false);
+            BedrockLocatorBar.icons(graphics, false);
+        }
+    }
+
     // Let the locator or experience bar occupy this slot while the native charge control is inactive.
     @ModifyExpressionValue(method = "nextContextualInfoState", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/player/LocalPlayer;jumpableVehicle()Lnet/minecraft/world/entity/PlayerRideableJumping;"))
@@ -196,10 +217,10 @@ public abstract class MixinBedrockHudVisibility {
         this.bedrockRidingBar = BedrockLocatorBar.riding(graphics, bar instanceof LocatorBar);
         if (this.bedrockRidingBar) return false;
         if (bar instanceof LocatorBar && BedrockLocatorBar.active()) {
-            BedrockLocatorBar.background(graphics);
+            BedrockLocatorBar.background(graphics, true);
             return false;
         }
-        return true;
+        return !this.independentLocator(graphics);
     }
 
     @WrapWithCondition(method = "extractHotbarAndDecorations", at = @At(value = "INVOKE",
@@ -207,10 +228,10 @@ public abstract class MixinBedrockHudVisibility {
     private boolean showProgress(final ContextualBar bar, final GuiGraphicsExtractor graphics) {
         if (BedrockHudVisibility.hidden(HudElement.ProgressBar) || this.bedrockRidingBar) return false;
         if (bar instanceof LocatorBar && BedrockLocatorBar.active()) {
-            BedrockLocatorBar.icons(graphics, graphics.deltaTracker());
+            BedrockLocatorBar.icons(graphics, true);
             return false;
         }
-        return true;
+        return !this.independentLocator(graphics);
     }
 
     @WrapWithCondition(method = "extractHotbarAndDecorations", at = @At(value = "INVOKE",
