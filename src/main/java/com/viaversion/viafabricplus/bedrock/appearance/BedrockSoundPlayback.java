@@ -181,7 +181,7 @@ public final class BedrockSoundPlayback {
                                                 handle, () -> state.bytes.addAndGet(-size));
                                         return;
                                     }
-                                    start(state, handle, channel, sound, origin, access, request);
+                                    start(state, handle, channel, event, sound, origin, access, request);
                                 });
                             });
                 });
@@ -452,7 +452,7 @@ public final class BedrockSoundPlayback {
 
     private static void start(
             final State state, final ChannelAccess.ChannelHandle handle, final Channel channel,
-            final BedrockBuiltinAssets.Contents.ResolvedSound sound, final Vec3 position,
+            final String event, final BedrockBuiltinAssets.Contents.ResolvedSound sound, final Vec3 position,
             final IBedrockSoundEngine engine, final ServerRequest request) {
         final var audio = sound.audio();
         final var selection = sound.selection();
@@ -504,7 +504,7 @@ public final class BedrockSoundPlayback {
                 AL10.alSourcef(source, AL10.AL_MAX_DISTANCE, attenuation.maximum());
                 AL10.alSourcef(source, AL10.AL_ROLLOFF_FACTOR, 1);
             } else channel.disableAttenuation();
-            final Voice voice = new Voice(buffer, audio.pcm().length, category, selection.volume(), source, request,
+            final Voice voice = new Voice(event, buffer, audio.pcm().length, category, selection.volume(), source, request,
                     positional && request != null ? request.attachment : null);
             state.voices.put(handle, voice);
             if (request != null) request.voice = voice;
@@ -627,7 +627,7 @@ public final class BedrockSoundPlayback {
         private final Set<ServerRequest> requests = ConcurrentHashMap.newKeySet();
         private final Map<Long, ServerRequest> handles = new ConcurrentHashMap<>();
         private final AtomicInteger pending = new AtomicInteger();
-        private final Map<ChannelAccess.ChannelHandle, Voice> voices = new ConcurrentHashMap<>();
+        final Map<ChannelAccess.ChannelHandle, Voice> voices = new ConcurrentHashMap<>();
         private volatile boolean paused, abandoned;
         private volatile Set<SoundSource> pauseExceptions = Set.of();
 
@@ -653,6 +653,11 @@ public final class BedrockSoundPlayback {
 
         void stop(final SoundPlaybackMessage.Stop stop) {
             if (stop.music()) this.musicStops.incrementAndGet();
+            this.voices.forEach((handle, voice) -> {
+                // Server requests also own delayed starts and handle state. Cancel those below.
+                if (voice.request == null && (stop.all() || voice.event.equals(stop.name())
+                        || stop.music() && voice.category == SoundSource.MUSIC)) handle.execute(Channel::stop);
+            });
             this.requests.forEach(request -> {
                 if (stop.all() || request.play.sound().name().equals(stop.name())
                         || stop.music() && request.isMusic()) cancel(this, request);
@@ -660,7 +665,7 @@ public final class BedrockSoundPlayback {
         }
     }
 
-    private record Voice(SoundBuffer buffer, int bytes, SoundSource category, float volume, int source, ServerRequest request,
+    record Voice(String event, SoundBuffer buffer, int bytes, SoundSource category, float volume, int source, ServerRequest request,
                          Attachment attachment) {}
 
     private static final class PcmStream implements AudioStream {

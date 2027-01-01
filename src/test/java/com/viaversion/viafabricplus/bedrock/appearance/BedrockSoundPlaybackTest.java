@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import com.mojang.blaze3d.audio.Channel;
 import com.mojang.blaze3d.audio.SoundBuffer;
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockChannelAccess;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
@@ -40,6 +41,7 @@ import javax.sound.sampled.AudioFormat;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -191,6 +193,33 @@ final class BedrockSoundPlaybackTest {
     private static BedrockBuiltinAssets.Contents.ResolvedSound resolved(final String category) {
         final var event = new BedrockSoundEvent(category, "", 1, 16, false, List.of());
         return new BedrockBuiltinAssets.Contents.ResolvedSound(event, null, null);
+    }
+
+    @Test
+    void namedStopReachesEveryMatchingLocalVoiceAndAllStopsTheRest() {
+        final var state = new BedrockSoundPlayback.State();
+        final var first = localVoice(state, "pack.step");
+        final var second = localVoice(state, "pack.step");
+        final var other = localVoice(state, "pack.Step");
+
+        state.stop(new SoundPlaybackMessage.Stop("pack.step", false, false));
+
+        verify(first).stop();
+        verify(second).stop();
+        verify(other, never()).stop();
+        state.stop(new SoundPlaybackMessage.Stop("", true, false));
+        verify(other).stop();
+    }
+
+    private static Channel localVoice(final BedrockSoundPlayback.State state, final String event) {
+        final var channel = mock(Channel.class);
+        final var handle = mock(ChannelAccess.ChannelHandle.class);
+        doAnswer(call -> {
+            call.<Consumer<Channel>>getArgument(0).accept(channel);
+            return null;
+        }).when(handle).execute(any());
+        state.voices.put(handle, new BedrockSoundPlayback.Voice(event, null, 0, SoundSource.BLOCKS, 1, 0, null, null));
+        return channel;
     }
 
     @Test
