@@ -54,6 +54,7 @@ import net.minecraft.world.phys.Vec3;
 import net.pistonmaster.stackanvil.camera.CameraRaycast.Box;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -65,6 +66,21 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.*;
 
 class BedrockAimSelectionTest {
+    @Test
+    void debugSortingChangesWhichEquidistantActorReceivesTheHitAboveSixteenCandidates() {
+        final var frustum = CameraAimAssistFrustum.create(new Vector(0, 0, 0), new Vector(0, 0, 1), 60, 40, 6);
+        final var actors = new ArrayList<Candidate<BedrockActorAim.Actor>>();
+        for (int i = 0; i < 17; i++) {
+            final var actor = new BedrockActorAim.Actor(i, UUID.randomUUID(), UUID.randomUUID());
+            actors.add(new Candidate<>(actor, List.of(new Vector(i % 2 == 0 ? -1 : 1, 0, 3)), 1F));
+        }
+        final var small = new BedrockAimSelection.Completed(null, frustum, List.of(), actors.subList(0, 16));
+        final var crowd = new BedrockAimSelection.Completed(null, frustum, List.of(), actors);
+        assertEquals(actors.getFirst().identity(), small.select(false, true).actor());
+        assertEquals(actors.getFirst().identity(), crowd.select(false, false).actor());
+        assertEquals(actors.getLast().identity(), crowd.select(false, true).actor());
+    }
+
     @Test
     void debugRenderingStillSelectsTheCenteredActorAfterBothScanHalves() throws Exception {
         SharedConstants.tryDetectVersion();
@@ -151,18 +167,18 @@ class BedrockAimSelectionTest {
         final var floor = new Floor();
         assertNull(aim.capture(1, frustum, false, floor));
         final var angle = new BedrockAimSelection.Completed(null, frustum, aim.capture(2, frustum, false, floor), List.of());
-        assertEquals(new Vec3(.5, 110, 4.5), angle.select(false).block().getLocation());
-        assertTrue(angle.select(false).remainsSelectable(floor));
+        assertEquals(new Vec3(.5, 110, 4.5), angle.select(false, false).block().getLocation());
+        assertTrue(angle.select(false, false).remainsSelectable(floor));
         aim.capture(3, frustum, false, floor);
         final var distance = new BedrockAimSelection.Completed(null, frustum, aim.capture(4, frustum, false, floor), List.of());
-        assertEquals(new Vec3(.5, 110, 2.5), distance.select(true).block().getLocation());
+        assertEquals(new Vec3(.5, 110, 2.5), distance.select(true, false).block().getLocation());
         floor.excluded = true;
-        assertFalse(distance.select(true).remainsSelectable(floor));
+        assertFalse(distance.select(true, false).remainsSelectable(floor));
         floor.excluded = false;
         floor.removed = true;
-        assertFalse(distance.select(true).remainsSelectable(floor));
+        assertFalse(distance.select(true, false).remainsSelectable(floor));
         aim.capture(5, frustum, false, floor);
-        assertNull(new BedrockAimSelection.Completed(null, frustum, aim.capture(6, frustum, false, floor), List.of()).select(true));
+        assertNull(new BedrockAimSelection.Completed(null, frustum, aim.capture(6, frustum, false, floor), List.of()).select(true, false));
     }
 
     @Test
@@ -176,7 +192,7 @@ class BedrockAimSelectionTest {
         final var floor = new Floor();
         aim.capture(1, frustum, false, floor);
         final var hits = new BedrockAimSelection.Completed(null, frustum, aim.capture(2, frustum, false, floor), candidates);
-        final var actor = hits.select(false);
+        final var actor = hits.select(false, false);
         assertEquals(cow, actor.actor());
         assertEquals(110.65F, actor.point().y(), .00001F);
 
@@ -184,11 +200,11 @@ class BedrockAimSelectionTest {
         try (var camera = mockStatic(BedrockCameraAimAssist.class)) {
             camera.when(() -> BedrockCameraAimAssist.binding(cow.uuid())).thenReturn(
                     new Binding(1, cow.uuid(), cow.lifetime(), 8, 0, 0, 1, false));
-            assertEquals(cow, hits.reselect(false).actor());
+            assertEquals(cow, hits.reselect(false, false).actor());
             camera.when(() -> BedrockCameraAimAssist.binding(cow.uuid())).thenReturn(null);
-            assertEquals(new BlockPos(0, 109, 4), hits.reselect(false).block().getBlockPos());
+            assertEquals(new BlockPos(0, 109, 4), hits.reselect(false, false).block().getBlockPos());
         }
-        final var block = hits.select(true);
+        final var block = hits.select(true, false);
         assertEquals(new BlockPos(0, 109, 2), block.block().getBlockPos());
         assertEquals(Direction.UP, block.block().getDirection());
     }
@@ -231,11 +247,11 @@ class BedrockAimSelectionTest {
                 new Vector(0, -.1391731F, .9902681F), 60, 40, 6);
         final var aim = new BedrockAimSelection();
         aim.capture(1, frustum, true, world);
-        final var hit = new BedrockAimSelection.Completed(null, frustum, aim.capture(2, frustum, true, world), List.of()).select(false);
+        final var hit = new BedrockAimSelection.Completed(null, frustum, aim.capture(2, frustum, true, world), List.of()).select(false, false);
         assertEquals(water, hit.block().getBlockPos());
         assertEquals(110F, hit.point().y());
         aim.capture(3, frustum, false, world);
-        assertNull(new BedrockAimSelection.Completed(null, frustum, aim.capture(4, frustum, false, world), List.of()).select(false));
+        assertNull(new BedrockAimSelection.Completed(null, frustum, aim.capture(4, frustum, false, world), List.of()).select(false, false));
     }
 
     private static final class Floor implements CameraAimAssistBlocks.World {

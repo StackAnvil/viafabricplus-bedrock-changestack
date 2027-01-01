@@ -45,6 +45,7 @@ import net.pistonmaster.stackanvil.camera.CameraAimAssistControls;
 import net.pistonmaster.stackanvil.camera.CameraAimAssistFrustum;
 import net.pistonmaster.stackanvil.camera.CameraAimAssistTargeting;
 import net.pistonmaster.stackanvil.camera.CameraAimAssistTargeting.Candidate;
+import net.pistonmaster.stackanvil.camera.CameraAimAssistTargeting.Selection;
 import net.pistonmaster.stackanvil.camera.CameraPose.Vector;
 import net.pistonmaster.stackanvil.camera.CameraRaycast.Box;
 import net.raphimc.viabedrock.api.model.CameraAimAssistClientState;
@@ -54,6 +55,8 @@ import net.raphimc.viabedrock.api.model.CameraAimAssistPolicies;
 import net.raphimc.viabedrock.protocol.model.CameraAimAssistRegistry.Settings;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 
@@ -179,7 +182,7 @@ final class BedrockAimSelection {
         }
         // A mode change only reorders hits. The next frustum may still be missing its lower half.
         this.settings = next;
-        if (this.completed != null) this.target = this.completed.reselect(next.distanceMode());
+        if (this.completed != null) this.target = this.completed.reselect(next.distanceMode(), next.debug());
     }
 
     void clear() {
@@ -227,31 +230,68 @@ final class BedrockAimSelection {
         if (visible == null) return;
         final var actors = BedrockActorAim.candidates(player, level, view, this.exclusionPreset, this.frustum, this.world);
         this.completed = new Completed(connection.viaFabricPlus$getUserConnection(), this.frustum, visible, actors);
-        this.target = this.completed.select(this.settings.distanceMode());
+        this.target = this.completed.select(this.settings.distanceMode(), this.settings.debug());
     }
 
     record Completed(UserConnection user, CameraAimAssistFrustum frustum, List<Candidate<CameraAimAssistBlocks.Target>> blocks,
                      List<Candidate<BedrockActorAim.Actor>> actors) {
-        Target reselect(final boolean distanceMode) {
+        Target reselect(final boolean distanceMode, final boolean debug) {
             final var live = actors.stream().filter(candidate -> Target.bound(candidate.identity())).toList();
-            return new Completed(user, frustum, blocks, live).select(distanceMode);
+            return new Completed(user, frustum, blocks, live).select(distanceMode, debug);
         }
 
-        Target select(final boolean distanceMode) {
+        Target select(final boolean distanceMode, final boolean debug) {
             final int mode = distanceMode ? 1 : 0;
-            final var block = CameraAimAssistTargeting.select(frustum.origin(), frustum.direction(), mode, blocks);
-            final var actor = CameraAimAssistTargeting.select(frustum.origin(), frustum.direction(), mode, actors);
-            if (actor != null && (block == null || actor.score() < block.score())) {
-                final var pos = actor.position();
-                return new Target(user, new Position3f(pos.x(), pos.y(), pos.z()), actor.identity(), null, null);
+            final var selected = debug && blocks.size() + actors.size() > 16 ? debugWinner(mode) : minimum(mode);
+            if (selected == null) return null;
+            final Vector point = selected.position();
+            if (selected.identity() instanceof BedrockActorAim.Actor actor) {
+                return new Target(user, new Position3f(point.x(), point.y(), point.z()), actor, null, null);
             }
-            if (block == null) return null;
-            final Vector point = block.position();
-            final var cell = block.identity().hit().cell();
-            final var face = block.identity().points().stream().filter(p -> p.position().equals(point)).findFirst().orElseThrow().face();
+            final var block = (CameraAimAssistBlocks.Target) selected.identity();
+            final var cell = block.hit().cell();
+            final var face = block.points().stream().filter(p -> p.position().equals(point)).findFirst().orElseThrow().face();
             final var hit = new BlockHitResult(new Vec3(point.x(), point.y(), point.z()), Direction.values()[face],
                     new BlockPos(cell.x(), cell.y(), cell.z()), false);
-            return new Target(user, new Position3f(point.x(), point.y(), point.z()), null, hit, block.identity().hit());
+            return new Target(user, new Position3f(point.x(), point.y(), point.z()), null, hit, block.hit());
+        }
+
+        private Selection<?> minimum(final int mode) {
+            final var block = CameraAimAssistTargeting.select(frustum.origin(), frustum.direction(), mode, blocks);
+            final var actor = CameraAimAssistTargeting.select(frustum.origin(), frustum.direction(), mode, actors);
+            return actor != null && (block == null || actor.score() < block.score()) ? actor : block;
+        }
+
+        private Selection<?> debugWinner(final int mode) {
+            final List<Selection<?>> scores = new ArrayList<>(blocks.size() + actors.size());
+            for (final var group : List.of(blocks, actors)) {
+                for (final var candidate : group) {
+                    final var best = CameraAimAssistTargeting.select(frustum.origin(), frustum.direction(), mode, List.of(candidate));
+                    if (best != null) scores.add(best);
+                }
+            }
+            // Native debug sorting swaps equal scores. Only the left partition can supply the first hit.
+            int end = scores.size();
+            int depth = 2 * (31 - Integer.numberOfLeadingZeros(end));
+            while (end > 16 && depth-- > 0) {
+                final float first = scores.getFirst().score();
+                final float last = scores.get(end - 1).score();
+                final float pivot = Math.clamp(scores.get(end / 2).score(), Math.min(first, last), Math.max(first, last));
+                int left = 0;
+                int right = end - 1;
+                while (true) {
+                    while (scores.get(left).score() < pivot) left++;
+                    while (scores.get(right).score() > pivot) right--;
+                    if (left >= right) break;
+                    Collections.swap(scores, left++, right--);
+                }
+                end = left;
+            }
+            Selection<?> winner = null;
+            for (int i = 0; i < end; i++) {
+                if (winner == null || scores.get(i).score() < winner.score()) winner = scores.get(i);
+            }
+            return winner;
         }
     }
 
