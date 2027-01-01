@@ -26,6 +26,7 @@ import net.pistonmaster.stackanvil.hud.LocatorBarProjection;
 import net.minecraft.client.gui.GuiPipeline;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiImages;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -35,6 +36,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import com.viaversion.viafabricplus.bedrock.render.BedrockDynamicTexture;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.resources.Resource;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.api.resourcepack.ui.UiTextureSources;
 
@@ -73,14 +75,24 @@ final class LocatorBarImages {
         } catch (final IllegalArgumentException invalid) {
             return null;
         }
-        final var resource = Minecraft.getInstance().getResourceManager().getResource(id).orElse(null);
-        if (resource == null) return this.builtinImage(id);
+        final var resources = Minecraft.getInstance().getResourceManager();
+        final var resource = resources.getResource(id).orElse(null);
+        if (resource != null) return this.packImage(id, resource);
+        if (id.getPath().endsWith(".png")) {
+            final Identifier jpeg = id.withPath(path -> path.substring(0, path.length() - 4) + ".jpg");
+            final var replacement = resources.getResource(jpeg).orElse(null);
+            if (replacement != null) return this.packImage(jpeg, replacement);
+        }
+        return this.builtinImage(id);
+    }
+
+    private Image packImage(final Identifier id, final Resource resource) {
         final var cached = this.images.get(id);
         if (cached != null && cached.source() == resource.source()) return cached;
         if (this.failures.get(id) == resource.source()) return null;
-        try (final var input = resource.open(); final NativeImage pixels = NativeImage.read(input)) {
-            if (pixels.getWidth() > 4096 || pixels.getHeight() > 4096) throw new IOException("Locator texture exceeds size limits");
-            final var image = new Image(id, pixels.getWidth(), pixels.getHeight(), resource.source());
+        try {
+            final var decoded = NativeUiImages.readPackImage(id, resource);
+            final var image = new Image(id, decoded.width(), decoded.height(), resource.source());
             this.images.put(id, image);
             if (this.images.size() > 256) this.images.remove(this.images.keySet().iterator().next());
             this.failures.remove(id);

@@ -46,6 +46,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import com.viaversion.viafabricplus.bedrock.render.BedrockDynamicTexture;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.resources.Resource;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.api.resourcepack.ui.UiTextureLimits;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
@@ -211,6 +212,22 @@ public final class NativeUiImages implements AutoCloseable {
             throw new IllegalArgumentException("Invalid native UI texture: " + id);
         final Image cached = this.images.get(id);
         if (cached != null && cached.source == resource.source()) return cached;
+        try {
+            final Image image = readPackImage(id, resource);
+            this.images.put(id, image);
+            if (this.images.size() > MAX_PACK_IMAGES) this.images.pollFirstEntry();
+            this.failedImages.remove(id);
+            return image;
+        } catch (final IOException | RuntimeException error) {
+            this.failedImages.put(id, resource.source());
+            if (this.failedImages.size() > MAX_PACK_IMAGES) this.failedImages.pollFirstEntry();
+            this.failed = true;
+            throw new IllegalArgumentException("Invalid native UI texture: " + id, error);
+        }
+    }
+
+    /** Reads a converted pack resource and registers a provider when the image needs JPEG decoding. */
+    public static Image readPackImage(final Identifier id, final Resource resource) throws IOException {
         try (final var input = resource.open()) {
             final Image image;
             final byte[] bytes = input.readNBytes(UiTextureLimits.MAX_ENCODED_BYTES + 1);
@@ -227,15 +244,7 @@ public final class NativeUiImages implements AutoCloseable {
                     image = new Image(id, pixels.getWidth(), pixels.getHeight(), resource.source());
                 }
             }
-            this.images.put(id, image);
-            if (this.images.size() > MAX_PACK_IMAGES) this.images.pollFirstEntry();
-            this.failedImages.remove(id);
             return image;
-        } catch (final IOException | RuntimeException error) {
-            this.failedImages.put(id, resource.source());
-            if (this.failedImages.size() > MAX_PACK_IMAGES) this.failedImages.pollFirstEntry();
-            this.failed = true;
-            throw new IllegalArgumentException("Invalid native UI texture: " + id, error);
         }
     }
 

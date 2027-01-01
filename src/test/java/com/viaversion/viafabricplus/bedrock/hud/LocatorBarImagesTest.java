@@ -23,11 +23,14 @@ package com.viaversion.viafabricplus.bedrock.hud;
 
 import com.viaversion.viafabricplus.bedrock.MinecraftFixture;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
+import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.Optional;
 import javax.imageio.ImageIO;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.resources.Resource;
@@ -41,6 +44,34 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 class LocatorBarImagesTest {
+
+    @Test
+    void extensionlessMarkerUsesTheWinningJpegAndDropsItWhenThePackLeaves() throws Exception {
+        final var game = mock(Minecraft.class);
+        final var resources = mock(ResourceManager.class);
+        final var resource = mock(Resource.class);
+        final String path = "textures/ui/fixture_waypoint";
+        final var jpeg = Identifier.parse(JsonUiProgram.textureId(path + ".jpeg"));
+        final var bytes = new ByteArrayOutputStream();
+        assertTrue(ImageIO.write(new BufferedImage(7, 5, BufferedImage.TYPE_INT_RGB), "jpg", bytes));
+        when(game.getResourceManager()).thenReturn(resources);
+        when(game.getTextureManager()).thenReturn(mock(TextureManager.class));
+        when(resources.getResource(jpeg)).thenReturn(Optional.of(resource));
+        when(resource.source()).thenReturn(mock(PackResources.class));
+        when(resource.open()).thenAnswer(_ -> new ByteArrayInputStream(bytes.toByteArray()));
+        try (final var singleton = MinecraftFixture.use(game)) {
+            final var images = new LocatorBarImages();
+            final var marker = images.image(path);
+            assertNotNull(marker);
+            assertEquals(jpeg, marker.id());
+            assertEquals(7, marker.width());
+            assertEquals(5, marker.height());
+            assertSame(marker, images.image(path));
+            verify(resource).open();
+            when(resources.getResource(jpeg)).thenReturn(Optional.empty());
+            assertNull(images.image(path));
+        }
+    }
 
     @Test
     void markerPlacementRespectsTheChangeInPrecisionAcrossTheHud() {
