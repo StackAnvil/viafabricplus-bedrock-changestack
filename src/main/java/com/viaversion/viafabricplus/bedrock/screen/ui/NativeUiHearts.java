@@ -81,7 +81,7 @@ final class NativeUiHearts {
         final boolean lowAir = data != null && data.get(ActorDataIds.AIR_SUPPLY_MAX) instanceof Short max
             && (data.get(ActorDataIds.AIR_SUPPLY) instanceof Short air ? air : 0) < max;
         final long tick = Util.getMillis() / 50;
-        final var frame = updateMount(mount.getId(), mount.hurtTime, tick, mount.getMaxHealth(), mount.getHealth(),
+        final var frame = updateMount(mount.getId(), BedrockNativeUiHurt.mountHurtTime(mount), tick, mount.getMaxHealth(), mount.getHealth(),
             mount.hasEffect(MobEffects.REGENERATION));
         // Classic HUD anchors the row above hunger, leaving room for bubbles when air is depleted.
         final int offset = client.gameMode.getPlayerMode().isCreative() ? 16 : lowAir ? -10 : 0;

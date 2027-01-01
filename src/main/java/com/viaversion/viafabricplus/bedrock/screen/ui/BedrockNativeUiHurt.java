@@ -30,14 +30,18 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.Connection;
+import net.minecraft.world.entity.LivingEntity;
 import net.raphimc.viabedrock.api.model.NativeUiHurtEvent;
 import net.raphimc.viabedrock.api.model.NativeUiHurtState;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ActorEvent;
 
 /** The native pending check belongs to the current player, including while no screen can close. */
 public final class BedrockNativeUiHurt {
     private static final NativeUiHurtState STATE = new NativeUiHurtState();
     private static Connection owner;
     private static UUID lifetime;
+    private static UUID mountLifetime;
+    private static int mountTick;
 
     private BedrockNativeUiHurt() {}
 
@@ -49,6 +53,7 @@ public final class BedrockNativeUiHurt {
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> {
             if (listener.getConnection() == owner) {
                 STATE.clear();
+                mountLifetime = null;
                 owner = null;
                 lifetime = null;
             }
@@ -63,6 +68,7 @@ public final class BedrockNativeUiHurt {
         final UUID currentLifetime = current == null ? null : BedrockActorState.lifetime(client.player.getUUID());
         if (current != owner || !Objects.equals(currentLifetime, lifetime)) {
             STATE.clear();
+            mountLifetime = null;
             owner = current;
             lifetime = currentLifetime;
         }
@@ -70,7 +76,23 @@ public final class BedrockNativeUiHurt {
 
     static void apply(final Connection expected, final NativeUiHurtEvent event, final Minecraft client) {
         synchronize(client);
-        if (expected == owner && event.lifetime().equals(lifetime)) STATE.accept(event);
+        if (owner == null || expected != owner) return;
+        if (event.lifetime().equals(lifetime)) {
+            STATE.accept(event);
+        } else if (event.event() == ActorEvent.HURT_WITHOUT_RECEIVING_DAMAGE.getValue()
+                && client.player.getVehicle() instanceof LivingEntity mount
+                && event.lifetime().equals(BedrockActorState.lifetime(mount.getUUID()))) {
+            // Keep the cue local to the health row. The mount itself must not flash red.
+            mountLifetime = event.lifetime();
+            mountTick = mount.tickCount;
+        }
+    }
+
+    static int mountHurtTime(final LivingEntity mount) {
+        if (mountLifetime != null && mountTick == mount.tickCount && mountLifetime.equals(BedrockActorState.lifetime(mount.getUUID()))) {
+            return 10;
+        }
+        return mount.hurtTime;
     }
 
     static void tick(final Minecraft client) {

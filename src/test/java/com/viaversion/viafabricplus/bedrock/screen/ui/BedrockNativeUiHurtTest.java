@@ -32,9 +32,11 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.Connection;
+import net.minecraft.world.entity.LivingEntity;
 import net.raphimc.viabedrock.api.model.NativeUiHurtEvent;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.*;
 
 final class BedrockNativeUiHurtTest {
@@ -66,6 +68,22 @@ final class BedrockNativeUiHurtTest {
             BedrockNativeUiHurt.apply(connection, new NativeUiHurtEvent(UUID.randomUUID(), 2, 14), client);
             BedrockNativeUiHurt.tick(client);
             verify(screen, never()).onClose();
+
+            final var mount = mock(LivingEntity.class);
+            final UUID mountId = UUID.randomUUID(), mountLifetime = UUID.randomUUID();
+            when(mount.getUUID()).thenReturn(mountId);
+            when(player.getVehicle()).thenReturn(mount);
+            actors.when(() -> BedrockActorState.lifetime(mountId)).thenReturn(mountLifetime);
+            BedrockNativeUiHurt.apply(connection, new NativeUiHurtEvent(mountLifetime, 81, 2), client);
+            assertEquals(10, BedrockNativeUiHurt.mountHurtTime(mount));
+            assertEquals(0, mount.hurtTime);
+            BedrockNativeUiHurt.tick(client);
+            verify(screen, never()).onClose();
+            mount.tickCount++;
+            assertEquals(0, BedrockNativeUiHurt.mountHurtTime(mount));
+            actors.when(() -> BedrockActorState.lifetime(mountId)).thenReturn(UUID.randomUUID());
+            BedrockNativeUiHurt.apply(connection, new NativeUiHurtEvent(mountLifetime, 81, 2), client);
+            assertEquals(0, BedrockNativeUiHurt.mountHurtTime(mount));
 
             // The scene at receipt is not the scene the next player update necessarily evaluates.
             when(gui.screen()).thenReturn(null);
