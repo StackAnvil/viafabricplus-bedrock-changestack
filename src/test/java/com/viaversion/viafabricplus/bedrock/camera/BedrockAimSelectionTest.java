@@ -69,6 +69,22 @@ class BedrockAimSelectionTest {
 
 
     @Test
+    void presetRescanKeepsTheActorOnlyWhileItsOriginalBindingIsLive() {
+        final var cow = new BedrockActorAim.Actor(8, UUID.randomUUID(), UUID.randomUUID());
+        final var target = new BedrockAimSelection.Target(null, new Position3f(1, 2, 3), cow, null, null);
+        final var floor = new Floor();
+        try (var camera = mockStatic(BedrockCameraAimAssist.class)) {
+            camera.when(() -> BedrockCameraAimAssist.binding(cow.uuid())).thenReturn(
+                    new Binding(1, cow.uuid(), cow.lifetime(), 8, 0, 0, 1, false),
+                    new Binding(2, cow.uuid(), UUID.randomUUID(), 8, 0, 0, 1, false),
+                    null);
+            assertTrue(target.remainsSelectable(floor));
+            assertFalse(target.remainsSelectable(floor));
+            assertFalse(target.remainsSelectable(floor));
+        }
+    }
+
+    @Test
     void switchingBackToAnAllowedPresetKeepsTheHeldItemsActorExclusionUntilRemoval() {
         final var local = new Binding(1, UUID.randomUUID(), UUID.randomUUID(), 1, 0, 1, -1, true);
         final var priorities = Map.of(new ActorKey(0, 1, 0), 30, new ActorKey(0, 1, 1), 30,
@@ -115,6 +131,13 @@ class BedrockAimSelectionTest {
         assertEquals(110.65F, actor.point().y(), .00001F);
 
         aim.capture(3, frustum, false, floor);
+        try (var camera = mockStatic(BedrockCameraAimAssist.class)) {
+            camera.when(() -> BedrockCameraAimAssist.binding(cow.uuid())).thenReturn(
+                    new Binding(1, cow.uuid(), cow.lifetime(), 8, 0, 0, 1, false));
+            assertEquals(cow, hits.reselect(false).actor());
+            camera.when(() -> BedrockCameraAimAssist.binding(cow.uuid())).thenReturn(null);
+            assertEquals(new BlockPos(0, 109, 4), hits.reselect(false).block().getBlockPos());
+        }
         final var block = hits.select(true);
         assertEquals(new BlockPos(0, 109, 2), block.block().getBlockPos());
         assertEquals(Direction.UP, block.block().getDirection());

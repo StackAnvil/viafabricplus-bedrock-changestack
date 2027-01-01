@@ -76,7 +76,13 @@ final class BedrockAimSelection {
             return CameraAimAssistFrame.interaction(current, origin, new Vector(this.point.x(), this.point.y(), this.point.z()));
         }
 
+        static boolean bound(final BedrockActorAim.Actor actor) {
+            final var binding = BedrockCameraAimAssist.binding(actor.uuid());
+            return binding != null && !binding.localPlayer() && binding.actorId() >= 0 && actor.lifetime().equals(binding.lifetime());
+        }
+
         boolean remainsSelectable(final CameraAimAssistBlocks.World world) {
+            if (this.actor != null) return bound(this.actor);
             if (this.surface == null || this.surface.liquid()) return false;
             final var cell = this.surface.cell();
             final Block current = world.base(cell.x(), cell.y(), cell.z());
@@ -151,6 +157,7 @@ final class BedrockAimSelection {
             this.clear();
             return;
         }
+        if (this.target != null && this.target.actor != null && !Target.bound(this.target.actor)) this.target = null;
         final Settings next = state.view().active();
         if (Objects.equals(this.settings, next)) return;
         if (this.settings == null || next == null || next.debug()
@@ -160,7 +167,7 @@ final class BedrockAimSelection {
             return;
         }
         if (!this.settings.preset().equals(next.preset())) {
-            // Keep a valid block while the new preset scans both halves of the frustum.
+            // Keep the last valid hit until both halves of the replacement scan finish.
             final var policy = this.policies.select(next.preset(), state.heldItem().category());
             this.world = new World(this.world.level, policy);
             if (this.target != null && !this.target.remainsSelectable(this.world)) this.target = null;
@@ -172,7 +179,7 @@ final class BedrockAimSelection {
         }
         // A mode change only reorders hits. The next frustum may still be missing its lower half.
         this.settings = next;
-        if (this.completed != null) this.target = this.completed.select(next.distanceMode());
+        if (this.completed != null) this.target = this.completed.reselect(next.distanceMode());
     }
 
     void clear() {
@@ -225,6 +232,11 @@ final class BedrockAimSelection {
 
     record Completed(UserConnection user, CameraAimAssistFrustum frustum, List<Candidate<CameraAimAssistBlocks.Target>> blocks,
                      List<Candidate<BedrockActorAim.Actor>> actors) {
+        Target reselect(final boolean distanceMode) {
+            final var live = actors.stream().filter(candidate -> Target.bound(candidate.identity())).toList();
+            return new Completed(user, frustum, blocks, live).select(distanceMode);
+        }
+
         Target select(final boolean distanceMode) {
             final int mode = distanceMode ? 1 : 0;
             final var block = CameraAimAssistTargeting.select(frustum.origin(), frustum.direction(), mode, blocks);
