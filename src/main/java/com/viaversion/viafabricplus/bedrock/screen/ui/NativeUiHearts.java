@@ -81,28 +81,25 @@ final class NativeUiHearts {
         final boolean lowAir = data != null && data.get(ActorDataIds.AIR_SUPPLY_MAX) instanceof Short max
             && (data.get(ActorDataIds.AIR_SUPPLY) instanceof Short air ? air : 0) < max;
         final long tick = Util.getMillis() / 50;
-        final var frame = updateMount(mount.getId(), mount.tickCount, tick, mount.getMaxHealth(), mount.getHealth(),
+        final var frame = updateMount(mount.getId(), mount.hurtTime, tick, mount.getMaxHealth(), mount.getHealth(),
             mount.hasEffect(MobEffects.REGENERATION));
         // Classic HUD anchors the row above hunger, leaving room for bubbles when air is depleted.
         final int offset = client.gameMode.getPlayerMode().isCreative() ? 16 : lowAir ? -10 : 0;
         paint(graphics, box, alpha, tick, frame, null, null, images, offset);
     }
 
-    Frame updateMount(final int id, final int age, final long tick, final float maxHealth, final float current, final boolean regenerating) {
+    Frame updateMount(final int id, final int hurtTime, final long tick, final float maxHealth, final float current, final boolean regenerating) {
         final int maximum = points(maxHealth);
         final int health = Math.min(points(current), maximum);
         if (this.previous < 0 || this.vehicleId != id) {
             this.vehicleId = id;
             this.stable = health;
-            this.flashUntil = age;
         } else if (health < this.previous) {
             this.stable = this.previous;
-            this.flashUntil = (long) age + 20;
         }
         this.previous = health;
-        final long remaining = this.flashUntil - age;
         return new Frame(maximum / 2, true, health, 0, Math.min(maximum, this.stable),
-            remaining >= 10 && remaining / 3 % 2 == 1, regenerating ? (int) tick % (maximum + 5) : -1,
+            hurtTime >= 10 && hurtTime / 3 % 2 == 1, regenerating ? (int) tick % (maximum + 5) : -1,
             health <= 4 ? mountShake((int) tick, maximum / 2) : 0L);
     }
 

@@ -46,12 +46,12 @@ final class NativeUiHeartsTest {
     @Test
     void mountShakeStartsOnTheLastHeartAndCombinesWithRegeneration() {
         final var hearts = new NativeUiHearts();
-        final var low = hearts.updateMount(7, 10, 0, 24, 4, true);
+        final var low = hearts.updateMount(7, 0, 0, 24, 4, true);
         assertEquals(-11, low.y(11));
         assertEquals(-10, low.y(10));
         assertEquals(-1, low.y(8));
         assertEquals(1, low.y(0));
-        final var healed = hearts.updateMount(7, 11, 1, 24, 5, false);
+        final var healed = hearts.updateMount(7, 0, 1, 24, 5, false);
         assertEquals(-10, healed.y(11));
         assertEquals(0, healed.y(8));
     }
@@ -59,17 +59,17 @@ final class NativeUiHeartsTest {
     @Test
     void mountHealthWrapsFromTheRightAndNeverCarriesDamageAcrossVehicles() {
         final var hearts = new NativeUiHearts();
-        final var row = hearts.updateMount(7, 10, 0, 25, 23, false);
+        final var row = hearts.updateMount(7, 0, 0, 25, 23, false);
         assertEquals(12, row.slots());
         assertEquals(-80, row.x(9));
         assertEquals(-8, row.x(10));
         assertEquals(-10, row.y(10));
-        hearts.updateMount(7, 11, 1, 25, 9, false);
-        final var damage = hearts.updateMount(7, 14, 4, 25, 9, false);
+        assertFalse(hearts.updateMount(7, 0, 1, 25, 9, false).flash());
+        final var damage = hearts.updateMount(7, 10, 1, 25, 9, false);
         assertTrue(damage.flash());
         assertEquals(23, damage.stable());
-        assertFalse(hearts.updateMount(7, 22, 12, 25, 9, false).flash());
-        final var next = hearts.updateMount(8, 1, 13, 100, 4, true);
+        assertFalse(hearts.updateMount(7, 9, 2, 25, 9, false).flash());
+        final var next = hearts.updateMount(8, 0, 3, 100, 4, true);
         assertFalse(next.flash());
         assertEquals(4, next.stable());
         assertEquals(40, next.slots());
