@@ -23,6 +23,7 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.block;
 
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.viaversion.viafabricplus.bedrock.block.BedrockCustomBlocks;
 import com.viaversion.viafabricplus.bedrock.block.ParticleBlockCollisions;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.ParticleEngine;
@@ -35,6 +36,10 @@ public abstract class MixinParticleCollisionScope {
 
     @WrapMethod(method = "tick")
     private void shareBlockCollisionsDuringTick(final Operation<Void> original) {
+        if (!BedrockCustomBlocks.hasCustomBlocks()) {
+            original.call();
+            return;
+        }
         ParticleBlockCollisions.begin(this.level);
         try {
             original.call();

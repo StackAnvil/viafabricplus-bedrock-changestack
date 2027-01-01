@@ -33,6 +33,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class MixinClientInput {
     @Inject(method = "makeJump", at = @At("HEAD"), cancellable = true)
     private void applyJumpPermission(final CallbackInfo ci) {
+        if (!BedrockInputPermissions.isBedrockConnection()) return;
         if (!BedrockInputPermissions.current().allows(PlayerInputPermissions.Control.JUMP)) {
             ci.cancel();
         }

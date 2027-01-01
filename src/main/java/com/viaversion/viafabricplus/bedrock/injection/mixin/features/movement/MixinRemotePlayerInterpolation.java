@@ -23,6 +23,7 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.movement;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.viaversion.viafabricplus.bedrock.movement.RemotePlayerInterpolationHandler;
+import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import net.minecraft.client.player.RemotePlayer;
 import net.minecraft.world.entity.InterpolationHandler;
 import net.minecraft.world.entity.player.Player;
@@ -33,6 +34,7 @@ import org.spongepowered.asm.mixin.injection.At;
 public abstract class MixinRemotePlayerInterpolation {
     @ModifyReturnValue(method = "createInterpolationHandler", at = @At("RETURN"))
     private InterpolationHandler decorateRemotePlayerInterpolation(final InterpolationHandler host) {
+        if (!BedrockInputPermissions.isBedrockConnection()) return host;
         return (Object) this instanceof RemotePlayer player ? new RemotePlayerInterpolationHandler(player, host) : host;
     }
 }

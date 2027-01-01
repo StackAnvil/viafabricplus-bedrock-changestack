@@ -21,19 +21,61 @@
 
 package com.viaversion.viafabricplus.bedrock.input;
 
+import com.viaversion.viafabricplus.ViaFabricPlus;
+import com.viaversion.viafabricplus.bedrock.injection.mixin.features.input.MixinKeyboardInput;
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
+import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.player.Input;
+import net.minecraft.world.phys.Vec2;
 import net.raphimc.viabedrock.api.model.PlayerInput;
 import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import static net.raphimc.viabedrock.api.model.PlayerInputPermissions.Control.*;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 class BedrockInputPermissionsTest {
     @AfterEach
     void disconnect() {
         BedrockInputPermissions.clear();
+    }
+
+    @Test
+    void keyboardTickPreservesJavaInputBeforeAndAfterProxyPlay() throws ReflectiveOperationException {
+        final class Keyboard extends MixinKeyboardInput {
+            void diagonal(final Vec2 vector) {
+                this.keyPresses = new Input(true, false, true, false, false, false, true);
+                this.moveVector = vector;
+            }
+        }
+        final var keyboard = new Keyboard();
+        final var tick = MixinKeyboardInput.class.getDeclaredMethod("applyPermissions", CallbackInfo.class);
+        tick.setAccessible(true);
+        try (var via = mockStatic(ViaFabricPlus.class, RETURNS_DEEP_STUBS);
+             var minecraft = mockStatic(Minecraft.class)) {
+            when(ViaFabricPlus.api().targetVersion()).thenReturn(ProtocolVersion.v1_8);
+            minecraft.when(Minecraft::getInstance).thenReturn(mock(Minecraft.class));
+            final var diagonal = new Vec2(1F, 1F);
+            keyboard.diagonal(diagonal);
+            final var keys = keyboard.keyPresses;
+            tick.invoke(keyboard, new CallbackInfo("tick", false));
+            assertSame(keys, keyboard.keyPresses);
+            assertSame(diagonal, keyboard.getMoveVector());
+
+            BedrockInputPermissions.accept(PlayerInputPermissions.NONE);
+            tick.invoke(keyboard, new CallbackInfo("tick", false));
+            assertEquals(1F, keyboard.getMoveVector().length(), 0.00001F);
+
+            BedrockInputPermissions.clear();
+            when(ViaFabricPlus.api().targetVersion()).thenReturn(ProtocolVersion.v1_21_5);
+            final var analog = new Vec2(-0.2F, 0.6F);
+            keyboard.diagonal(analog);
+            tick.invoke(keyboard, new CallbackInfo("tick", false));
+            assertSame(analog, keyboard.getMoveVector());
+        }
     }
 
     @Test

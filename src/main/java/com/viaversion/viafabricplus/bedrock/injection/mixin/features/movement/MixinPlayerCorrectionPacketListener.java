@@ -57,6 +57,10 @@ public abstract class MixinPlayerCorrectionPacketListener {
 
     @WrapMethod(method = "handleMovePlayer")
     private void queuePlayerCorrection(final ClientboundPlayerPositionPacket packet, final Operation<Void> original) {
+        if (!BedrockInputPermissions.isBedrockConnection()) {
+            original.call(packet);
+            return;
+        }
         final Minecraft client = Minecraft.getInstance();
         PacketUtils.ensureRunningOnSameThread(packet, (ClientPacketListener) (Object) this, client.packetProcessor());
         final PlayerCorrection correction = client.getConnection() == (Object) this ? BedrockPlayerCorrections.consumePlayer(packet.id()) : null;
@@ -115,6 +119,10 @@ public abstract class MixinPlayerCorrectionPacketListener {
 
     @WrapMethod(method = "handleMoveVehicle")
     private void queueVehicleCorrection(final ClientboundMoveVehiclePacket packet, final Operation<Void> original) {
+        if (!BedrockInputPermissions.isBedrockConnection()) {
+            original.call(packet);
+            return;
+        }
         final Minecraft client = Minecraft.getInstance();
         PacketUtils.ensureRunningOnSameThread(packet, (ClientPacketListener) (Object) this, client.packetProcessor());
         final boolean paired = client.getConnection() == (Object) this && BedrockPlayerCorrections.consumeVehicle(packet);

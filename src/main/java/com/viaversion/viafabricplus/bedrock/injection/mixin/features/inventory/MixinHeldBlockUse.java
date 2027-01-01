@@ -46,12 +46,14 @@ public abstract class MixinHeldBlockUse {
     @WrapOperation(method = "performUseItemOn", at = @At(value = "INVOKE",
         target = "Lnet/minecraft/client/player/LocalPlayer;isSecondaryUseActive()Z"))
     private boolean suppressBlockInteraction(final LocalPlayer player, final Operation<Boolean> original) {
+        if (!BedrockInputPermissions.isBedrockConnection()) return original.call(player);
         return BedrockItemUse.suppressInteraction() || original.call(player);
     }
 
     @Inject(method = "useItemOn", at = @At("HEAD"), cancellable = true)
     private void restrictSnappedTargets(final LocalPlayer player, final InteractionHand hand, final BlockHitResult hit,
                                        final CallbackInfoReturnable<InteractionResult> cir) {
+        if (!BedrockInputPermissions.isBedrockConnection()) return;
         if (!BedrockItemUse.allows(hit.getBlockPos(), player.level().getBlockState(hit.getBlockPos()))) {
             cir.setReturnValue(InteractionResult.FAIL);
         }
@@ -60,16 +62,17 @@ public abstract class MixinHeldBlockUse {
     @Inject(method = "performUseItemOn", at = @At("HEAD"))
     private void beginLocalPrediction(final LocalPlayer player, final InteractionHand hand, final BlockHitResult hit,
                                       final CallbackInfoReturnable<InteractionResult> cir) {
+        if (!BedrockInputPermissions.isBedrockConnection()) return;
         BedrockItemUse.beginPrediction(hit);
     }
 
     @Inject(method = "performUseItemOn", at = @At("RETURN"), cancellable = true)
     private void retainLocalResult(final LocalPlayer player, final InteractionHand hand, final BlockHitResult hit,
                                   final CallbackInfoReturnable<InteractionResult> cir) {
+        if (!BedrockInputPermissions.isBedrockConnection()) return;
         // Bedrock consumes a bucket pickup on the source block. Java would retry it as an air use.
         if (cir.getReturnValue() == InteractionResult.PASS && hand == InteractionHand.MAIN_HAND
                 && player.getMainHandItem().is(Items.BUCKET)
-                && BedrockInputPermissions.isBedrockConnection()
                 && player.level().getBlockState(hit.getBlockPos()).getBlock() instanceof LiquidBlock
                 && player.level().getFluidState(hit.getBlockPos()).isSource()) {
             if (player.getAbilities().mayBuild) {
@@ -84,6 +87,10 @@ public abstract class MixinHeldBlockUse {
     @WrapOperation(method = "startPrediction", at = @At(value = "INVOKE",
         target = "Lnet/minecraft/client/multiplayer/ClientPacketListener;send(Lnet/minecraft/network/protocol/Packet;)V"))
     private void sendLocalItemPrediction(final ClientPacketListener connection, final Packet<?> packet, final Operation<Void> original) {
+        if (!BedrockInputPermissions.isBedrockConnection()) {
+            original.call(connection, packet);
+            return;
+        }
         if (packet instanceof ServerboundUseItemOnPacket use) {
             BedrockItemUse.sendPrediction(use.sequence());
         } else if (packet instanceof ServerboundUseItemPacket use) {

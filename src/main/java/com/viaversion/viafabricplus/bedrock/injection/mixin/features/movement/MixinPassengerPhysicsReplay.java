@@ -24,6 +24,7 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.movement;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.viaversion.viafabricplus.bedrock.input.BedrockPhysicalReplay;
+import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.protocol.PacketUtils;
@@ -37,6 +38,10 @@ import java.util.Objects;
 public abstract class MixinPassengerPhysicsReplay {
     @WrapMethod(method = "handleSetEntityPassengersPacket")
     private void recordPhysicalSeatCommands(final ClientboundSetPassengersPacket packet, final Operation<Void> original) {
+        if (!BedrockInputPermissions.isBedrockConnection()) {
+            original.call(packet);
+            return;
+        }
         final Minecraft client = Minecraft.getInstance();
         PacketUtils.ensureRunningOnSameThread(packet, (ClientPacketListener) (Object) this, client.packetProcessor());
         if (client.getConnection() != (Object) this) {

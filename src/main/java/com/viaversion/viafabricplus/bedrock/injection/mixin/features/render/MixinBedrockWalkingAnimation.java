@@ -22,6 +22,7 @@
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
 import com.viaversion.viafabricplus.bedrock.render.BedrockWalkingAnimation;
+import com.viaversion.viafabricplus.bedrock.render.light.BedrockRenderingMetadata;
 import net.minecraft.client.player.AbstractClientPlayer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -41,6 +42,7 @@ public abstract class MixinBedrockWalkingAnimation implements BedrockWalkingAnim
 
     @Inject(method = "tick", at = @At("TAIL"))
     private void walkingDistance(final CallbackInfo ci) {
+        if (!BedrockRenderingMetadata.bedrockSession()) return;
         final AbstractClientPlayer player = (AbstractClientPlayer) (Object) this;
         this.bedrockWalkingAnimation.tick((float) player.getX() - (float) player.xo,
                 (float) player.getZ() - (float) player.zo);

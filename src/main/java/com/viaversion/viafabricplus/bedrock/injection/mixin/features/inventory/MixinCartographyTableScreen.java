@@ -24,6 +24,7 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.inventory;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.viaversion.viafabricplus.bedrock.inventory.CartographyPreview;
+import com.viaversion.viafabricplus.bedrock.render.light.BedrockRenderingMetadata;
 import net.minecraft.client.gui.screens.inventory.CartographyTableScreen;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
@@ -36,7 +37,7 @@ public abstract class MixinCartographyTableScreen {
             target = "Lnet/minecraft/world/inventory/Slot;getItem()Lnet/minecraft/world/item/ItemStack;"))
     private ItemStack previewInput(final Slot slot, final Operation<ItemStack> original) {
         final ItemStack stack = original.call(slot);
-        if (slot.index != 0 && slot.index != 1) return stack;
+        if (!BedrockRenderingMetadata.bedrockSession() || slot.index != 0 && slot.index != 1) return stack;
         final var menu = ((CartographyTableScreen) (Object) this).getMenu();
         final ItemStack other = menu.getSlot(1 - slot.index).getItem();
         return slot.index == 0 ? CartographyPreview.input(0, stack, other) : CartographyPreview.input(1, other, stack);

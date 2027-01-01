@@ -23,6 +23,7 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.input;
 
 import com.viaversion.viafabricplus.bedrock.input.BedrockItemUse;
 import net.minecraft.client.KeyMapping;
+import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import net.minecraft.client.Minecraft;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -34,7 +35,8 @@ public abstract class MixinUseKeyMapping {
     @Inject(method = "setDown", at = @At("TAIL"))
     private void retainUseRelease(final boolean down, final CallbackInfo ci) {
         final var client = Minecraft.getInstance();
-        if (!down && client != null && client.options != null && (Object) this == client.options.keyUse) {
+        if (!down && client != null && client.options != null && (Object) this == client.options.keyUse
+                && BedrockInputPermissions.isBedrockConnection()) {
             BedrockItemUse.releaseKey();
         }
     }

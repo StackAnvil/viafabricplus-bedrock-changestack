@@ -56,6 +56,10 @@ public final class BedrockNativeResourceTransport {
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> uncapped = false);
     }
 
+    public static boolean active() {
+        return uncapped;
+    }
+
     /** Java's server pack download cap, lifted while connected to a server that sends the native payload pack. */
     public static int maxPackSize(final int vanilla) {
         return uncapped ? Integer.MAX_VALUE : vanilla;

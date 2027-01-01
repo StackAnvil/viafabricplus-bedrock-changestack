@@ -90,6 +90,11 @@ public final class BedrockCustomBlocks {
         };
     }
 
+    public static boolean hasCustomBlocks() {
+        final Snapshot current = currentSnapshot();
+        return current != null && !current.visuals().isEmpty();
+    }
+
     private static final Object NO_SESSION = new Object();
 
     /** An object that changes whenever the custom block definitions do. */

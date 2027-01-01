@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.inventory;
 
+import com.viaversion.viafabricplus.bedrock.render.light.BedrockRenderingMetadata;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.Container;
 import net.minecraft.world.inventory.CartographyTableMenu;
@@ -43,6 +44,7 @@ public abstract class MixinCartographyTableMenu {
 
     @Inject(method = "slotsChanged", at = @At("HEAD"), cancellable = true)
     private void preserveBedrockResult(final Container changed, final CallbackInfo ci) {
+        if (!BedrockRenderingMetadata.bedrockSession()) return;
         if (this.viaFabricPlusBedrock$nativeItem(this.container.getItem(0))
                 || this.viaFabricPlusBedrock$nativeItem(this.container.getItem(1))
                 || this.viaFabricPlusBedrock$nativeItem(this.resultContainer.getItem(2))) {

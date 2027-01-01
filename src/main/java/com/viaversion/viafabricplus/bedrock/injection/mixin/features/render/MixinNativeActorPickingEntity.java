@@ -23,6 +23,7 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorPicking;
+import com.viaversion.viafabricplus.bedrock.render.light.BedrockRenderingMetadata;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -72,6 +73,7 @@ public abstract class MixinNativeActorPickingEntity {
 
     @Inject(method = "getRootVehicle", at = @At("HEAD"), cancellable = true)
     private void nativePickingVehicle(final CallbackInfoReturnable<Entity> cir) {
+        if (!BedrockRenderingMetadata.bedrockSession()) return;
         final Entity owner = BedrockActorPicking.owner((Entity) (Object) this);
         if (owner != null) {
             cir.setReturnValue(owner.getRootVehicle());
@@ -80,6 +82,7 @@ public abstract class MixinNativeActorPickingEntity {
 
     @Inject(method = "canBePickedFromInside", at = @At("HEAD"), cancellable = true)
     private void nativePickingInside(final CallbackInfoReturnable<Boolean> cir) {
+        if (!BedrockRenderingMetadata.bedrockSession()) return;
         final Entity owner = BedrockActorPicking.owner((Entity) (Object) this);
         if (owner != null) {
             cir.setReturnValue(owner.canBePickedFromInside());

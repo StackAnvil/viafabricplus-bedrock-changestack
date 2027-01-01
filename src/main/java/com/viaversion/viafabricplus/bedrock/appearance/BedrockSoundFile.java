@@ -34,7 +34,13 @@ import java.nio.ByteOrder;
 import java.util.Arrays;
 
 /** Decodes Bedrock samples without an audio device or an external converter. */
-final class BedrockSoundFile {
+public final class BedrockSoundFile {
+    private static final ScopedValue<Boolean> DECODING_VORBIS = ScopedValue.newInstance();
+
+    public static boolean decodingVorbis() {
+        return DECODING_VORBIS.isBound();
+    }
+
     private BedrockSoundFile() {}
 
     static BedrockAudio read(final byte[] bytes) throws IOException {
@@ -42,7 +48,7 @@ final class BedrockSoundFile {
             throw new IOException("Missing or oversized Bedrock sound file");
         final ByteBuffer data = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
         return switch (data.getInt(0)) {
-            case 0x5367674F -> vorbis(bytes, data);
+            case 0x5367674F -> ScopedValue.where(DECODING_VORBIS, true).call(() -> vorbis(bytes, data));
             case 0x46464952 -> {
                 final var wave = WaveSound.read(bytes);
                 yield new BedrockAudio(wave.pcm(), wave.sampleRate(), wave.channels(), wave.frames(), 0, 0);

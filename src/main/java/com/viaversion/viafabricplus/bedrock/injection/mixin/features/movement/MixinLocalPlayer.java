@@ -287,6 +287,7 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
     // Native ScaffoldingIntentSystem counts grounded jump ticks on a scaffolding top and releases the jump on the sixth.
     @ModifyExpressionValue(method = "applyInput", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Input;jump()Z"), require = 1, allow = 1)
     private boolean delayNativeScaffoldingJump(final boolean jump) {
+        if (!BedrockInputPermissions.isBedrockConnection()) return jump;
         final LocalPlayer player = (LocalPlayer) (Object) this;
         final boolean holding = jump && player.onGround() && BedrockClimbingPhysics.overScaffolding(player)
                 && !BedrockClimbingPhysics.inScaffolding(player);
@@ -499,6 +500,10 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
 
     @WrapMethod(method = "move")
     private void retainCompleteLocalWorldMovement(final MoverType type, final Vec3 motion, final Operation<Void> original) {
+        if (!BedrockInputPermissions.isBedrockConnection()) {
+            original.call(type, motion);
+            return;
+        }
         final double x = this.getX();
         final double z = this.getZ();
         BedrockPhysicalReplay.motion((LocalPlayer) (Object) this, () -> original.call(type, motion));
@@ -507,7 +512,7 @@ public abstract class MixinLocalPlayer extends AbstractClientPlayer implements I
             final double dz = this.getZ() - z;
             this.viaFabricPlusBedrock$sprintBlocked = BedrockSprintCollision.blocksSprint(motion.x, motion.z, dx, dz);
             // Keep Java's headroom, input and permission checks. Only defer an early sprint auto-jump.
-            if (this.autoJumpTime > 0 && this.isSprinting() && this.onGround() && BedrockInputPermissions.isBedrockConnection()) {
+            if (this.autoJumpTime > 0 && this.isSprinting() && this.onGround()) {
                 final AABB probe = BedrockSprintCollision.autoJumpProbe(this.getBoundingBox(), dx, dz);
                 if (!this.level().getBlockCollisions(this, probe).iterator().hasNext()) {
                     this.autoJumpTime = 0;

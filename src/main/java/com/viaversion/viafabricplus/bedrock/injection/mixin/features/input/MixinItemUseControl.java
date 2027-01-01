@@ -27,6 +27,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.viaversion.viafabricplus.bedrock.input.BedrockActorUse;
 import com.viaversion.viafabricplus.bedrock.input.BedrockItemUse;
+import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.world.entity.Entity;
@@ -54,6 +55,7 @@ public abstract class MixinItemUseControl {
     @Shadow protected abstract void startUseItem();
     @Inject(method = "startUseItem", at = @At("HEAD"), cancellable = true)
     private void keepLoadedCrossbowUntilPress(final CallbackInfo ci) {
+        if (!BedrockInputPermissions.isBedrockConnection()) return;
         if (!BedrockItemUse.admitsUse(this.viaFabricPlusBedrock$freshPress)) {
             ci.cancel();
         }
@@ -61,12 +63,17 @@ public abstract class MixinItemUseControl {
 
     @Inject(method = "startUseItem", at = @At("HEAD"))
     private void beginItemUse(final CallbackInfo ci) {
+        if (!BedrockInputPermissions.isBedrockConnection()) return;
         BedrockItemUse.begin(this.viaFabricPlusBedrock$freshPress);
     }
 
     @WrapOperation(method = "handleKeybinds", at = @At(value = "INVOKE",
         target = "Lnet/minecraft/client/Minecraft;startUseItem()V", ordinal = 0))
     private void beginFreshPress(final Minecraft client, final Operation<Void> original) {
+        if (!BedrockInputPermissions.isBedrockConnection()) {
+            original.call(client);
+            return;
+        }
         final HitResult visible = client.hitResult;
         client.hitResult = BedrockItemUse.ledgeHit(visible);
         this.viaFabricPlusBedrock$freshPress = true;
@@ -81,6 +88,7 @@ public abstract class MixinItemUseControl {
     @ModifyExpressionValue(method = "startUseItem", at = @At(value = "INVOKE",
         target = "Lnet/minecraft/world/phys/HitResult;getType()Lnet/minecraft/world/phys/HitResult$Type;"))
     private HitResult.Type retainHeldUseRoute(final HitResult.Type original, @Local final InteractionHand hand) {
+        if (!BedrockInputPermissions.isBedrockConnection()) return original;
         return BedrockItemUse.hitType(original, hand);
     }
 
@@ -89,6 +97,7 @@ public abstract class MixinItemUseControl {
     private InteractionResult retainBuildPath(final MultiPlayerGameMode gameMode, final LocalPlayer player,
                                                final InteractionHand hand, final BlockHitResult hit,
                                                final Operation<InteractionResult> original) {
+        if (!BedrockInputPermissions.isBedrockConnection()) return original.call(gameMode, player, hand, hit);
         final BlockHitResult selected = BedrockItemUse.blockHit(hit, this.viaFabricPlusBedrock$frameRepeat);
         return selected == null ? InteractionResult.FAIL
             : BedrockItemUse.blockResult(original.call(gameMode, player, hand, selected), hand);
@@ -98,6 +107,7 @@ public abstract class MixinItemUseControl {
         target = "Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;useItem(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResult;"))
     private InteractionResult admitAirUse(final MultiPlayerGameMode gameMode, final Player player,
                                           final InteractionHand hand, final Operation<InteractionResult> original) {
+        if (!BedrockInputPermissions.isBedrockConnection()) return original.call(gameMode, player, hand);
         if (!BedrockItemUse.beginAirUse(hand, player.getItemInHand(hand))) {
             return InteractionResult.PASS;
         }
@@ -110,6 +120,7 @@ public abstract class MixinItemUseControl {
     @Inject(method = "tick", at = @At(value = "FIELD",
         target = "Lnet/minecraft/network/protocol/game/ServerboundClientTickEndPacket;INSTANCE:Lnet/minecraft/network/protocol/game/ServerboundClientTickEndPacket;"))
     private void reportHoveredActorBeforeTickEnd(final CallbackInfo ci) {
+        if (!BedrockInputPermissions.isBedrockConnection()) return;
         BedrockActorUse.reportHoveredActor((Minecraft) (Object) this);
     }
 
@@ -118,24 +129,28 @@ public abstract class MixinItemUseControl {
     private InteractionResult continueUnansweredActorUse(final MultiPlayerGameMode gameMode, final Player player, final Entity entity,
                                                          final EntityHitResult hit, final InteractionHand hand,
                                                          final Operation<InteractionResult> original) {
+        if (!BedrockInputPermissions.isBedrockConnection()) return original.call(gameMode, player, entity, hit, hand);
         BedrockActorUse.reportHoveredActor((Minecraft) (Object) this);
         return BedrockActorUse.result(entity, hand, player.getItemInHand(hand), original.call(gameMode, player, entity, hit, hand));
     }
 
     @Inject(method = "startUseItem", at = @At("RETURN"))
     private void retainNativeRepeatDelay(final CallbackInfo ci) {
+        if (!BedrockInputPermissions.isBedrockConnection()) return;
         BedrockItemUse.attempted();
     }
 
     @ModifyExpressionValue(method = "handleKeybinds", at = @At(value = "FIELD",
         target = "Lnet/minecraft/client/Minecraft;rightClickDelay:I"))
     private int repeatHeldUseFromFrames(final int original) {
+        if (!BedrockInputPermissions.isBedrockConnection()) return original;
         return BedrockItemUse.repeatsFromFrames() ? 1 : original;
     }
 
     @Inject(method = "runTick", at = @At(value = "INVOKE",
         target = "Lnet/minecraft/client/MouseHandler;handleAccumulatedMovement()V", shift = At.Shift.AFTER))
     private void repeatAfterCameraInput(final boolean renderLevel, final CallbackInfo ci) {
+        if (!BedrockInputPermissions.isBedrockConnection()) return;
         BedrockItemUse.refresh();
         final var client = (Minecraft) (Object) this;
         final var player = client.player;

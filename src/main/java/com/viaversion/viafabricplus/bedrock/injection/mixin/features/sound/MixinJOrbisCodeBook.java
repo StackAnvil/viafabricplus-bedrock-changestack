@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.sound;
 
+import com.viaversion.viafabricplus.bedrock.appearance.BedrockSoundFile;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Coerce;
@@ -37,6 +38,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class MixinJOrbisCodeBook {
     @Inject(method = "init_decode", at = @At("HEAD"))
     private void viaFabricPlusBedrock$admitEmptyCodebook(@Coerce final Object book, final CallbackInfoReturnable<Integer> cir) {
+        if (!BedrockSoundFile.decodingVorbis()) return;
         final var codebook = (JOrbisStaticCodeBookAccess) book;
         if (codebook.viaFabricPlusBedrock$entries() == 0 && codebook.viaFabricPlusBedrock$mapType() == 0) {
             codebook.viaFabricPlusBedrock$setEntries(1);

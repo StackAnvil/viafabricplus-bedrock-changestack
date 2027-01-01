@@ -21,11 +21,13 @@
 
 package com.viaversion.viafabricplus.bedrock.render.light;
 
+import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.render.BedrockAcceptedResources;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
 import net.minecraft.util.profiling.ProfilerFiller;
+import net.raphimc.viabedrock.api.BedrockProtocolVersion;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -44,6 +46,11 @@ public final class BedrockRenderingMetadata extends SimplePreparableReloadListen
 
     public static boolean active() {
         return STATE.get().active;
+    }
+
+    /** Direct target or a converted server pack supplied through ViaProxy. */
+    public static boolean bedrockSession() {
+        return active() || BedrockProtocolVersion.BEDROCK_LATEST.equals(ViaFabricPlus.api().targetVersion());
     }
 
     public static void clear() {

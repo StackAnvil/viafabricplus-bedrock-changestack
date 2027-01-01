@@ -35,6 +35,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class MixinKeyboardInput extends ClientInput {
     @Inject(method = "tick", at = @At("TAIL"))
     private void applyPermissions(final CallbackInfo ci) {
+        // ViaFabricPlus preserves unnormalized diagonals for Java 1.21.4 and earlier.
+        if (!BedrockInputPermissions.isBedrockConnection()) return;
         BedrockInputPermissions.capture(this.keyPresses);
         final var player = Minecraft.getInstance().player;
         this.keyPresses = BedrockInputPermissions.filter(this.keyPresses, player != null && player.isPassenger());

@@ -25,6 +25,7 @@ import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.viaversion.viafabricplus.bedrock.input.BedrockRemotePlayerMovement;
 import com.viaversion.viafabricplus.bedrock.movement.RemotePlayerInterpolationHandler;
+import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.RemotePlayer;
@@ -37,6 +38,10 @@ import org.spongepowered.asm.mixin.Mixin;
 public abstract class MixinRemotePlayerMovementPacketListener {
     @WrapMethod(method = "handleEntityPositionSync")
     private void applyNativeRemoteMovement(final ClientboundEntityPositionSyncPacket packet, final Operation<Void> original) {
+        if (!BedrockInputPermissions.isBedrockConnection()) {
+            original.call(packet);
+            return;
+        }
         final Minecraft client = Minecraft.getInstance();
         PacketUtils.ensureRunningOnSameThread(packet, (ClientPacketListener) (Object) this, client.packetProcessor());
         if (client.getConnection() == (Object) this && client.level != null) {
@@ -54,6 +59,10 @@ public abstract class MixinRemotePlayerMovementPacketListener {
 
     @WrapMethod(method = "handleMoveEntity")
     private void applyNativeRemoteHead(final ClientboundMoveEntityPacket packet, final Operation<Void> original) {
+        if (!BedrockInputPermissions.isBedrockConnection()) {
+            original.call(packet);
+            return;
+        }
         final Minecraft client = Minecraft.getInstance();
         PacketUtils.ensureRunningOnSameThread(packet, (ClientPacketListener) (Object) this, client.packetProcessor());
         if (client.getConnection() == (Object) this && client.level != null && !packet.hasPosition() && packet.hasRotation()) {

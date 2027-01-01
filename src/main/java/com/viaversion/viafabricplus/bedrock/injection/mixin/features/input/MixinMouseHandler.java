@@ -39,6 +39,7 @@ public abstract class MixinMouseHandler {
     @Shadow @Final private SmoothDouble smoothTurnY;
     @Inject(method = "turnPlayer", at = @At("HEAD"), cancellable = true)
     private void applyCameraPermission(final double deltaTime, final CallbackInfo ci) {
+        if (!BedrockInputPermissions.isBedrockConnection()) return;
         if (BedrockCameraControls.usesPointer() || !BedrockInputPermissions.current().allows(PlayerInputPermissions.Control.CAMERA)) {
             this.smoothTurnX.reset();
             this.smoothTurnY.reset();

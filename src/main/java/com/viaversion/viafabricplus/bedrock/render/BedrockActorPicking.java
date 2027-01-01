@@ -23,7 +23,6 @@ package com.viaversion.viafabricplus.bedrock.render;
 
 import net.pistonmaster.stackanvil.interactions.PickingReach;
 
-import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.render.light.BedrockRenderingMetadata;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
@@ -40,7 +39,6 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.raphimc.viabedrock.api.BedrockProtocolVersion;
 import net.raphimc.viabedrock.api.model.NativeActorAttack;
 import net.raphimc.viabedrock.api.model.NativeActorHitboxes;
 import net.raphimc.viabedrock.api.model.NativeActorPickingMessage;
@@ -142,6 +140,7 @@ public final class BedrockActorPicking {
      * 7 for 1.275, while Java's eye reached 1.27 in the first tick.
      */
     public static void tickEye(final Entity camera) {
+        if (!BedrockRenderingMetadata.bedrockSession()) return;
         if (camera != eyeEntity) {
             eyeEntity = camera;
             EYE.reset(camera.getEyeHeight());
@@ -162,6 +161,7 @@ public final class BedrockActorPicking {
 
     /** Run the crosshair pick from the native picking eye. */
     public static <T> T withPickingEye(final Supplier<T> pick) {
+        if (!BedrockRenderingMetadata.bedrockSession()) return pick.get();
         final boolean previous = pickingEye;
         pickingEye = true;
         try {
@@ -179,6 +179,7 @@ public final class BedrockActorPicking {
      */
     public static EntityHitResult pickBeforeBlock(final boolean blockInReach, final Vec3 from, final Vec3 to,
                                                   final Supplier<EntityHitResult> pick) {
+        if (!BedrockRenderingMetadata.bedrockSession()) return pick.get();
         final boolean previousBoxes = physicalBoxes;
         final boolean previousPicking = pickingTargets;
         physicalBoxes = blockInReach;
@@ -342,8 +343,7 @@ public final class BedrockActorPicking {
 
     public static boolean nativeCamera(final Entity entity) {
         return Minecraft.getInstance().getCameraEntity() == entity
-                && (BedrockProtocolVersion.BEDROCK_LATEST.equals(ViaFabricPlus.api().targetVersion())
-                || BedrockRenderingMetadata.active());
+                && BedrockRenderingMetadata.bedrockSession();
     }
 
     public static Vec3 viewDirection(final float pitch, final float yaw) {

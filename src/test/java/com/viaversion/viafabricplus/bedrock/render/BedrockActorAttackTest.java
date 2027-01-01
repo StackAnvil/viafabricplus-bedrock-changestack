@@ -21,7 +21,12 @@
 
 package com.viaversion.viafabricplus.bedrock.render;
 
+import com.viaversion.viafabricplus.ViaFabricPlus;
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import net.minecraft.SharedConstants;
+import net.minecraft.world.entity.decoration.painting.Painting;
+import net.minecraft.world.phys.AABB;
+import net.raphimc.viabedrock.api.BedrockProtocolVersion;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
@@ -73,6 +78,26 @@ class BedrockActorAttackTest {
         assertEquals(owner.getUUID(), attack.owner());
         assertEquals(lifetime, attack.lifetime());
         assertEquals(new Position3f(1F, 2F, 3F), attack.position());
+    }
+
+    @Test
+    void onlyBedrockPicksUseTheInsetPaintingBox() {
+        final var painting = mock(Painting.class);
+        when(painting.getDirection()).thenReturn(Direction.NORTH);
+        final var box = new AABB(0, 0, 0, 1, 1, 0.0625);
+        try (var via = mockStatic(ViaFabricPlus.class, RETURNS_DEEP_STUBS)) {
+            when(ViaFabricPlus.api().targetVersion()).thenReturn(ProtocolVersion.v1_8);
+            BedrockActorPicking.pickBeforeBlock(true, Vec3.ZERO, Vec3.ZERO, () -> {
+                assertSame(box, BedrockActorPicking.nativeShape(painting, box));
+                return null;
+            });
+            when(ViaFabricPlus.api().targetVersion()).thenReturn(BedrockProtocolVersion.BEDROCK_LATEST);
+            BedrockActorPicking.pickBeforeBlock(true, Vec3.ZERO, Vec3.ZERO, () -> {
+                assertEquals(1D / 32D, BedrockActorPicking.nativeShape(painting, box).minX, 1E-6);
+                return null;
+            });
+            assertSame(box, BedrockActorPicking.nativeShape(painting, box));
+        }
     }
 
     @Test
