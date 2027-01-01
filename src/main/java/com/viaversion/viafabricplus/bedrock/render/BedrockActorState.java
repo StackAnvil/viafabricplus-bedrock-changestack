@@ -246,6 +246,7 @@ public final class BedrockActorState {
     public static void clear() {
         generation++;
         ACTORS.clear();
+        BlockActorSyncPayload.clear();
         KINETIC_HITS.clear();
         AGENT_CUES.clear();
         uniqueIdsAvailable = false;

@@ -22,6 +22,7 @@
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 
 import com.viaversion.viafabricplus.ViaFabricPlus;
+import com.viaversion.viafabricplus.bedrock.render.BlockActorSyncPayload;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.chunk.SectionMesh;
 import net.minecraft.client.renderer.culling.Frustum;
@@ -49,6 +50,10 @@ public abstract class MixinFallingBlockRenderer {
     private void keepFallingBlockUntilSectionRebuild(final FallingBlockEntity entity, final Frustum frustum, final double x, final double y,
                                                      final double z, final float partialTick, final CallbackInfoReturnable<Boolean> cir) {
         if (!BedrockProtocolVersion.BEDROCK_LATEST.equals(ViaFabricPlus.api().targetVersion())) return;
+        if (!BlockActorSyncPayload.visible(entity)) {
+            cir.setReturnValue(false);
+            return;
+        }
         final var view = Minecraft.getInstance().levelRenderer.viewArea();
         if (view == null) return;
         final var pos = entity.blockPosition();
