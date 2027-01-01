@@ -135,12 +135,14 @@ public final class BedrockSoundPlayback {
                 }
             }
             final Vec3 listener = engine.getListenerTransform().position();
-            if (!request.play.sound().passesListenerRange((float) listener.x, (float) listener.y, (float) listener.z)) return;
-            if (request.play.sound().startDelay() == null) BedrockSoundCaptions.accept(request.play);
+            if (!request.source.passesListenerRange((float) listener.x, (float) listener.y, (float) listener.z)) return;
         }
         final State state = STATES.computeIfAbsent(engine, _ -> new State());
         if (state.abandoned) return;
-        if (request != null) state.register(request);
+        if (request != null) {
+            if (!state.register(request)) return;
+            if (request.play.sound().startDelay() == null) BedrockSoundCaptions.accept(request.play);
+        }
         if (state.pending.incrementAndGet() > 32) { state.pending.decrementAndGet(); cancel(state, request); return; }
         final long generation = state.generation.get();
         final long animationGeneration = state.animationGeneration.get();
@@ -203,9 +205,11 @@ public final class BedrockSoundPlayback {
                 ViaFabricPlusBedrock.impl().logger().warn("Invalid server sound start delay");
                 return;
             }
+            final ServerRequest request = ServerRequest.fromPacket(play);
+            if (request == null) return;
             final var position = play.sound().positionEighths();
             play(play.sound().name(), new Vec3(position.x() / 8D, position.y() / 8D, position.z() / 8D),
-                    () -> BedrockServerSounds.resolve(play), new ServerRequest(play));
+                    () -> BedrockServerSounds.resolve(request.play), request);
         } else if (message instanceof SoundPlaybackMessage.Update update) {
             STATES.values().forEach(state -> {
                 final ServerRequest request = state.handles.get(update.handle());
@@ -337,14 +341,15 @@ public final class BedrockSoundPlayback {
 
     static final class ServerRequest {
         private Attachment attachment;
-        private final SoundPlaybackMessage.Play play;
+        final PlaySound source;
+        final SoundPlaybackMessage.Play play;
         private final BedrockSoundEnvelope envelope;
         private final ArrayDeque<Command> commands = new ArrayDeque<>();
         private volatile boolean cancelled, paused, music;
         private volatile Runnable ended;
         private volatile long stopAt;
         private long musicGeneration;
-        private volatile ChannelAccess.ChannelHandle handle;
+        volatile ChannelAccess.ChannelHandle handle;
         private volatile BedrockBuiltinAssets.Contents.ResolvedSound sound;
         private Voice voice;
         BedrockPcmStream stream;
@@ -360,11 +365,28 @@ public final class BedrockSoundPlayback {
             return this.music || this.sound != null && this.sound.event().category().equals("music");
         }
 
+        static ServerRequest fromPacket(final SoundPlaybackMessage.Play play) {
+            final PlaySound source = play.sound();
+            // The listener radius uses the supplied volume. Only the backend gain is limited.
+            final float volume = source.volume() > 0 ? Math.min(source.volume(), 1F) : 0F;
+            if (volume == 0 && source.serverHandle() == null) return null;
+            if (volume == source.volume()) return new ServerRequest(play);
+            final var sound = new PlaySound(source.name(), source.positionEighths(), volume, source.pitch(),
+                    source.loopCount(), source.bypassListenerRange(), source.serverHandle(), source.playbackPosition(),
+                    source.startDelay(), source.soundOptions());
+            return new ServerRequest(new SoundPlaybackMessage.Play(sound, play.fallback(), play.category()), source, System.nanoTime());
+        }
+
         ServerRequest(final SoundPlaybackMessage.Play play) {
             this(play, System.nanoTime());
         }
 
         ServerRequest(final SoundPlaybackMessage.Play play, final long now) {
+            this(play, play.sound(), now);
+        }
+
+        private ServerRequest(final SoundPlaybackMessage.Play play, final PlaySound source, final long now) {
+            this.source = source;
             this.play = play;
             this.envelope = new BedrockSoundEnvelope(play.sound().volume());
             final Float delay = play.sound().startDelay();
@@ -631,14 +653,20 @@ public final class BedrockSoundPlayback {
         private volatile boolean paused, abandoned;
         private volatile Set<SoundSource> pauseExceptions = Set.of();
 
-        void register(final ServerRequest request) {
-            request.musicGeneration = this.musicStops.get();
-            this.requests.add(request);
+        boolean register(final ServerRequest request) {
             final Long id = request.play.sound().serverHandle();
             if (id != null) {
-                final ServerRequest replaced = this.handles.put(id, request);
-                if (replaced != null) cancel(this, replaced);
+                final ServerRequest existing = this.handles.get(id);
+                // Serialize replacement with the sound thread assigning the channel.
+                if (existing != null) synchronized (existing) {
+                    if (existing.handle != null && !existing.handle.isStopped()) return false;
+                    cancel(this, existing);
+                }
+                this.handles.put(id, request);
             }
+            request.musicGeneration = this.musicStops.get();
+            this.requests.add(request);
+            return true;
         }
 
         boolean resolved(final ServerRequest request, final BedrockBuiltinAssets.Contents.ResolvedSound sound) {

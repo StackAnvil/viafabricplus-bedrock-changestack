@@ -97,6 +97,41 @@ final class BedrockSoundPlaybackTest {
     }
 
     @Test
+    void loudRequestsKeepTheirExtendedReachButUseUnitPlaybackGain() {
+        final var request = packet(2, null);
+        assertTrue(request.source.passesListenerRange(24, 0, 0));
+        assertFalse(request.source.passesListenerRange(32, 0, 0));
+        assertEquals(1F, request.play.sound().volume());
+        assertEquals(.5F, packet(.5F, null).play.sound().volume());
+    }
+
+    @Test
+    void silentRequestsRequireAHandleForLaterUpdates() {
+        for (final float volume : new float[]{0, -1, Float.NaN, Float.NEGATIVE_INFINITY}) {
+            assertNull(packet(volume, null));
+            assertEquals(0F, packet(volume, 0L).play.sound().volume());
+        }
+    }
+
+    private static BedrockSoundPlayback.ServerRequest packet(final float volume, final Long handle) {
+        final var sound = new PlaySound("effect", new BlockPosition(0, 0, 0), volume, 1, 0, false, handle, null, null, null);
+        return BedrockSoundPlayback.ServerRequest.fromPacket(new SoundPlaybackMessage.Play(sound, "", SoundSource.MASTER.ordinal()));
+    }
+
+    @Test
+    void duplicateHandleKeepsThePlayingVoiceUntilItStops() {
+        final var state = new BedrockSoundPlayback.State();
+        final var active = packet(1, 0L);
+        assertTrue(state.register(active));
+        active.handle = mock(ChannelAccess.ChannelHandle.class);
+        assertFalse(state.register(packet(1, 0L)));
+        assertTrue(BedrockSoundPlayback.current(state, 0, 0, active));
+        when(active.handle.isStopped()).thenReturn(true);
+        assertTrue(state.register(packet(1, 0L)));
+        assertFalse(BedrockSoundPlayback.current(state, 0, 0, active));
+    }
+
+    @Test
     void replacingAHandleAndStoppingByNameCancelScheduledChannelAllocation() {
         final var state = new BedrockSoundPlayback.State();
         final Runnable allocate = mock(Runnable.class);
