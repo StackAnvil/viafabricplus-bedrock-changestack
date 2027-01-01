@@ -64,6 +64,12 @@ public abstract class MixinBedrockCreditsScreen extends Screen {
     @Unique
     private long bedrockSkipUntil;
 
+    @Unique
+    private static final long BEDROCK_FADE_NANOS = 3_000_000_000L;
+
+    @Unique
+    private long bedrockFadeOutStart;
+
     protected MixinBedrockCreditsScreen(final Component title) {
         super(title);
     }
@@ -121,6 +127,21 @@ public abstract class MixinBedrockCreditsScreen extends Screen {
         }
     }
 
+    // Only natural completion goes through scroll_end. Skip still uses WinScreen.onClose directly.
+    @Inject(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/screens/WinScreen;respawn()V"), cancellable = true)
+    private void startBedrockFadeOut(final CallbackInfo ci) {
+        if (this.bedrockSkip == null) return;
+        this.bedrockFadeOutStart = System.nanoTime();
+        ci.cancel();
+    }
+
+    @Inject(method = "tick", at = @At("HEAD"), cancellable = true)
+    private void finishBedrockFadeOut(final CallbackInfo ci) {
+        if (this.bedrockFadeOutStart == 0) return;
+        ci.cancel();
+        if (System.nanoTime() - this.bedrockFadeOutStart >= BEDROCK_FADE_NANOS) this.onClose();
+    }
+
     @Inject(method = "extractBackground", at = @At("HEAD"), cancellable = true)
     private void drawBedrockBackground(final GuiGraphicsExtractor graphics, final CallbackInfo ci) {
         if (this.bedrockSkip == null) return;
@@ -141,7 +162,7 @@ public abstract class MixinBedrockCreditsScreen extends Screen {
     @Inject(method = "extractVignette", at = @At("HEAD"), cancellable = true)
     private void drawBedrockVignette(final GuiGraphicsExtractor graphics, final CallbackInfo ci) {
         if (this.bedrockSkip == null) return;
-        final float fade = 1 - (System.nanoTime() - this.bedrockStart) / 3_000_000_000F;
+        final float fade = 1 - (System.nanoTime() - this.bedrockStart) / (float) BEDROCK_FADE_NANOS;
         if (fade > 0) graphics.fill(0, 0, this.width, this.height, Math.round(fade * 255) << 24);
         BedrockCreditsVignette.draw(graphics, this.width, this.height);
         ci.cancel();
@@ -153,6 +174,7 @@ public abstract class MixinBedrockCreditsScreen extends Screen {
             this.bedrockBackground.close();
             this.bedrockBackground = null;
             this.bedrockSkipUntil = 0;
+            this.bedrockFadeOutStart = 0;
         }
     }
 
@@ -160,6 +182,10 @@ public abstract class MixinBedrockCreditsScreen extends Screen {
     @Inject(method = "extractRenderState", at = @At("TAIL"))
     private void drawBedrockSkipButton(final GuiGraphicsExtractor graphics, final CallbackInfo ci) {
         if (this.bedrockSkip == null) return;
+        if (this.bedrockFadeOutStart != 0) {
+            final float progress = Math.clamp((System.nanoTime() - this.bedrockFadeOutStart) / (float) BEDROCK_FADE_NANOS, 0F, 1F);
+            graphics.fill(0, 0, this.width, this.height, Math.round(progress * 255) << 24);
+        }
         if (!this.bedrockSkipShown()) {
             if (this.getFocused() == this.bedrockSkip) this.setFocused(null);
             this.bedrockSkip.setVisible(false);
