@@ -51,6 +51,16 @@ public final class BedrockHorseMovement {
         return isNativeHorse(horse) && BedrockVehiclePredictions.predicts(horse);
     }
 
+    /** The passenger update clears ground contact before the local exit correction arrives. */
+    static void restoreJumpExit(final LocalPlayer player) {
+        if (player.isPassenger() || player.onGround()) return;
+        final var body = player.getBoundingBox();
+        if (player.level().noCollision(player, body.move(0, -0.001, 0))
+                || !player.level().noCollision(player, body.move(0, 0.001, 0))) return;
+        player.setPos(player.getX(), player.getY() + 0.001, player.getZ());
+        player.setOnGround(true);
+    }
+
     static boolean isNativeHorse(final AbstractHorse horse) {
         return horse instanceof Horse || horse instanceof Donkey || horse instanceof Mule
                 || horse instanceof SkeletonHorse || horse instanceof ZombieHorse;

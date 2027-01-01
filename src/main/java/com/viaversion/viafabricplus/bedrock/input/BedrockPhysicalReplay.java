@@ -94,8 +94,13 @@ public final class BedrockPhysicalReplay {
 
     /** Unpaired positive position IDs represent native teleports; negative IDs are local synchronization. */
     public static void teleport(final int teleportId) {
+        final Session previous = session;
         clear();
         final Minecraft client = Minecraft.getInstance();
+        if (teleportId < 0 && previous != null && previous.player == client.player
+                && previous.horseJumpExitTick == previous.player.tickCount) {
+            BedrockHorseMovement.restoreJumpExit(previous.player);
+        }
         // The exit sync can arrive between two rider ticks, before the next mount link.
         if (client.player == null || !client.player.isPassenger()) BedrockRiderRotation.clearSeatLock();
         if (teleportId > 0 && currentPlayer(client, client.player)) {
@@ -259,6 +264,12 @@ public final class BedrockPhysicalReplay {
             live.run();
             return;
         }
+        if (vehicle instanceof AbstractHorse horse && session.player.getVehicle() == horse
+                && BedrockHorseMovement.isNativeHorse(horse) && horse.getControllingPassenger() == session.player
+                && !passengers.contains(session.player)
+                && session.player.input.keyPresses.jump() && !session.player.input.keyPresses.shift()) {
+            session.horseJumpExitTick = session.player.tickCount;
+        }
         session.trackVehicle(vehicle);
         final Set<Entity> involved = Collections.newSetFromMap(new IdentityHashMap<>());
         involved.add(vehicle);
@@ -358,6 +369,7 @@ public final class BedrockPhysicalReplay {
         private boolean applyingMotion;
         private boolean positionSync;
         private PlayerUpdateTiming updateTiming;
+        private int horseJumpExitTick = -1;
         private final PhysicalSteps steps = new PhysicalSteps();
 
         private Session(final LocalPlayer player) {

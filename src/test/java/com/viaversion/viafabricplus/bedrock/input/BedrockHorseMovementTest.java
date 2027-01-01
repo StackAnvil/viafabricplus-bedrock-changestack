@@ -22,6 +22,9 @@
 package com.viaversion.viafabricplus.bedrock.input;
 
 import net.minecraft.SharedConstants;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.entity.EntityType;
@@ -50,6 +53,23 @@ final class BedrockHorseMovementTest {
     static void initializeGame() {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
+    }
+
+    @Test
+    void horseExitJumpStartsAtTheSupportedExitAndCannotJumpFromAir() {
+        final LocalPlayer player = mock(LocalPlayer.class);
+        final ClientLevel level = mock(ClientLevel.class);
+        final AABB body = new AABB(0, 82, 0, 0.6, 83.8, 0.6);
+        when(player.level()).thenReturn(level);
+        when(player.getBoundingBox()).thenReturn(body);
+        when(player.getY()).thenReturn(82D);
+        when(level.noCollision(eq(player), any(AABB.class))).thenReturn(true);
+        BedrockHorseMovement.restoreJumpExit(player);
+        verify(player, never()).setOnGround(true);
+        when(level.noCollision(eq(player), any(AABB.class))).thenAnswer(call -> call.<AABB>getArgument(1).minY >= 82);
+        BedrockHorseMovement.restoreJumpExit(player);
+        verify(player).setPos(0D, 82.001, 0D);
+        verify(player).setOnGround(true);
     }
 
     @Test
