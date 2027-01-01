@@ -41,7 +41,8 @@ final class NativeUiHunger {
     void draw(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box, final float alpha) {
         this.updates++;
         final var client = Minecraft.getInstance();
-        if (client.player == null || client.gameMode == null || !client.gameMode.getPlayerMode().isSurvival()) {
+        // The authored control can bind its visibility to survival mode or remain visible in Creative.
+        if (client.player == null) {
             return;
         }
         final var food = client.player.getFoodData();
@@ -53,7 +54,7 @@ final class NativeUiHunger {
         final int color = NativeUiColor.WHITE.argb(alpha);
         graphics.pose().pushMatrix();
         try {
-            graphics.pose().translate(box.bounds().x(), box.bounds().y());
+            graphics.pose().translate(box.bounds().x() + 0.5F, box.bounds().y());
             for (int i = 0; i < 10; i++) {
                 final int x = -8 * (i + 1);
                 final int y = row.shake() ? ThreadLocalRandom.current().nextInt(2) - 1 : 0;
