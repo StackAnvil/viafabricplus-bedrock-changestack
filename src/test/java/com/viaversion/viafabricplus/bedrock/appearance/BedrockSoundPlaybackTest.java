@@ -97,6 +97,20 @@ final class BedrockSoundPlaybackTest {
     }
 
     @Test
+    void queuedFadesStartWhenReceivedAndUseTheGainAtInterruption() {
+        final var request = scheduled(0F, 0);
+        request.enqueue(new SoundUpdate.Fade(1, 0), 250_000_000L);
+        request.enqueue(new SoundUpdate.Fade(1, 1), 750_000_000L);
+        request.prepare(PCM, FORMAT, SELECTION, 1_000_000_000L);
+        assertEquals(.625F, request.envelope.volume(1_000_000_000L));
+
+        final var waiting = scheduled(.5F, 0);
+        waiting.enqueue(new SoundUpdate.Fade(1, 0), 250_000_000L);
+        waiting.prepare(PCM, FORMAT, SELECTION, 750_000_000L);
+        assertEquals(.75F, waiting.envelope.volume(750_000_000L));
+    }
+
+    @Test
     void queuedPitchReplacesTheResolvedPitchWithoutRepeatingTheSampleMultiplier() {
         final var selection = new BedrockSoundEvent.Selection(
                 new BedrockSoundEvent.Sample("effect", 1, .5F, 1, false, false, true, true), 1, .5F, false);

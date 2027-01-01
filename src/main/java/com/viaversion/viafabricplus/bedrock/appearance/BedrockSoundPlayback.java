@@ -343,7 +343,7 @@ public final class BedrockSoundPlayback {
         private Attachment attachment;
         final PlaySound source;
         final SoundPlaybackMessage.Play play;
-        private final BedrockSoundEnvelope envelope;
+        final BedrockSoundEnvelope envelope;
         private final ArrayDeque<Command> commands = new ArrayDeque<>();
         private volatile boolean cancelled, paused, music;
         private volatile Runnable ended;
@@ -436,8 +436,8 @@ public final class BedrockSoundPlayback {
             final var sound = this.play.sound();
             this.stream = new BedrockPcmStream(pcm, format, sound.loopCount(),
                     sound.playbackPosition() == null ? 0 : sound.playbackPosition());
-            long last = sound.startDelay() == null ? now : this.deadline;
-            final PlaybackClock clock = new PlaybackClock(last, selection.pitch(), this.paused);
+            final long start = sound.startDelay() == null ? now : this.deadline;
+            final PlaybackClock clock = new PlaybackClock(start, selection.pitch(), this.paused);
             while (!this.commands.isEmpty()) {
                 final Command command = this.commands.removeFirst();
                 clock.advance(command.time);
@@ -453,7 +453,7 @@ public final class BedrockSoundPlayback {
                 } else if (event instanceof SoundUpdate.Volume volume && valid(volume.volume())) {
                     this.envelope.set(volume.volume());
                 } else if (event instanceof SoundUpdate.Fade fade && valid(fade.duration()) && valid(fade.targetVolume())) {
-                    this.envelope.fade(fade.duration(), fade.targetVolume(), last);
+                    this.envelope.fade(fade.duration(), fade.targetVolume(), clock.time());
                 }
             }
             clock.advance(now);
