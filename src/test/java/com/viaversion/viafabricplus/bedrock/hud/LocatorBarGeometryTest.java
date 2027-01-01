@@ -53,7 +53,7 @@ final class LocatorBarGeometryTest {
         final var program = new JsonUiProgram(List.of(new ResourcePack(pack)), ignored -> true, key -> key);
         final var geometry = new LocatorBarGeometry();
         final var visible = geometry.geometry(program, true, 320, 180);
-        assertEquals(new NativeUiLayout.Rect(70, 141, 150, 6), visible.bounds());
+        assertEquals(new NativeUiLayout.Rect(70.5F, 141, 150, 6), visible.bounds());
         assertEquals(0.35F, visible.alpha(), 0.0001F);
         assertEquals(new LocatorBarGeometry.Borders(3, 2, 4, 1, 160, 12), visible.borders());
         assertEquals(0, geometry.geometry(program, false, 320, 180).bounds().width());

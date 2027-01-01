@@ -39,6 +39,7 @@ import net.raphimc.viabedrock.api.resourcepack.ui.HudFactoryUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 
 final class LocatorBarGeometry {
+    private static final float LOCATOR_OFFSET_X = 0.5F;
     private static final Set<String> RENDERERS = Set.of(
             "locator_bar", "horse_jump_renderer", "dash_renderer", "hotbar_slots_renderer");
     private Inputs previous;
@@ -68,7 +69,7 @@ final class LocatorBarGeometry {
         final Borders borders = borders(inputs.program());
         // The classic locator keeps its center when spectator mode narrows the bar.
         // Riding controls use their own origin.
-        final var locatorBounds = new NativeUiLayout.Rect(fallback.x() + 0.5F, fallback.y(), width, fallback.height());
+        final var locatorBounds = new NativeUiLayout.Rect(fallback.x() + LOCATOR_OFFSET_X, fallback.y(), width, fallback.height());
         final var defaults = new Geometry(locatorBounds, inputs.locator() ? 1F : 0F, borders, List.of(
                 new Riding(fallback, 1F, false, inputs.locator()), new Riding(fallback, 1F, true, inputs.locator())), false);
         if (inputs.program() == null || !inputs.program().customizes("ui/hud_screen.json")) return defaults;
@@ -103,7 +104,7 @@ final class LocatorBarGeometry {
             final var rect = locator.bounds();
             final float alpha = Math.clamp(locator.node().number("alpha", 1F), 0F, 1F);
             // Align the authored subtree with the existing Java HUD origin.
-            return new Geometry(new NativeUiLayout.Rect(rect.x(), rect.y() + 1, rect.width(), rect.height()), alpha, borders, List.copyOf(riding), spacer);
+            return new Geometry(new NativeUiLayout.Rect(rect.x() + LOCATOR_OFFSET_X, rect.y() + 1, rect.width(), rect.height()), alpha, borders, List.copyOf(riding), spacer);
         } catch (final RuntimeException unsupported) {
             return defaults;
         }
