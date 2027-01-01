@@ -31,6 +31,25 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class NativeUiSceneTest {
     @Test
+    void emptyProfileOptionsLeaveTheFallbackAndButtonVisible() {
+        final String scene = """
+                {"format":1,"root":{"name":"server_form.main","children":[
+                  {"type":"image","texture":"textures/ui/icon_alex"},
+                  {"type":"custom","renderer":"profile_image_renderer"},
+                  {"type":"custom","renderer":"profile_image_renderer","property_bag":{"#profile_image_options":{"type":0}}},
+                  {"type":"button","name":"invite"}
+                ]}}
+                """;
+        final var root = NativeUiScene.parse(scene, Set.of()).root();
+        NativeUiScene.validateVisibleControls(root, Set.of());
+        assertEquals("textures/ui/icon_alex", root.children().getFirst().string("texture", ""));
+        assertEquals("invite", root.children().getLast().name());
+        assertDoesNotThrow(() -> NativeUiScene.parse(scene.replace("\"type\":0", "\"type\":10"), Set.of()));
+        assertThrows(IllegalArgumentException.class, () -> NativeUiScene.parse(
+                scene.replace("\"type\":0", "\"type\":1"), Set.of()));
+    }
+
+    @Test
     void inactiveOverlaysKeepTheRestOfTheServerFormUsable() {
         final String scene = """
                 {"format":1,"root":{"name":"server_form.main","children":[

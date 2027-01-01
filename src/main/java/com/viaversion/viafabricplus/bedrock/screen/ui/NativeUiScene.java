@@ -24,6 +24,7 @@ package com.viaversion.viafabricplus.bedrock.screen.ui;
 import net.pistonmaster.stackanvil.jsonui.UiScene;
 
 import com.viaversion.viafabricplus.bedrock.json.GsonTrees;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.util.Set;
@@ -60,6 +61,18 @@ public final class NativeUiScene extends UiScene {
 
     private static boolean supported(final String renderer, final JsonObject properties, final Set<String> renderers) {
         return NativeUiRenderer.shared(renderer) || renderers.contains(renderer) || INACTIVE_OVERLAYS.contains(renderer)
+                    || renderer.equals("profile_image_renderer") && emptyProfile(properties.get("property_bag"))
                     || renderer.equals(NativeUiItem.RENDERER) && NativeUiItem.packed(properties.get("item_id_aux"), properties.get("property_bag")) != null;
+    }
+
+    // An unbound gamerpic leaves the image underneath visible. Active profiles need a host.
+    private static boolean emptyProfile(final JsonElement bag) {
+        if (bag == null || !bag.isJsonObject()) return true;
+        final JsonElement options = bag.getAsJsonObject().get("#profile_image_options");
+        if (options == null || !options.isJsonObject()) return true;
+        final JsonElement type = options.getAsJsonObject().get("type");
+        if (type == null || !type.isJsonPrimitive() || !type.getAsJsonPrimitive().isNumber()) return true;
+        final double value = type.getAsDouble();
+        return value < 1 || value > 9;
     }
 }
