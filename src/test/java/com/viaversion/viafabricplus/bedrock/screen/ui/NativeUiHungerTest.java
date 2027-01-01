@@ -28,6 +28,13 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class NativeUiHungerTest {
     @Test
+    void overfilledHungerShowsTenIconsButUsesTheActualFoodLevelForShakeTiming() {
+        assertEquals(new NativeUiHunger.Row(10, false, false), NativeUiHunger.Row.layout(25, 0, 61));
+        assertEquals(new NativeUiHunger.Row(10, false, true), NativeUiHunger.Row.layout(25, 0, 76));
+        assertEquals(new NativeUiHunger.Row(10, false, false), NativeUiHunger.Row.layout(25, 1, 76));
+    }
+
+    @Test
     void nestedHungerRowKeepsOddPointsAndStopsShakingWhenSaturationReturns() {
         final var root = NativeUiScene.parse("""
             {"format":2,"root":{"type":"panel","children":[{"type":"custom","renderer":"hunger_renderer","size":[1,1]}]}}

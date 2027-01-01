@@ -67,7 +67,7 @@ final class NativeUiHunger {
     record Row(int full, boolean half, boolean shake) {
         static Row layout(final int food, final float saturation, final int update) {
             final int points = Math.clamp(food, 0, 20);
-            return new Row(points / 2, (points & 1) != 0, saturation <= 0 && update % (3 * points + 1) == 0);
+            return new Row(points / 2, (points & 1) != 0, saturation <= 0 && update % (3L * Math.max(food, 0) + 1) == 0);
         }
     }
 
