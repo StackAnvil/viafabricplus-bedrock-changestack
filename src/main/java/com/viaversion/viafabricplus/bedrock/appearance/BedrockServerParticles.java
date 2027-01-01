@@ -33,6 +33,7 @@ import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.particles.ShriekParticleOption;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
 import net.minecraft.world.entity.Entity;
@@ -49,6 +50,7 @@ import net.raphimc.viabedrock.api.model.MolangVariables;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Map;
 import java.util.List;
 import java.util.function.Supplier;
@@ -220,10 +222,26 @@ public final class BedrockServerParticles {
         }
         try {
             final var packet = decodeFallback(body, level.registryAccess());
-            for (int i = 0; i < copies && minecraft.level == level; i++) minecraft.getConnection().handleParticleEvent(packet);
+            for (final var fallback : fallbackPackets(message.effect().identifier(), packet)) {
+                for (int i = 0; i < copies && minecraft.level == level; i++) minecraft.getConnection().handleParticleEvent(fallback);
+            }
         } catch (RuntimeException invalid) {
             ViaFabricPlusBedrock.impl().logger().warn("Could not decode Java particle fallback {}", message.effect().identifier(), invalid);
         }
+    }
+
+    static List<ClientboundLevelParticlesPacket> fallbackPackets(final String emitter, final ClientboundLevelParticlesPacket packet) {
+        if (!"minecraft:shriek_particle".equals(emitter) || !(packet.particle() instanceof ShriekParticleOption shriek) || shriek.getDelay() != 0) {
+            return List.of(packet);
+        }
+        // The native emitter schedules the whole effect. Only its first Java packet travels with it.
+        final var packets = new ArrayList<ClientboundLevelParticlesPacket>(15);
+        packets.add(packet);
+        for (int delay = 5; delay <= 70; delay += 5) {
+            packets.add(new ClientboundLevelParticlesPacket(new ShriekParticleOption(delay), packet.overrideLimiter(), packet.alwaysShow(),
+                    packet.x(), packet.y(), packet.z(), 0, 0, 0, 0, 0));
+        }
+        return packets;
     }
 
     static BlockState terrainState(final NativeParticlePlaybackMessage message, final RegistryAccess registries) {

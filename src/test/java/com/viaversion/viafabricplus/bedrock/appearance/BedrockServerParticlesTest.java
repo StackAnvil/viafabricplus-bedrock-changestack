@@ -29,7 +29,9 @@ import io.netty.buffer.Unpooled;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.particles.ShriekParticleOption;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.block.Block;
@@ -45,6 +47,25 @@ import java.util.Arrays;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class BedrockServerParticlesTest {
+    @Test
+    void missingShriekEmitterRestoresTheWholeDelayedSequence() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        final var first = new ClientboundLevelParticlesPacket(new ShriekParticleOption(0), true, false, -11.5, 71.5, 3.5, 0, 0, 0, 0, 0);
+        final var packets = BedrockServerParticles.fallbackPackets("minecraft:shriek_particle", first);
+        assertEquals(15, packets.size());
+        for (int i = 0; i < packets.size(); i++) {
+            final var packet = packets.get(i);
+            assertEquals(5 * i, assertInstanceOf(ShriekParticleOption.class, packet.particle()).getDelay());
+            assertEquals(first.x(), packet.x());
+            assertEquals(first.y(), packet.y());
+            assertEquals(first.z(), packet.z());
+            assertTrue(packet.overrideLimiter());
+        }
+        assertEquals(1, BedrockServerParticles.fallbackPackets("test:other", first).size());
+        assertEquals(1, BedrockServerParticles.fallbackPackets("minecraft:shriek_particle", packets.get(1)).size());
+    }
+
     @Test
     void decodesCoreFallbackWithMinecraftCodecAfterNativeTransport() throws Exception {
         SharedConstants.tryDetectVersion();
