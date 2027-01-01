@@ -63,6 +63,8 @@ public abstract class MixinBedrockStructureBlockScreen extends Screen {
     @Shadow @Final private StructureBlockEntity structure;
     @Shadow private CycleButton<Boolean> strictButton;
     @Shadow private EditBox integrityEdit;
+    @Shadow private EditBox dataEdit;
+    @Shadow private EditBox nameEdit;
     @Unique private boolean viaFabricPlusBedrock$loaded;
     @Unique private boolean viaFabricPlusBedrock$removeBlocks;
     @Unique private int viaFabricPlusBedrock$redstoneSaveMode;
@@ -85,9 +87,11 @@ public abstract class MixinBedrockStructureBlockScreen extends Screen {
     private void addNativeSettings(final CallbackInfo ci) {
         this.viaFabricPlusBedrock$removeBlocksButton = null;
         if (!BedrockInputPermissions.isBedrockConnection() || !ClientPlayNetworking.canSend(StructureBlockSettingsPayload.TYPE)) return;
+        final var settings = (IBedrockStructureBlockSettings) this.structure;
+        NativeStructureEditorControls.configureName(this.nameEdit, settings.viaFabricPlusBedrock$structureName());
         NativeStructureEditorControls.configureIntegrity(this.integrityEdit, this.structure.getIntegrity());
+        NativeStructureEditorControls.configureData(this.dataEdit, this.structure.getMetaData());
         if (!this.viaFabricPlusBedrock$loaded) {
-            final var settings = (IBedrockStructureBlockSettings) this.structure;
             this.viaFabricPlusBedrock$removeBlocks = settings.viaFabricPlusBedrock$removeBlocks();
             this.viaFabricPlusBedrock$keepStructureVoid = settings.viaFabricPlusBedrock$keepStructureVoid();
             this.viaFabricPlusBedrock$redstoneSaveMode = settings.viaFabricPlusBedrock$redstoneSaveMode();

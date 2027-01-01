@@ -23,6 +23,7 @@ package com.viaversion.viafabricplus.bedrock.injection.access;
 
 /** Native structure editor settings that the Java block entity has no fields for. */
 public interface IBedrockStructureBlockSettings {
+    String viaFabricPlusBedrock$structureName();
     boolean viaFabricPlusBedrock$removeBlocks();
     boolean viaFabricPlusBedrock$keepStructureVoid();
     int viaFabricPlusBedrock$redstoneSaveMode();

@@ -54,6 +54,19 @@ public enum NativeStructureEditorControls {
         field.setValue(Float.toString(integrity));
     }
 
+    public static void configureName(final EditBox field, final String name) {
+        // Java identifiers add a namespace or discard the name. Keep the original text,
+        // including existing server names longer than the native editor limit.
+        field.setMaxLength(Math.max(30, name.length()));
+        field.setValue(name);
+    }
+
+    public static void configureData(final EditBox field, final String metadata) {
+        field.setMaxLength(256);
+        // The Java screen already truncated its copy to 128 characters during initialization.
+        field.setValue(metadata);
+    }
+
     public static EditBox animationTimeBox(final Font font, final int x, final int y, final int height) {
         final var time = new EditBox(font, x, y, 40, height, Component.translatable("structure_block.viafabricplus.animation_time"));
         time.setMaxLength(10);

@@ -38,6 +38,7 @@ import static com.viaversion.viafabricplus.bedrock.screen.NativeStructureEditorC
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -54,10 +55,32 @@ class NativeStructureEditorControlsTest {
     }
 
     @Test
+    void editingAnUnqualifiedNameDoesNotAddAJavaNamespace() {
+        final EditBox field = editBox();
+        field.setValue("minecraft:tower");
+        NativeStructureEditorControls.configureName(field, "tower");
+        field.insertText("_east");
+        assertEquals("tower_east", field.getValue());
+        field.setValue("a".repeat(31));
+        assertEquals("a".repeat(30), field.getValue());
+        NativeStructureEditorControls.configureName(field, "Example".repeat(5));
+        assertEquals("Example".repeat(5), field.getValue());
+    }
+
+    @Test
+    void openingTheEditorRestoresTheWholeBedrockDataField() {
+        final EditBox field = editBox();
+        final String data = "界".repeat(256);
+        field.setMaxLength(128);
+        field.setValue(data);
+        NativeStructureEditorControls.configureData(field, data);
+        field.insertText("x");
+        assertEquals(data, field.getValue());
+    }
+
+    @Test
     void openingTheEditorPreservesTheExactIntegrityRatio() {
-        final Font font = mock(Font.class);
-        when(font.plainSubstrByWidth(anyString(), anyInt())).thenAnswer(call -> call.getArgument(0));
-        final EditBox field = new EditBox(font, 0, 0, 40, 18, Component.empty());
+        final EditBox field = editBox();
         field.setValue("0.3333");
         final float ratio = 33.333F / 100F;
         NativeStructureEditorControls.configureIntegrity(field, ratio);
@@ -80,5 +103,12 @@ class NativeStructureEditorControlsTest {
         assertNull(NativeStructureEditorControls.animationSeconds("-1"));
         assertNull(NativeStructureEditorControls.animationSeconds("NaN"));
         assertNull(NativeStructureEditorControls.animationSeconds("abc"));
+    }
+
+    private static EditBox editBox() {
+        final Font font = mock(Font.class);
+        when(font.plainSubstrByWidth(anyString(), anyInt())).thenAnswer(call -> call.getArgument(0));
+        when(font.plainSubstrByWidth(anyString(), anyInt(), anyBoolean())).thenAnswer(call -> call.getArgument(0));
+        return new EditBox(font, 0, 0, 40, 18, Component.empty());
     }
 }

@@ -32,6 +32,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(StructureBlockEntity.class)
 public abstract class MixinBedrockStructureBlockSettings implements IBedrockStructureBlockSettings {
+    @Unique private String viaFabricPlusBedrock$structureName = "";
     @Unique private boolean viaFabricPlusBedrock$removeBlocks;
     @Unique private boolean viaFabricPlusBedrock$keepStructureVoid;
     @Unique private int viaFabricPlusBedrock$redstoneSaveMode;
@@ -40,6 +41,7 @@ public abstract class MixinBedrockStructureBlockSettings implements IBedrockStru
 
     @Inject(method = "loadAdditional", at = @At("TAIL"))
     private void retainNativeSettings(final ValueInput input, final CallbackInfo ci) {
+        this.viaFabricPlusBedrock$structureName = input.getStringOr("name", "");
         this.viaFabricPlusBedrock$removeBlocks = input.getBooleanOr("removeBlocks", false);
         this.viaFabricPlusBedrock$keepStructureVoid = input.getBooleanOr("keepStructureVoid", false);
         this.viaFabricPlusBedrock$redstoneSaveMode = Math.clamp(input.getIntOr("redstoneSaveMode", 0), 0, 1);
@@ -47,6 +49,7 @@ public abstract class MixinBedrockStructureBlockSettings implements IBedrockStru
         this.viaFabricPlusBedrock$animationSeconds = Math.max(0F, input.getFloatOr("animationSeconds", 0F));
     }
 
+    @Override public String viaFabricPlusBedrock$structureName() { return this.viaFabricPlusBedrock$structureName; }
     @Override public boolean viaFabricPlusBedrock$removeBlocks() { return this.viaFabricPlusBedrock$removeBlocks; }
     @Override public boolean viaFabricPlusBedrock$keepStructureVoid() { return this.viaFabricPlusBedrock$keepStructureVoid; }
     @Override public int viaFabricPlusBedrock$redstoneSaveMode() { return this.viaFabricPlusBedrock$redstoneSaveMode; }
