@@ -21,6 +21,7 @@
 
 package com.viaversion.viafabricplus.bedrock.appearance;
 
+import net.pistonmaster.stackanvil.particles.BedrockParticleInterpolation;
 import net.pistonmaster.stackanvil.particles.ParticleTimeline;
 
 import com.google.gson.JsonArray;
@@ -28,7 +29,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
-import net.pistonmaster.stackanvil.particles.BedrockParticleInterpolation;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -197,6 +197,23 @@ final class BedrockParticleEventsTest {
                         BedrockParticleEffectTest.sample(grandchild).getFirst().position());
             }
         }
+    }
+
+    @Test
+    void fertilizerBurstKeepsIndependentVariablesAndFallsBackOnlyForRejectedEmitters() throws Exception {
+        final var source = new BedrockMolang();
+        source.variable("trace", 42);
+        final var value = BedrockMolang.Program.parse(JsonParser.parseString("\"v.trace\""), 0);
+        final var seen = new ArrayList<Float>();
+        final int missing = BedrockParticlePlayback.startCopies(500, source, copy -> {
+            seen.add(copy.evaluate(value, 0));
+            copy.variable("trace", 0);
+            return seen.size() <= 490;
+        });
+        assertEquals(500, seen.size());
+        assertTrue(seen.stream().allMatch(initial -> initial == 42));
+        assertEquals(10, missing);
+        assertEquals(42, source.evaluate(value, 0));
     }
 
     @Test

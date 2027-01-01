@@ -68,6 +68,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /** Bounded Bedrock emitters and rectangular billboards in the world's particle render pass. */
@@ -75,8 +76,8 @@ public final class BedrockParticlePlayback {
     private static final int MAX_PARTICLES = 16384;
     private static final long MAX_IMAGE_BYTES = 64L * 1024 * 1024;
     private static final AtomicLong GENERATION = new AtomicLong(), IMAGE_BYTES = new AtomicLong();
-    // Allow one full dragon breath burst to wait for its particle resource on first use.
-    private static final BedrockParticlePending PENDING = new BedrockParticlePending(48);
+    // A single lab fire reaction queues 100 vapor and 200 flame positions before either asset loads.
+    private static final BedrockParticlePending PENDING = new BedrockParticlePending(300);
     private static final ExecutorService DECODER = Executors.newSingleThreadExecutor(
             Thread.ofPlatform().daemon().name("Bedrock particle decoder").factory());
     private static final Map<Key, CompletableFuture<Loaded>> ASSETS = new HashMap<>();
@@ -120,11 +121,26 @@ public final class BedrockParticlePlayback {
         final var started = new CompletableFuture<Boolean>();
         graph.whenComplete((_, error) -> minecraft.execute(() -> PENDING.complete(started, () -> {
             final Loaded loaded = loaded(key);
-            return error == null && generation == GENERATION.get() && minecraft.level == requestedLevel
-                    && loaded != null && start(key, loaded, environment, initialization,
-                    BedrockParticleAttachment.Matrix.translation(origin), attachment, 0, null, null, serverRequest);
+            if (error != null || generation != GENERATION.get() || minecraft.level != requestedLevel || loaded == null) return false;
+            final var transform = BedrockParticleAttachment.Matrix.translation(origin);
+            if (serverRequest == null || serverRequest.burst() == null || serverRequest.burst().copies() == 1)
+                return start(key, loaded, environment, initialization, transform, attachment, 0, null, null, serverRequest);
+
+            // Reserve one pending load for the whole burst. Only live emitters consume the per-copy budget.
+            final int missing = startCopies(serverRequest.burst().copies(), environment,
+                    copy -> start(key, loaded, copy, initialization, transform, attachment, 0, null, null, serverRequest));
+            if (missing > 0) BedrockServerParticles.fallback(serverRequest.message(), requestedLevel, missing);
+            return true;
         })));
         return started;
+    }
+
+    static int startCopies(final int copies, final BedrockMolang environment, final Predicate<BedrockMolang> start) {
+        int missing = 0;
+        for (int i = 0; i < copies; i++) {
+            if (!start.test(environment.copy())) missing++;
+        }
+        return missing;
     }
 
     private static CompletableFuture<Loaded> asset(final Key key, final long generation) {

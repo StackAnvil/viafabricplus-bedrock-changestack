@@ -160,9 +160,7 @@ public final class BedrockServerParticles {
     }
 
     public static void accept(final NativeParticleBurstMessage burst) {
-        final Minecraft minecraft = Minecraft.getInstance();
-        if (!minecraft.isSameThread()) { minecraft.execute(() -> accept(burst)); return; }
-        for (int i = 0; i < burst.copies(); i++) accept(burst.particle(), burst);
+        accept(burst.particle(), burst);
     }
 
     public static void accept(final NativeParticlePlaybackMessage message) {
@@ -194,16 +192,17 @@ public final class BedrockServerParticles {
                         actor.getInterpolatedBoundingBox(partialTick), BedrockActorQueries.sample(actor, current, Map.of())).withOffset(offset);
             };
         }
+        final int copies = burst == null ? 1 : burst.copies();
         try {
             final var environment = new BedrockMolang();
             environment.variables(message.variables());
             BedrockParticlePlayback.playServer(BedrockServerResources.library(), message, burst, environment,
                     origin, attachment).whenComplete((started, error) -> minecraft.execute(() -> {
-                if (minecraft.level == level && (error != null || !Boolean.TRUE.equals(started))) fallback(message, level);
+                if (minecraft.level == level && (error != null || !Boolean.TRUE.equals(started))) fallback(message, level, copies);
             }));
         } catch (IOException | RuntimeException invalid) {
             ViaFabricPlusBedrock.impl().logger().debug("Could not prepare server particle {}", message.effect().identifier(), invalid);
-            fallback(message, level);
+            fallback(message, level, copies);
         }
     }
 
@@ -211,7 +210,7 @@ public final class BedrockServerParticles {
         return new Vec3(position.x(), position.y(), position.z());
     }
 
-    private static void fallback(final NativeParticlePlaybackMessage message, final ClientLevel level) {
+    static void fallback(final NativeParticlePlaybackMessage message, final ClientLevel level, final int copies) {
         final byte[] body = message.fallback();
         final Minecraft minecraft = Minecraft.getInstance();
         if (body.length == 0 || minecraft.level != level || minecraft.getConnection() == null) return;
@@ -220,7 +219,8 @@ public final class BedrockServerParticles {
             if (actor == null || actor.isRemoved() || !actor.getUUID().equals(message.actor().javaUuid())) return;
         }
         try {
-            minecraft.getConnection().handleParticleEvent(decodeFallback(body, level.registryAccess()));
+            final var packet = decodeFallback(body, level.registryAccess());
+            for (int i = 0; i < copies && minecraft.level == level; i++) minecraft.getConnection().handleParticleEvent(packet);
         } catch (RuntimeException invalid) {
             ViaFabricPlusBedrock.impl().logger().warn("Could not decode Java particle fallback {}", message.effect().identifier(), invalid);
         }
